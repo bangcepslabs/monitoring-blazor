@@ -1,5 +1,7 @@
 (function () {
   let chart = null;
+  let chartCanvas = null;
+  let chartDataKey = null;
   const isKorean = () => document.documentElement.lang === "ko";
   window.addEventListener("ops-language-changed", () => {
     if (!chart) return;
@@ -19,18 +21,30 @@
   window.logParserAnalysis = {
     initTopIpChart: function (canvasId, items) {
       const canvas = document.getElementById(canvasId);
-      if (!canvas || typeof Chart === "undefined") return;
+      if (!canvas || typeof Chart === "undefined") return false;
+
+      const rows = Array.isArray(items) ? items : [];
+      const labels = rows.map(x => x.key ?? x.Key ?? x.value ?? x.Value ?? "-");
+      const counts = rows.map(x => x.count ?? x.Count ?? 0);
+      const dataKey = JSON.stringify([labels, counts]);
+      if (chart && chartCanvas === canvas && chartDataKey === dataKey) return true;
+      if (chart && chartCanvas === canvas) {
+        chart.data.labels = labels;
+        chart.data.datasets[0].data = counts;
+        chart.update("none");
+        chartDataKey = dataKey;
+        return true;
+      }
 
       if (chart) chart.destroy();
       const colors = getThemeColors();
-      const rows = Array.isArray(items) ? items : [];
       chart = new Chart(canvas, {
         type: "bar",
         data: {
-          labels: rows.map(x => x.value ?? x.Value ?? "-"),
+          labels,
           datasets: [{
             label: isKorean() ? "요청 수" : "Requests",
-            data: rows.map(x => x.count ?? x.Count ?? 0),
+            data: counts,
             backgroundColor: "color-mix(in srgb, " + colors.accent + " 78%, transparent)",
             borderColor: colors.accent,
             borderWidth: 1,
@@ -65,6 +79,9 @@
           }
         }
       });
+      chartCanvas = canvas;
+      chartDataKey = dataKey;
+      return true;
     }
   };
 })();

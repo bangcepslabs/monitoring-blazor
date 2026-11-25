@@ -78,6 +78,53 @@ public sealed class LogAnalysisPresentationServiceTests
     }
 
     [Fact]
+    public void ParseActionCandidateIps_ReadsFallbackReportAndKeepsActionsSeparate()
+    {
+        const string report = """
+            표본 분석 (50,000/326,503행, 오류 응답 우선)
+
+            [의심 IP]
+            - 192.0.2.1 · 차단 검토 · 점수 180
+            - 192.0.2.2 · 속도 제한 검토 · 점수 80
+            [대응 후보]
+            차단 검토: 192.0.2.3, 192.0.2.1
+            속도 제한 검토: 192.0.2.4, 192.0.2.2
+            모니터링: 192.0.2.5
+            """;
+
+        Assert.Equal(["192.0.2.1", "192.0.2.3"], LogAnalysisPresentationService.ParseBlockCandidateIps(report));
+        Assert.Equal(["192.0.2.2", "192.0.2.4"], LogAnalysisPresentationService.ParseRateLimitCandidateIps(report));
+    }
+
+    [Fact]
+    public void ParseActionCandidateIps_ReadsInlineAndEnglishCandidateSections()
+    {
+        const string report = """
+            [차단 후보]
+            즉시 차단: 192.0.2.6; 속도 제한: 192.0.2.7
+            [Recommended actions]
+            Consider blocking: 192.0.2.8(Block)
+            Consider rate limiting: 192.0.2.9(RateLimit)
+            """;
+
+        Assert.Equal(["192.0.2.6", "192.0.2.8"], LogAnalysisPresentationService.ParseBlockCandidateIps(report));
+        Assert.Equal(["192.0.2.7", "192.0.2.9"], LogAnalysisPresentationService.ParseRateLimitCandidateIps(report));
+    }
+
+    [Fact]
+    public void ParseActionCandidateIps_ReadsExplicitFreeFormListsOnly()
+    {
+        const string response = """
+            이 IP는 차단하지 마세요: 192.0.2.10
+            차단 검토: 192.0.2.11
+            속도 제한 대상: 192.0.2.12
+            """;
+
+        Assert.Equal(["192.0.2.11"], LogAnalysisPresentationService.ParseBlockCandidateIps(response));
+        Assert.Equal(["192.0.2.12"], LogAnalysisPresentationService.ParseRateLimitCandidateIps(response));
+    }
+
+    [Fact]
     public void SummarizePaths_GroupsQueryVariants()
     {
         var rows = new[]

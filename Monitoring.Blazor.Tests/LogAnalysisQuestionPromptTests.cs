@@ -1,0 +1,90 @@
+using Microsoft.Extensions.Configuration;
+using Monitoring.Blazor.Models;
+using Monitoring.Blazor.Services;
+using Xunit;
+
+namespace Monitoring.Blazor.Tests;
+
+public sealed class LogAnalysisQuestionPromptTests
+{
+    [Fact]
+    public void ExtractUriReferences_AcceptsPathsWithOrWithoutLeadingSlash()
+    {
+        var references = LogAnalysisQuestionPrompt.ExtractUriReferences(
+            "board/inform.aspx 302 응답과 `/Board/Inform.aspx?bno=210` 요청을 확인해줘");
+
+        Assert.Equal(["/board/inform.aspx", "/Board/Inform.aspx?bno=210"], references);
+    }
+
+    [Fact]
+    public async Task WorkspaceUriEvidence_FindsPathWithin3xxFilter()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "uri-evidence-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Monitoring:DataDirectory"] = directory })
+                .Build();
+            var store = new IisLogWorkspaceStore(configuration);
+            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None);
+            await writer.AppendAsync(
+            [
+                new ParsedLogRow
+                {
+                    Date = "2026-11-24", Time = "10:00:00", Ip = "192.0.2.1", Method = "GET",
+                    Uri = "/Board/Inform.aspx?bno=210", Status = "302", Referrer = "-", UserAgent = "TestAgent"
+                }
+            ], CancellationToken.None);
+            await writer.CompleteAsync(CancellationToken.None);
+
+            var result = await store.GetQuestionUriEvidenceAsync(
+                writer.Id, new IisLogFilterCriteria { StatusGroup = "3" }, ["/board/inform.aspx"], CancellationToken.None);
+
+            Assert.Equal(1, result[0].PathRequestCount);
+            Assert.Equal(1, result[0].PathStatusCounts.Single().Value);
+            Assert.Equal("302", result[0].PathTrafficSources.Single().Status);
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Build_PlacesUserQuestionAfterLogEvidenceWithoutFixedReportSections()
+    {
+        var prompt = LogAnalysisQuestionPrompt.Build("  /board 요청의 급증 원인은?  ", "{\"requests\":123}", 123, 123, false);
+
+        Assert.Contains("{\"requests\":123}", prompt);
+        Assert.EndsWith("사용자 질문:\n/board 요청의 급증 원인은?", prompt.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.DoesNotContain("[차단 후보]", prompt);
+        Assert.DoesNotContain("출력 형식", prompt);
+        Assert.Equal("/board 요청의 급증 원인은?", LogAnalysisQuestionPrompt.ExtractQuestion(prompt));
+    }
+
+    [Fact]
+    public void Build_ExplainsSampleScope()
+    {
+        var prompt = LogAnalysisQuestionPrompt.Build("이상 요청은?", "{}", 326503, 50000, true);
+
+        Assert.Contains("326,503행 중 50,000행", prompt);
+        Assert.Contains("표본에 없는 항목", prompt);
+    }
+
+    [Fact]
+    public void Build_KeepsRequestedStatusEvidenceNearQuestion()
+    {
+        var evidence = new LogQuestionUriEvidence(
+            "/board/inform.aspx?bno=210", 1, 100,
+            [], [new("302", 1)], [new("200", 99), new("302", 1)],
+            [new("302", "192.0.2.1", "ExactAgent", 1)],
+            [new("200", "192.0.2.2", "OtherAgent", 99), new("302", "192.0.2.1", "ExactAgent", 1)]);
+
+        var prompt = LogAnalysisQuestionPrompt.Build("/board/inform.aspx?bno=210 302 요청을 분석해줘", "{}", 100, 100, false, [evidence]);
+
+        Assert.Contains("전체 URI 일치: 1건", prompt);
+        Assert.Contains("HTTP 302, IP 192.0.2.1, UA ExactAgent", prompt);
+        Assert.DoesNotContain("OtherAgent", prompt);
+        Assert.True(prompt.IndexOf("질문 URI 대조 결과:", StringComparison.Ordinal) < prompt.IndexOf("사용자 질문:", StringComparison.Ordinal));
+    }
+}

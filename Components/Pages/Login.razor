@@ -85,15 +85,6 @@
     </section>
 
     <aside class="login-visual-panel" aria-hidden="true">
-        <div class="login-visual-brand">
-            <i class="bi bi-eye-fill"></i>
-            <span>OpsEye</span>
-        </div>
-        <div class="login-visual-copy">
-            <p class="login-visual-kicker">@Language.T("운영 현황 한눈에 보기", "OPERATIONS AT A GLANCE")</p>
-            <h2>@Language.T("운영의 흐름을", "Your operations.")<br />@Language.T("한눈에.", "A clearer view.")</h2>
-            <p>@Language.T("서버 모니터링부터 로그 분석까지. 필요한 정보를 한곳에서 확인하고 문제에 빠르게 대응하세요.", "From server health to log analysis. Find what matters and respond with confidence.")</p>
-        </div>
         <div class="login-globe-stage">
             <canvas @ref="_globeCanvas" class="login-globe-canvas"></canvas>
             <div class="login-globe-wash"></div>
@@ -156,10 +147,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
-        {
-            return;
-        }
+        if (!firstRender) return;
 
         try
         {

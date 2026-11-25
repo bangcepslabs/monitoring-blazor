@@ -216,11 +216,6 @@
                             <input class="form-control" @bind="OllamaSettings.AnalysisOutputFolder" placeholder="E:\\iis_log\\analysis" />
                             <div class="form-text">@Language.T("최신 IIS 분석 결과 JSON을 저장하고 불러올 폴더입니다.", "Folder used to save and load the latest IIS analysis JSON report.")</div>
                         </div>
-                        <div class="col-12">
-                            <label class="form-label">@Language.T("AI 분석 시스템 프롬프트", "AI analysis system prompt")</label>
-                            <textarea class="form-control font-monospace" rows="10" @bind="LogAnalysisSettings.AnalysisSystemPrompt"></textarea>
-                            <div class="form-text">@Language.T("기본 분석 보고서의 응답 방식을 지정합니다. 기본 프롬프트를 사용하려면 비워 두세요.", "Controls the base analysis report. Leave this blank to use the built-in prompt.")</div>
-                        </div>
                     </div>
                 </div>
 

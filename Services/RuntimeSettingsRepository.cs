@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Globalization;
 
 namespace Monitoring.Blazor.Services;
 
@@ -120,6 +121,27 @@ public sealed class LogAnalysisRuntimeSettings
 
 public static class LogAnalysisPromptDefaults
 {
+    public static string BuildAggregatePrompt(string analysisJson, long totalRows, int analyzedRows, bool isSample)
+    {
+        var scope = isSample
+            ? $"The analysis payload contains {analyzedRows.ToString("N0", CultureInfo.InvariantCulture)} rows sampled from {totalRows.ToString("N0", CultureInfo.InvariantCulture)} filtered rows. Do not treat missing sample evidence as absent from the full dataset."
+            : $"The analysis payload contains all {totalRows.ToString("N0", CultureInfo.InvariantCulture)} filtered rows. It contains only the fields and groupings shown in the JSON.";
+
+        return $"""
+            Write a concise Korean IIS security report using only the JSON evidence below. Do not invent values, fields, or relationships.
+            {scope}
+            A global status-code total and a URL request total are separate aggregates. Do not associate a status total with a URL request total unless paired status-by-URL evidence is explicitly present.
+            A global top-IP list does not identify which IP requested a specific URL. Do not infer that IPs or User-Agents are absent from the original logs just because a field or grouping is missing from this aggregate; say it is unavailable in this analysis payload.
+            Request volume, 400/404 counts, URI variant counts, and redirect counts alone do not establish malicious activity. Separate observed facts from hypotheses, and do not call ordinary behavior normal or abnormal without supporting evidence.
+            Include only recommendations supported by explicit indicators in the JSON. If none are present, state that this aggregate cannot establish a block candidate.
+
+            JSON:
+            ```json
+            {analysisJson}
+            ```
+            """;
+    }
+
     public static string SystemPrompt => string.Concat(
         "너는 IIS/ASP.NET 보안 로그를 분석하는 SOC 분석가다. ",
         "반드시 한국어로만 답변하라. ",

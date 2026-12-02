@@ -8,16 +8,8 @@ public static class LogAnalysisQuestionPrompt
     private const string QuestionMarker = "사용자 질문:";
     private static readonly Regex UriReferencePattern = new("""(?:https?://[^\s"'<>`]+|/[^\s"'<>`]+|(?<![\w/])[\w.~-]+/[\w.~-]+\.[a-z0-9]{2,}(?:\?[^\s"'<>`]+)?)""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     public const string QuestionSystemPrompt = """
-        Answer the user's question in the same language they used. Use the supplied IIS log data and URI comparison evidence as the source of truth. Never invent log rows, URLs, IP addresses, user agents, status counts, or field values. Distinguish an exact URI match from requests to the same path with different query strings. A count for one status code does not imply counts for another; use the supplied status-code counts. Report IP and User-Agent pairs only when listed in the URI evidence. If the evidence does not contain a requested fact, say so plainly and do not infer blocking, collection failure, or a redirect. Request counts alone do not establish normal or malicious activity. If a field is not included in the supplied aggregate, say it is unavailable in the analysis evidence; do not claim that the original logs lack that field. Do not conclude that there are no block-worthy IPs or abnormal User-Agents unless the supplied evidence includes the relevant security indicators.
+        Answer the user's question in the same language they used. Use the supplied IIS log data and URI comparison evidence as the source of truth. Never invent log rows, URLs, IP addresses, user agents, status counts, or field values. Distinguish an exact URI match from requests to the same path with different query strings. A count for one status code does not imply counts for another; use the supplied status-code counts. Do not associate a status total with a URL request total unless paired status-by-URL evidence is explicitly present. A global top-IP list does not identify which IP requested a specific URL. Report IP and User-Agent pairs only when listed in the URI evidence. If the evidence does not contain a requested fact, say so plainly and do not infer blocking, collection failure, or a redirect. Request counts alone do not establish normal or malicious activity. If a field is not included in the supplied aggregate, say it is unavailable in the analysis evidence; do not claim that the original logs lack that field. Do not conclude that there are no block-worthy IPs or abnormal User-Agents unless the supplied evidence includes the relevant security indicators.
         """;
-
-    public static string ResolveQuestion(string? question, bool korean)
-    {
-        if (!string.IsNullOrWhiteSpace(question)) return question.Trim();
-        return korean
-            ? "현재 로그를 종합 분석하고, 주요 이상 징후와 우선 확인할 항목을 제공된 근거와 함께 정리해줘. 집계 자료에 포함되지 않은 필드는 원본 로그에 없다고 단정하지 마세요."
-            : "Provide a comprehensive analysis of these logs and summarize the main anomalies and review priorities with the supplied evidence. Do not claim that fields omitted from the aggregate are absent from the original logs.";
-    }
 
     public static string Build(string question, string analysisJson, long totalRows, int sampledRows, bool isSample, IReadOnlyList<LogQuestionUriEvidence>? uriEvidence = null)
     {

@@ -66,16 +66,21 @@ public sealed class LogAnalysisQuestionPromptTests
     public void QuestionSystemPrompt_DoesNotTreatMissingAggregateFieldsAsAbsentFromLogs()
     {
         Assert.Contains("Request counts alone do not establish normal or malicious activity", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
+        Assert.Contains("Do not associate a status total with a URL request total", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
+        Assert.Contains("A global top-IP list does not identify which IP requested a specific URL", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("If a field is not included in the supplied aggregate, say it is unavailable in the analysis evidence", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("do not claim that the original logs lack that field", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
     }
 
     [Fact]
-    public void ResolveQuestion_UsesComprehensiveAnalysisWhenQuestionIsBlank()
+    public void BuildAggregatePrompt_StatesSampleScopeAndForbidsCrossCorrelatingSeparateTotals()
     {
-        Assert.Contains("종합 분석", LogAnalysisQuestionPrompt.ResolveQuestion("  ", true));
-        Assert.Contains("comprehensive analysis", LogAnalysisQuestionPrompt.ResolveQuestion(null, false));
-        Assert.Equal("Find suspicious IPs", LogAnalysisQuestionPrompt.ResolveQuestion("  Find suspicious IPs  ", false));
+        var prompt = LogAnalysisPromptDefaults.BuildAggregatePrompt("{\"statusCounts\":[],\"topUrls\":[]}", 251211, 50000, true);
+
+        Assert.Contains("50,000 rows sampled from 251,211 filtered rows", prompt);
+        Assert.Contains("Do not associate a status total with a URL request total", prompt);
+        Assert.Contains("Do not infer that IPs or User-Agents are absent from the original logs", prompt);
+        Assert.Contains("{\"statusCounts\":[],\"topUrls\":[]}", prompt);
     }
 
     [Fact]

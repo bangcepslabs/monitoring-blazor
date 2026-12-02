@@ -343,13 +343,17 @@
             <textarea id="log-analysis-question" class="form-control" rows="3" maxlength="2000"
                       @bind="AnalysisQuestion" @bind:event="oninput" disabled="@IsAnalyzing"
                       placeholder="@Language.T("예: 현재 필터에서 /board/inform.aspx 접근 패턴과 대응 우선순위를 분석해줘", "Example: Analyze access to /board/inform.aspx and suggest response priorities")"></textarea>
-            <div class="form-text">@Language.T("현재 필터의 로그 요약을 함께 전달합니다. 질문을 비우면 전체 종합 분석을 실행합니다.", "The current filtered log summary is included. Leave the question blank to run a comprehensive analysis.")</div>
+            <div class="form-text">@Language.T("질문을 비우면 구조화된 보안 종합 분석을 실행합니다. 대량 로그는 오류 응답 우선 표본을 분석합니다.", "Leave the question blank for a structured security analysis. Large datasets use an error-prioritized sample.")</div>
         </div>
         <div class="log-entries-actions">
             <div class="log-entries-action-group" aria-label="@Language.T("분석 작업", "Analysis actions")">
                 <button class="btn btn-sm btn-outline-secondary" @onclick="RunExportNow" disabled="@IsRunningExport">@Language.T("지금 내보내기 실행", "Run Export Now")</button>
                 <span class="disabled-action-hint" title="@AnalyzeButtonHint" tabindex="@(CanRunAnalyze ? -1 : 0)" aria-label="@AnalyzeButtonHint">
-                    <button class="btn btn-sm btn-primary" @onclick="RunAnalyze" disabled="@(!CanRunAnalyze)" aria-describedby="analyze-button-hint">@(IsWorkspaceMode ? Language.T("AI 전체 집계 분석", "Analyze full aggregate") : Language.T("AI 분석", "Analyze with AI"))</button>
+                    <button class="btn btn-sm btn-primary" @onclick="RunAnalyze" disabled="@(!CanRunAnalyze)" aria-describedby="analyze-button-hint">@(IsWorkspaceMode
+                        ? string.IsNullOrWhiteSpace(AnalysisQuestion)
+                            ? Language.T("AI 보안 표본 분석", "AI security sample")
+                            : Language.T("AI 집계 질문 분석", "Ask AI over full aggregates")
+                        : Language.T("AI 분석", "Analyze with AI"))</button>
                 </span>
                 @if (!CanRunAnalyze)
                 {
@@ -359,7 +363,9 @@
             </div>
             @if (IsWorkspaceMode)
             {
-                <span class="small text-secondary">@Language.T("대량 로그는 현재 필터의 전체 행을 DB에서 집계해 AI에 전달합니다.", "Large logs are aggregated from all currently filtered rows before sending the results to AI.")</span>
+                <span class="small text-secondary">@(string.IsNullOrWhiteSpace(AnalysisQuestion)
+                    ? Language.T("보안 분석은 오류 응답 우선 최대 5만 행 표본을 사용합니다. 상위 IP 차트는 전체 필터 기준입니다.", "Security analysis uses an error-prioritized sample of up to 50,000 rows. The top-IP chart uses the full filtered dataset.")
+                    : Language.T("직접 질문은 현재 필터 전체의 집계와 질문 관련 URI 근거를 사용합니다.", "Custom questions use aggregates from the full filtered dataset and matching URI evidence."))</span>
             }
             <div class="log-entries-action-group log-entries-action-group--candidates" aria-label="@Language.T("대응 후보 작업", "Candidate actions")">
                 <button class="btn btn-sm btn-outline-dark" @onclick="CopyBlockCandidatesAsync" disabled="@(!CanCopyBlockCandidates)">@Language.T("차단 IP 복사", "Copy Block IPs")</button>
@@ -1962,7 +1968,8 @@
             return;
         }
 
-        var question = LogAnalysisQuestionPrompt.ResolveQuestion(AnalysisQuestion, Language.IsKorean);
+        var hasCustomQuestion = !string.IsNullOrWhiteSpace(AnalysisQuestion);
+        var question = AnalysisQuestion.Trim();
         _renderedTopIpChartSource = null;
         IsAnalyzing = true;
         IsCancellingAnalysis = false;
@@ -1986,14 +1993,38 @@
             var filtered = workspaceMode ? new List<ParsedLogRow>() : GetFilteredRows();
             var fullCount = workspaceSummary?.TotalRows ?? filtered.Count;
             ct.ThrowIfCancellationRequested();
-            var uriReferences = LogAnalysisQuestionPrompt.ExtractUriReferences(question);
-            var uriEvidence = workspaceMode
-                ? await LogWorkspaceStore.GetQuestionUriEvidenceAsync(WorkspaceId!, new IisLogFilterCriteria(), uriReferences, ct)
-                : LogAnalysisQuestionPrompt.FindUriEvidence(AllRows, uriReferences);
-            QuestionUriEvidence = uriEvidence.ToList();
+            var analysisRows = workspaceMode && !hasCustomQuestion
+                ? await LogWorkspaceStore.GetAnalysisSampleAsync(WorkspaceId!, AppliedWorkspaceCriteria, IisLogPreviewService.MaxPreviewRows, ct)
+                : filtered;
+            var uriEvidence = Array.Empty<LogQuestionUriEvidence>();
+            if (hasCustomQuestion)
+            {
+                var uriReferences = LogAnalysisQuestionPrompt.ExtractUriReferences(question);
+                uriEvidence = workspaceMode
+                    ? (await LogWorkspaceStore.GetQuestionUriEvidenceAsync(WorkspaceId!, new IisLogFilterCriteria(), uriReferences, ct)).ToArray()
+                    : LogAnalysisQuestionPrompt.FindUriEvidence(AllRows, uriReferences).ToArray();
+                QuestionUriEvidence = uriEvidence.ToList();
+            }
             ct.ThrowIfCancellationRequested();
             string analysisJson;
-            if (uriEvidence.Count > 0)
+            CompactLogAnalysisPayload? defaultAnalysisPayload = null;
+            if (!hasCustomQuestion)
+            {
+                if (workspaceMode)
+                {
+                    AnalysisTrafficPaths = await LogWorkspaceStore.GetTopTrafficPathsAsync(WorkspaceId!, AppliedWorkspaceCriteria, 15, ct);
+                    AnalysisScopeRowCount = fullCount;
+                }
+                else
+                {
+                    AnalysisTrafficPaths = await Task.Run(() => LogAnalysisPresentationService.SummarizePaths(analysisRows), ct);
+                    AnalysisScopeRowCount = fullCount;
+                }
+                defaultAnalysisPayload = await Task.Run(() => BuildAnalysisPayload(analysisRows, ct), ct);
+                var payloadJson = JsonSerializer.Serialize(defaultAnalysisPayload, AnalysisJsonOptions);
+                analysisJson = LogAnalysisPromptDefaults.BuildAggregatePrompt(payloadJson, fullCount, analysisRows.Count, workspaceMode);
+            }
+            else if (uriEvidence.Length > 0)
             {
                 analysisJson = JsonSerializer.Serialize(new
                 {
@@ -2025,15 +2056,23 @@
             }
             var status5xxCount = workspaceSummary is not null
                 ? workspaceSummary.StatusCounts.Where(item => item.Key.StartsWith("5", StringComparison.Ordinal)).Sum(item => item.Value)
-                : filtered.Count(x => x.Status.StartsWith("5", StringComparison.Ordinal));
+                : analysisRows.Count(x => x.Status.StartsWith("5", StringComparison.Ordinal));
             var totalRows = fullCount;
             var ratio = totalRows == 0 ? 0 : status5xxCount / (double)totalRows;
-            var logDate = GetLogDate(filtered);
+            var logDate = GetLogDate(analysisRows);
             var requestPayload = new
             {
-                prompt = LogAnalysisQuestionPrompt.Build(question, analysisJson, fullCount, filtered.Count, false, uriEvidence),
-                systemPrompt = LogAnalysisQuestionPrompt.QuestionSystemPrompt,
-                source = workspaceMode ? "manual-question-full-aggregate" : "manual-question",
+                prompt = hasCustomQuestion
+                    ? LogAnalysisQuestionPrompt.Build(question, analysisJson, fullCount, analysisRows.Count, false, uriEvidence)
+                    : analysisJson,
+                systemPrompt = hasCustomQuestion
+                    ? LogAnalysisQuestionPrompt.QuestionSystemPrompt
+                    : string.IsNullOrWhiteSpace(LogAnalysisSettings.AnalysisSystemPrompt)
+                        ? LogAnalysisPromptDefaults.SystemPrompt
+                        : LogAnalysisSettings.AnalysisSystemPrompt.Trim(),
+                source = hasCustomQuestion
+                    ? workspaceMode ? "manual-question-full-aggregate" : "manual-question"
+                    : workspaceMode ? "manual-aggregated-sample" : "manual-aggregated",
                 logDate,
                 totalRows,
                 status5xxCount,
@@ -2054,16 +2093,30 @@
             }
 
             var result = JsonSerializer.Deserialize<OllamaAnalyzeResponse>(response.Body ?? string.Empty, AnalysisJsonOptions);
-            AnalyzeMessage = string.IsNullOrWhiteSpace(result?.Response)
+            var modelResponse = string.IsNullOrWhiteSpace(result?.Response)
                 ? Language.T("AI 분석 결과가 비어 있습니다.", "The AI response was empty.")
                 : result.Response;
-            LastAnalysisUsedFallback = false;
-
-            if (workspaceMode)
+            if (!hasCustomQuestion && NeedsStructuredAnalysisFallback(modelResponse))
             {
-                AnalyzeMessage = Language.T($"AI 전체 집계 분석 ({fullCount:N0}행)\n\n", $"AI full aggregate analysis ({fullCount:N0} rows)\n\n") + AnalyzeMessage;
+                defaultAnalysisPayload ??= await Task.Run(() => BuildAnalysisPayload(analysisRows, ct), ct);
+                AnalyzeMessage = BuildFallbackAnalysisReport(defaultAnalysisPayload);
+                LastAnalysisUsedFallback = true;
             }
-            LastAnalysisSourceLabel = workspaceMode ? "manual-question-full-aggregate" : "manual-question";
+            else
+            {
+                AnalyzeMessage = modelResponse;
+                LastAnalysisUsedFallback = false;
+            }
+
+            if (workspaceMode && !hasCustomQuestion)
+            {
+                AnalyzeMessage = Language.T($"표본 분석 ({analysisRows.Count:N0}/{fullCount:N0}행, 오류 응답 우선)\n\n", $"Sample analysis ({analysisRows.Count:N0}/{fullCount:N0} rows, errors prioritized)\n\n") + AnalyzeMessage;
+            }
+            LastAnalysisSourceLabel = LastAnalysisUsedFallback
+                ? "manual-fallback"
+                : hasCustomQuestion
+                    ? workspaceMode ? "manual-question-full-aggregate" : "manual-question"
+                    : workspaceMode ? "manual-aggregated-sample" : "manual-aggregated";
             await LoadRecentAnalysisHistoryAsync();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -4283,6 +4336,10 @@
                && response.Contains("[차단 후보]", StringComparison.Ordinal)
                && response.Contains("[대응 방안]", StringComparison.Ordinal);
     }
+
+    private static bool NeedsStructuredAnalysisFallback(string? response)
+        => string.IsNullOrWhiteSpace(response)
+            || LogAnalysisPresentationService.ParseSections(response).Count < 2;
 
 }
 

@@ -343,7 +343,7 @@
             <textarea id="log-analysis-question" class="form-control" rows="3" maxlength="2000"
                       @bind="AnalysisQuestion" @bind:event="oninput" disabled="@IsAnalyzing"
                       placeholder="@Language.T("예: 현재 필터에서 /board/inform.aspx 접근 패턴과 대응 우선순위를 분석해줘", "Example: Analyze access to /board/inform.aspx and suggest response priorities")"></textarea>
-            <div class="form-text">@Language.T("현재 필터의 로그 요약을 함께 전달합니다. 직접 입력하거나 템플릿을 선택해 수정하세요.", "The current filtered log summary is included. Write your own question or choose and edit a template.")</div>
+            <div class="form-text">@Language.T("현재 필터의 로그 요약을 함께 전달합니다. 질문을 비우면 전체 종합 분석을 실행합니다.", "The current filtered log summary is included. Leave the question blank to run a comprehensive analysis.")</div>
         </div>
         <div class="log-entries-actions">
             <div class="log-entries-action-group" aria-label="@Language.T("분석 작업", "Analysis actions")">
@@ -590,6 +590,21 @@
                         </div>
                     }
                     <pre class="analysis-pre">@Language.Localize(AnalyzeMessage)</pre>
+                    @if (IsCustomPromptReport && topIpAccess.Count > 0)
+                    {
+                        <div class="analysis-ip-chart-card mt-3" aria-label="@Language.T("IP 요청 상위 5개", "Top 5 IPs by requests")">
+                            <div class="analysis-ip-chart-card__header">
+                                <div>
+                                    <h3>@Language.T("IP 접근 상위 5개", "Top 5 IPs by request count")</h3>
+                                    <p>@Language.T("현재 필터의 전체 로그에서 요청이 가장 많은 IP입니다. 요청 수만으로 정상·비정상을 판단하지 마세요.", "These IPs have the most requests in the full filtered dataset. Request volume alone does not establish normal or malicious activity.")</p>
+                                </div>
+                                <span class="analysis-ip-chart-card__badge">@Language.T("요청 수", "Requests")</span>
+                            </div>
+                            <div class="analysis-ip-chart-card__canvas-wrap">
+                                <canvas id="logParserTopIpChart" aria-label="@Language.T("IP 요청 상위 5개 차트", "Top 5 IP request chart")"></canvas>
+                            </div>
+                        </div>
+                    }
                 }
                 else
                 {
@@ -842,7 +857,7 @@
         new("대응 계획 작성", "Response plan", "로그에서 확인된 사실을 바탕으로 실행 가능한 점검 순서를 만듭니다.", "Creates actionable review steps based on observed log evidence.", "이 로그에서 확인된 문제를 중요도순으로 정리하고, 운영자가 다음에 확인할 점검 항목과 대응 방안을 제안해줘. 각 제안에 관련 로그 근거를 덧붙여줘.", "Rank the issues observed in these logs and suggest operational checks and responses. Include the relevant log evidence for each suggestion.")
     ];
     private bool IsCustomPromptReport => LastAnalysisSourceLabel.StartsWith("manual-question", StringComparison.Ordinal);
-    private bool CanRunAnalyze => UseOllama && !string.IsNullOrWhiteSpace(AnalysisQuestion) && !IsAnalyzing && !IsCancellingAnalysis
+    private bool CanRunAnalyze => UseOllama && !IsAnalyzing && !IsCancellingAnalysis
         && (IsWorkspaceMode ? WorkspaceFilteredCount > 0 && !IsLoadingWorkspacePage && _workspaceFilterDebounceCts is null : FilteredRows.Count > 0);
     private string AnalyzeButtonHint => !UseOllama
             ? Language.T("Ollama 사용이 꺼져 있습니다. 위 Ollama 항목을 ‘사용’으로 바꾸세요.", "Ollama is turned off. Set the Ollama option above to Enabled.")
@@ -1038,8 +1053,7 @@
 
         var topIpSource = IsWorkspaceMode ? (object?)WorkspaceSummary?.TopIps : CachedTopIpAccess;
         var hasTopIps = IsWorkspaceMode ? WorkspaceSummary?.TopIps.Count is > 0 : CachedTopIpAccess.Count > 0;
-        if (IsAnalysisReportCollapsed || IsCustomPromptReport || !hasTopIps || string.IsNullOrWhiteSpace(AnalyzeMessage)
-            || LogAnalysisPresentationService.ParseDisplayedSections(AnalyzeMessage).Count == 0)
+        if (IsAnalysisReportCollapsed || !hasTopIps || string.IsNullOrWhiteSpace(AnalyzeMessage))
         {
             _renderedTopIpChartSource = null;
             return;
@@ -1948,7 +1962,7 @@
             return;
         }
 
-        var question = AnalysisQuestion.Trim();
+        var question = LogAnalysisQuestionPrompt.ResolveQuestion(AnalysisQuestion, Language.IsKorean);
         IsAnalyzing = true;
         IsCancellingAnalysis = false;
         AnalysisTrafficPaths = [];

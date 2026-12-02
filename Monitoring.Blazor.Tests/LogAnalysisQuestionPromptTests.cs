@@ -63,6 +63,22 @@ public sealed class LogAnalysisQuestionPromptTests
     }
 
     [Fact]
+    public void QuestionSystemPrompt_DoesNotTreatMissingAggregateFieldsAsAbsentFromLogs()
+    {
+        Assert.Contains("Request counts alone do not establish normal or malicious activity", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
+        Assert.Contains("If a field is not included in the supplied aggregate, say it is unavailable in the analysis evidence", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
+        Assert.Contains("do not claim that the original logs lack that field", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
+    }
+
+    [Fact]
+    public void ResolveQuestion_UsesComprehensiveAnalysisWhenQuestionIsBlank()
+    {
+        Assert.Contains("종합 분석", LogAnalysisQuestionPrompt.ResolveQuestion("  ", true));
+        Assert.Contains("comprehensive analysis", LogAnalysisQuestionPrompt.ResolveQuestion(null, false));
+        Assert.Equal("Find suspicious IPs", LogAnalysisQuestionPrompt.ResolveQuestion("  Find suspicious IPs  ", false));
+    }
+
+    [Fact]
     public void Build_ExplainsSampleScope()
     {
         var prompt = LogAnalysisQuestionPrompt.Build("이상 요청은?", "{}", 326503, 50000, true);

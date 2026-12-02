@@ -1963,6 +1963,7 @@
         }
 
         var question = LogAnalysisQuestionPrompt.ResolveQuestion(AnalysisQuestion, Language.IsKorean);
+        _renderedTopIpChartSource = null;
         IsAnalyzing = true;
         IsCancellingAnalysis = false;
         AnalysisTrafficPaths = [];

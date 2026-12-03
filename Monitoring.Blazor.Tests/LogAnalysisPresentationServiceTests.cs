@@ -140,4 +140,21 @@ public sealed class LogAnalysisPresentationServiceTests
         Assert.Equal(1, path.ErrorResponses);
         Assert.Equal(2, path.UriVariants);
     }
+
+    [Fact]
+    public void SummarizePaths_ExcludesStaticFilesButKeepsApplicationEndpoints()
+    {
+        var rows = new[]
+        {
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/resource/css/basic.css", Ip = "192.0.2.1", Status = "200" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/JavaScript/renew/gsap.min.js", Ip = "192.0.2.1", Status = "200" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/Board/Inform.aspx?id=1", Ip = "192.0.2.2", Status = "200" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/Controls/upload.ashx", Ip = "192.0.2.3", Status = "404" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/Account/Profile.aspx.cs", Ip = "192.0.2.4", Status = "404" }
+        };
+
+        var paths = LogAnalysisPresentationService.SummarizePaths(rows);
+
+        Assert.Equal(["/Account/Profile.aspx.cs", "/Board/Inform.aspx", "/Controls/upload.ashx"], paths.Select(path => path.Path));
+    }
 }

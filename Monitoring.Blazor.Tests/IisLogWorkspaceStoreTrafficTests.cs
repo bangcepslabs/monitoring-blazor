@@ -41,4 +41,45 @@ public sealed class IisLogWorkspaceStoreTrafficTests
             if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task WorkspaceAnalysisSamplingAndPaths_ExcludeStaticAssetsButKeepPageRequests()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"iis-page-analysis-{Guid.NewGuid():N}");
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Monitoring:DataDirectory"] = directory })
+            .Build();
+        var store = new IisLogWorkspaceStore(configuration);
+        try
+        {
+            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None);
+            await writer.AppendAsync(
+            [
+                new ParsedLogRow { Date = "2026-11-16", Time = "01:00:00", Uri = "/resource/css/basic.css", Ip = "192.0.2.1", Status = "200" },
+                new ParsedLogRow { Date = "2026-11-16", Time = "01:00:01", Uri = "/resource/css/basic.css", Ip = "192.0.2.1", Status = "200" },
+                new ParsedLogRow { Date = "2026-11-16", Time = "01:00:02", Uri = "/JavaScript/app.js?v=1", Ip = "192.0.2.1", Status = "200" },
+                new ParsedLogRow { Date = "2026-11-16", Time = "01:00:03", Uri = "/resource/css/old.css", Ip = "192.0.2.1", Status = "304" },
+                new ParsedLogRow { Date = "2026-11-16", Time = "01:00:04", Uri = "/Board/Inform.aspx?id=1", Ip = "192.0.2.2", Status = "200" },
+                new ParsedLogRow { Date = "2026-11-16", Time = "01:00:05", Uri = "/Account/Profile.aspx.cs", Ip = "192.0.2.3", Status = "404" }
+            ], CancellationToken.None);
+            await writer.CompleteAsync(CancellationToken.None);
+
+            var paths = await store.GetTopTrafficPathsAsync(writer.Id, new IisLogFilterCriteria());
+            var sample = await store.GetAnalysisSampleAsync(writer.Id, new IisLogFilterCriteria(), 10);
+            var summary = await store.GetSummaryAsync(writer.Id, new IisLogFilterCriteria());
+
+            Assert.Equal(["/Account/Profile.aspx.cs", "/Board/Inform.aspx"], paths.Select(path => path.Path));
+            Assert.All(sample, row => Assert.False(row.Uri.Split('?', '#')[0].EndsWith(".css", StringComparison.OrdinalIgnoreCase)));
+            Assert.All(sample, row => Assert.False(row.Uri.Split('?', '#')[0].EndsWith(".js", StringComparison.OrdinalIgnoreCase)));
+            Assert.Equal(["/Account/Profile.aspx.cs", "/Board/Inform.aspx?id=1"], summary.TopUrls.Select(item => item.Key));
+            Assert.Equal(["192.0.2.2", "192.0.2.3"], summary.TopIps.Select(item => item.Key));
+            Assert.Equal(4, summary.StaticAssetRequests);
+            Assert.Equal(2, summary.ApplicationRequestCount);
+            Assert.Equal(["200", "404"], summary.ApplicationStatusCounts.Select(item => item.Key));
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
 }

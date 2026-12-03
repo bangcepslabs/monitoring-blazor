@@ -364,7 +364,7 @@
             @if (IsWorkspaceMode)
             {
                 <span class="small text-secondary">@(string.IsNullOrWhiteSpace(AnalysisQuestion)
-                    ? Language.T("보안 분석은 오류 응답 우선 최대 5만 행 표본을 사용합니다. 상위 IP 차트는 전체 필터 기준입니다.", "Security analysis uses an error-prioritized sample of up to 50,000 rows. The top-IP chart uses the full filtered dataset.")
+                    ? Language.T("보안 분석은 CSS·JS 등 정적 파일을 제외하고 오류 응답 우선 최대 5만 건의 페이지·엔드포인트 표본을 사용합니다. 상위 IP 차트도 정적 파일을 제외한 전체 페이지·엔드포인트 기준입니다.", "Security analysis excludes CSS, JavaScript, and other static assets, then samples up to 50,000 page and endpoint requests with errors prioritized. The top-IP chart also excludes static assets.")
                     : Language.T("직접 질문은 현재 필터 전체의 집계와 질문 관련 URI 근거를 사용합니다.", "Custom questions use aggregates from the full filtered dataset and matching URI evidence."))</span>
             }
             <div class="log-entries-action-group log-entries-action-group--candidates" aria-label="@Language.T("대응 후보 작업", "Candidate actions")">
@@ -531,7 +531,7 @@
                             <div class="analysis-ip-chart-card__header">
                                 <div>
                                     <h3>@Language.T("IP 접근 상위 5개", "Top 5 IPs by request count")</h3>
-                                    <p>@Language.T("현재 필터에 해당하는 로그에서 요청이 가장 많은 IP입니다.", "These IPs have the most requests in the currently filtered logs.")</p>
+                                    <p>@Language.T("현재 필터에서 CSS·JS 등 정적 파일을 제외한 페이지·엔드포인트 요청이 많은 IP입니다.", "These IPs have the most requests to pages and endpoints after static assets are excluded.")</p>
                                 </div>
                                 <span class="analysis-ip-chart-card__badge">@Language.T("요청 수", "Requests")</span>
                             </div>
@@ -602,7 +602,7 @@
                             <div class="analysis-ip-chart-card__header">
                                 <div>
                                     <h3>@Language.T("IP 접근 상위 5개", "Top 5 IPs by request count")</h3>
-                                    <p>@Language.T("현재 필터의 전체 로그에서 요청이 가장 많은 IP입니다. 요청 수만으로 정상·비정상을 판단하지 마세요.", "These IPs have the most requests in the full filtered dataset. Request volume alone does not establish normal or malicious activity.")</p>
+                                    <p>@Language.T("현재 필터에서 CSS·JS 등 정적 파일을 제외한 페이지·엔드포인트 요청 기준입니다. 요청 수만으로 정상·비정상을 판단하지 마세요.", "These counts cover pages and endpoints after static assets are excluded. Request volume alone does not establish normal or malicious activity.")</p>
                                 </div>
                                 <span class="analysis-ip-chart-card__badge">@Language.T("요청 수", "Requests")</span>
                             </div>
@@ -1090,7 +1090,7 @@
     private static List<CountItem> GetTopIpAccess(List<ParsedLogRow> rows, int take)
     {
         return rows
-            .Where(x => !IsExcludedAnalysisIp(x.Ip) && !string.IsNullOrWhiteSpace(x.Ip))
+            .Where(x => !LogAnalysisPresentationService.IsStaticAssetPath(x.Uri) && !IsExcludedAnalysisIp(x.Ip) && !string.IsNullOrWhiteSpace(x.Ip))
             .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(group => new CountItem(group.Key, group.Count()))
             .OrderByDescending(item => item.Count)
@@ -1992,10 +1992,14 @@
                 : null;
             var filtered = workspaceMode ? new List<ParsedLogRow>() : GetFilteredRows();
             var fullCount = workspaceSummary?.TotalRows ?? filtered.Count;
+            var applicationRequestCount = workspaceSummary?.ApplicationRequestCount
+                ?? filtered.LongCount(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri));
             ct.ThrowIfCancellationRequested();
             var analysisRows = workspaceMode && !hasCustomQuestion
                 ? await LogWorkspaceStore.GetAnalysisSampleAsync(WorkspaceId!, AppliedWorkspaceCriteria, IisLogPreviewService.MaxPreviewRows, ct)
-                : filtered;
+                : hasCustomQuestion
+                    ? filtered
+                    : filtered.Where(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri)).ToList();
             var uriEvidence = Array.Empty<LogQuestionUriEvidence>();
             if (hasCustomQuestion)
             {
@@ -2013,16 +2017,22 @@
                 if (workspaceMode)
                 {
                     AnalysisTrafficPaths = await LogWorkspaceStore.GetTopTrafficPathsAsync(WorkspaceId!, AppliedWorkspaceCriteria, 15, ct);
-                    AnalysisScopeRowCount = fullCount;
+                    AnalysisScopeRowCount = applicationRequestCount;
                 }
                 else
                 {
                     AnalysisTrafficPaths = await Task.Run(() => LogAnalysisPresentationService.SummarizePaths(analysisRows), ct);
-                    AnalysisScopeRowCount = fullCount;
+                    AnalysisScopeRowCount = applicationRequestCount;
                 }
-                defaultAnalysisPayload = await Task.Run(() => BuildAnalysisPayload(analysisRows, ct), ct);
-                var payloadJson = JsonSerializer.Serialize(defaultAnalysisPayload, AnalysisJsonOptions);
-                analysisJson = LogAnalysisPromptDefaults.BuildAggregatePrompt(payloadJson, fullCount, analysisRows.Count, workspaceMode);
+                var staticAssetRequestCount = workspaceSummary?.StaticAssetRequests
+                    ?? filtered.LongCount(row => LogAnalysisPresentationService.IsStaticAssetPath(row.Uri));
+                defaultAnalysisPayload = await Task.Run(() => BuildAnalysisPayload(analysisRows, ct, staticAssetRequestCount), ct);
+                var payloadJson = JsonSerializer.Serialize(new
+                {
+                    StaticAssetRequestsExcluded = workspaceSummary?.StaticAssetRequests ?? defaultAnalysisPayload.ExcludedStaticAssetRequestCount,
+                    SecurityAnalysis = defaultAnalysisPayload
+                }, AnalysisJsonOptions);
+                analysisJson = LogAnalysisPromptDefaults.BuildAggregatePrompt(payloadJson, applicationRequestCount, analysisRows.Count, workspaceMode);
             }
             else if (uriEvidence.Length > 0)
             {
@@ -2038,11 +2048,12 @@
                 ct.ThrowIfCancellationRequested();
                 analysisJson = JsonSerializer.Serialize(new
                 {
-                    EvidenceScope = "Aggregated from every row matching the current filters; no row sample limit",
-                    workspaceSummary.TotalRows,
-                    workspaceSummary.UniqueIps,
-                    workspaceSummary.UniqueUrls,
-                    workspaceSummary.StatusCounts,
+                    EvidenceScope = "Aggregated from every non-static application request matching the current filters; static assets are excluded",
+                    TotalApplicationRequests = workspaceSummary.ApplicationRequestCount,
+                    UniqueApplicationIps = workspaceSummary.ApplicationUniqueIps,
+                    UniqueApplicationUrls = workspaceSummary.ApplicationUniqueUrls,
+                    StaticAssetRequestsExcluded = workspaceSummary.StaticAssetRequests,
+                    StatusCounts = workspaceSummary.ApplicationStatusCounts,
                     workspaceSummary.TopUrls,
                     workspaceSummary.TopIps,
                     TopPaths = topPaths
@@ -2055,9 +2066,9 @@
                 analysisJson = JsonSerializer.Serialize(analysisPayload, AnalysisJsonOptions);
             }
             var status5xxCount = workspaceSummary is not null
-                ? workspaceSummary.StatusCounts.Where(item => item.Key.StartsWith("5", StringComparison.Ordinal)).Sum(item => item.Value)
-                : analysisRows.Count(x => x.Status.StartsWith("5", StringComparison.Ordinal));
-            var totalRows = fullCount;
+                ? workspaceSummary.ApplicationStatusCounts.Where(item => item.Key.StartsWith("5", StringComparison.Ordinal)).Sum(item => item.Value)
+                : analysisRows.LongCount(x => !LogAnalysisPresentationService.IsStaticAssetPath(x.Uri) && x.Status.StartsWith("5", StringComparison.Ordinal));
+            var totalRows = applicationRequestCount;
             var ratio = totalRows == 0 ? 0 : status5xxCount / (double)totalRows;
             var logDate = GetLogDate(analysisRows);
             var requestPayload = new
@@ -2110,7 +2121,7 @@
 
             if (workspaceMode && !hasCustomQuestion)
             {
-                AnalyzeMessage = Language.T($"표본 분석 ({analysisRows.Count:N0}/{fullCount:N0}행, 오류 응답 우선)\n\n", $"Sample analysis ({analysisRows.Count:N0}/{fullCount:N0} rows, errors prioritized)\n\n") + AnalyzeMessage;
+                AnalyzeMessage = Language.T($"표본 분석 ({analysisRows.Count:N0}/{applicationRequestCount:N0} 페이지·엔드포인트 요청, 정적 파일 {workspaceSummary!.StaticAssetRequests:N0}건 제외, 오류 응답 우선)\n\n", $"Sample analysis ({analysisRows.Count:N0}/{applicationRequestCount:N0} page/endpoint requests, {workspaceSummary!.StaticAssetRequests:N0} static assets excluded, errors prioritized)\n\n") + AnalyzeMessage;
             }
             LastAnalysisSourceLabel = LastAnalysisUsedFallback
                 ? "manual-fallback"
@@ -2539,15 +2550,16 @@
         return AnalysisExcludedIpPrefixes.Any(prefix => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static CompactLogAnalysisPayload BuildAnalysisPayload(List<ParsedLogRow> rows, CancellationToken cancellationToken)
+    private static CompactLogAnalysisPayload BuildAnalysisPayload(List<ParsedLogRow> rows, CancellationToken cancellationToken, long? totalStaticAssetRequests = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var total = rows.Count;
+        var staticAssetRequestCount = totalStaticAssetRequests ?? rows.LongCount(row => LogAnalysisPresentationService.IsStaticAssetPath(row.Uri));
         var analyzedRows = rows
-            .Where(row => { cancellationToken.ThrowIfCancellationRequested(); return !IsExcludedAnalysisIp(row.Ip); })
+            .Where(row => { cancellationToken.ThrowIfCancellationRequested(); return !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri) && !IsExcludedAnalysisIp(row.Ip); })
             .ToList();
         var analyzedCount = analyzedRows.Count;
-        var excludedCount = total - analyzedCount;
+        var excludedCount = rows.Count(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri) && IsExcludedAnalysisIp(row.Ip));
         var excludedPatterns = AnalysisExcludedIpPatterns.ToArray();
 
         var ipStats = analyzedRows
@@ -2616,8 +2628,9 @@
             TotalRequestCount = total,
             AnalyzedRequestCount = analyzedCount,
             ExcludedRequestCount = excludedCount,
+            ExcludedStaticAssetRequestCount = staticAssetRequestCount,
             ExcludedIpPatterns = excludedPatterns,
-            UniqueIpCount = rows.Select(x => x.Ip)
+            UniqueIpCount = analyzedRows.Select(x => x.Ip)
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Select(x => x.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -3688,7 +3701,7 @@
     private static List<CountItem> GetTopUrlsAnalysis(List<ParsedLogRow> rows, int take)
     {
         return rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uri) && !LogAnalysisPresentationService.IsStaticAssetPath(x.Uri))
             .Select(x => x.Uri.Trim())
             .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
             .Select(g => new CountItem(g.Key, g.Count()))
@@ -3927,6 +3940,7 @@
         public int TotalRequestCount { get; init; }
         public int AnalyzedRequestCount { get; init; }
         public int ExcludedRequestCount { get; init; }
+        public long ExcludedStaticAssetRequestCount { get; init; }
         public IReadOnlyList<string> ExcludedIpPatterns { get; init; } = [];
         public int UniqueIpCount { get; init; }
         public double RefererMissingRatio { get; init; }
@@ -4245,6 +4259,9 @@
         {
             T("[전체 요약]", "[Overview]"),
             T($"분석 {payload.AnalyzedRequestCount:N0}건 · 제외 {payload.ExcludedRequestCount:N0}건 · 리퍼러 없음 {payload.RefererMissingRatio:P0}", $"Analyzed: {payload.AnalyzedRequestCount:N0} · Excluded: {payload.ExcludedRequestCount:N0} · No referrer: {payload.RefererMissingRatio:P0}"),
+            payload.ExcludedStaticAssetRequestCount > 0
+                ? T($"정적 파일 요청 {payload.ExcludedStaticAssetRequestCount:N0}건은 보안 후보 점수화에서 제외했습니다.", $"Excluded {payload.ExcludedStaticAssetRequestCount:N0} static-asset requests from security scoring.")
+                : string.Empty,
             summaryText,
             topBlockUrl is not null
                 ? T($"우선 검토 URL: {topBlockUrl.Url} · {DescribeAction(topBlockUrl.RecommendedAction)}", $"Priority URL: {topBlockUrl.Url} · {DescribeAction(topBlockUrl.RecommendedAction)}")

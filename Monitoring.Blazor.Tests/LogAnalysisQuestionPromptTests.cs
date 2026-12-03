@@ -66,6 +66,8 @@ public sealed class LogAnalysisQuestionPromptTests
     public void QuestionSystemPrompt_DoesNotTreatMissingAggregateFieldsAsAbsentFromLogs()
     {
         Assert.Contains("Request counts alone do not establish normal or malicious activity", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
+        Assert.Contains("Treat CSS, JavaScript, images, and fonts as static assets, not security candidates", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
+        Assert.Contains("prioritize application page requests such as .aspx and .ashx", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("Do not associate a status total with a URL request total", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("A global top-IP list does not identify which IP requested a specific URL", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("If a field is not included in the supplied aggregate, say it is unavailable in the analysis evidence", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
@@ -77,7 +79,7 @@ public sealed class LogAnalysisQuestionPromptTests
     {
         var prompt = LogAnalysisPromptDefaults.BuildAggregatePrompt("{\"statusCounts\":[],\"topUrls\":[]}", 251211, 50000, true);
 
-        Assert.Contains("50,000 rows sampled from 251,211 filtered rows", prompt);
+        Assert.Contains("50,000 rows sampled from 251,211 non-static page and endpoint requests", prompt);
         Assert.Contains("Do not associate a status total with a URL request total", prompt);
         Assert.Contains("Do not infer that IPs or User-Agents are absent from the original logs", prompt);
         Assert.Contains("{\"statusCounts\":[],\"topUrls\":[]}", prompt);

@@ -14,6 +14,12 @@ public sealed record LogTrafficPath(string Path, long Requests, long UniqueIps, 
 
 public static class LogAnalysisPresentationService
 {
+    private static readonly string[] StaticAssetExtensionValues =
+    [
+        ".css", ".js", ".mjs", ".map", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp",
+        ".woff", ".woff2", ".ttf", ".otf", ".eot", ".mp4", ".webm", ".mp3", ".wav", ".pdf"
+    ];
+    public static IReadOnlyList<string> StaticAssetExtensions => StaticAssetExtensionValues;
     private static readonly HashSet<string> DisplayedSectionTitles = new(StringComparer.OrdinalIgnoreCase)
     {
         "공격 URL", "의심 IP", "차단 후보", "대응 방안"
@@ -141,7 +147,7 @@ public static class LogAnalysisPresentationService
         terms.Any(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
 
     public static List<LogTrafficPath> SummarizePaths(IEnumerable<ParsedLogRow> rows, int take = 15) => rows
-        .Where(row => !string.IsNullOrWhiteSpace(row.Uri))
+        .Where(row => !string.IsNullOrWhiteSpace(row.Uri) && !IsStaticAssetPath(row.Uri))
         .GroupBy(row => NormalizePath(row.Uri), StringComparer.OrdinalIgnoreCase)
         .Select(group => new LogTrafficPath(
             group.Key,
@@ -158,7 +164,16 @@ public static class LogAnalysisPresentationService
     {
         var path = uri.Trim();
         var queryIndex = path.IndexOf('?');
-        return queryIndex >= 0 ? path[..queryIndex] : path;
+        var fragmentIndex = path.IndexOf('#');
+        var endIndex = queryIndex < 0 ? fragmentIndex : fragmentIndex < 0 ? queryIndex : Math.Min(queryIndex, fragmentIndex);
+        return endIndex >= 0 ? path[..endIndex] : path;
+    }
+
+    public static bool IsStaticAssetPath(string? uri)
+    {
+        if (string.IsNullOrWhiteSpace(uri)) return false;
+        var path = NormalizePath(uri);
+        return StaticAssetExtensionValues.Any(extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
     }
 
     public static List<string> ParseCandidateIps(string? report, string label)

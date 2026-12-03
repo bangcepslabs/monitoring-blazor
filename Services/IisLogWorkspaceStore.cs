@@ -13,7 +13,14 @@ public sealed record IisLogWorkspaceSummary(
     long UniqueUrls,
     List<KeyValuePair<string, long>> StatusCounts,
     List<KeyValuePair<string, long>> TopUrls,
-    List<KeyValuePair<string, long>> TopIps);
+    List<KeyValuePair<string, long>> TopIps,
+    long StaticAssetRequests = 0)
+{
+    public long ApplicationRequestCount { get; init; }
+    public long ApplicationUniqueIps { get; init; }
+    public long ApplicationUniqueUrls { get; init; }
+    public List<KeyValuePair<string, long>> ApplicationStatusCounts { get; init; } = [];
+}
 
 /// <summary>
 /// Disk-backed, short-lived storage for parsed IIS rows. Raw rows never enter the main monitoring DB.
@@ -128,9 +135,10 @@ public sealed class IisLogWorkspaceStore
         await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
         var query = BuildWhere(criteria);
         await using var command = connection.CreateCommand();
+        var nonStaticAssetPredicate = AddNonStaticAssetPredicate(command);
         command.CommandText = $"""
             SELECT Date, Time, Ip, Method, Uri, Status, Referrer, UserAgent
-            FROM LogRows {query.Where}
+            FROM LogRows {query.Where} {(query.Where.Length == 0 ? "WHERE" : "AND")} trim(Uri) <> '' AND {nonStaticAssetPredicate}
             ORDER BY CASE WHEN Status LIKE '5%' THEN 0 WHEN Status LIKE '4%' THEN 1 ELSE 2 END, Id DESC
             LIMIT $limit;
             """;
@@ -299,13 +307,15 @@ public sealed class IisLogWorkspaceStore
         await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
         var query = BuildWhere(criteria);
         await using var command = connection.CreateCommand();
+        var nonStaticAssetPredicate = AddNonStaticAssetPredicate(command);
+        var normalizedPath = GetNormalizedUriPathSql();
         command.CommandText = $"""
-            SELECT CASE WHEN instr(Uri, '?') > 0 THEN substr(Uri, 1, instr(Uri, '?') - 1) ELSE Uri END AS Path,
+            SELECT {normalizedPath} AS Path,
                    COUNT(*) AS Requests,
                    COUNT(DISTINCT NULLIF(Ip, '')) AS UniqueIps,
                    SUM(CASE WHEN Status LIKE '4%' OR Status LIKE '5%' THEN 1 ELSE 0 END) AS ErrorResponses,
                    COUNT(DISTINCT Uri) AS UriVariants
-            FROM LogRows {query.Where} {(query.Where.Length == 0 ? "WHERE" : "AND")} Uri <> ''
+            FROM LogRows {query.Where} {(query.Where.Length == 0 ? "WHERE" : "AND")} trim(Uri) <> '' AND {nonStaticAssetPredicate}
             GROUP BY Path COLLATE NOCASE
             ORDER BY Requests DESC, Path COLLATE NOCASE ASC
             LIMIT $take;
@@ -336,14 +346,32 @@ public sealed class IisLogWorkspaceStore
         // Count and group the three required columns during one database scan.
         var ipCounts = new Dictionary<string, long>(StringComparer.Ordinal);
         var urlCounts = new Dictionary<string, long>(StringComparer.Ordinal);
+        var analysisIpCounts = new Dictionary<string, long>(StringComparer.Ordinal);
+        var analysisUrlCounts = new Dictionary<string, long>(StringComparer.Ordinal);
+        var analysisStatusCounts = new Dictionary<string, long>(StringComparer.Ordinal);
         var statusCounts = new Dictionary<string, long>(StringComparer.Ordinal);
         long totalRows = 0;
+        long applicationRows = 0;
+        long staticAssetRequests = 0;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
             totalRows++;
-            AddCount(ipCounts, reader.GetString(0));
-            AddCount(urlCounts, reader.GetString(1));
+            var ip = reader.GetString(0);
+            var uri = reader.GetString(1);
+            AddCount(ipCounts, ip);
+            AddCount(urlCounts, uri);
+            if (LogAnalysisPresentationService.IsStaticAssetPath(uri))
+            {
+                staticAssetRequests++;
+            }
+            else if (!string.IsNullOrWhiteSpace(uri))
+            {
+                applicationRows++;
+                AddCount(analysisIpCounts, ip);
+                AddCount(analysisUrlCounts, uri);
+                AddCount(analysisStatusCounts, reader.GetString(2));
+            }
             AddCount(statusCounts, reader.GetString(2));
         }
 
@@ -352,8 +380,15 @@ public sealed class IisLogWorkspaceStore
             ipCounts.Count,
             urlCounts.Count,
             SortCounts(statusCounts),
-            SortCounts(urlCounts, 8),
-            SortCounts(ipCounts, 5));
+            SortCounts(analysisUrlCounts, 8),
+            SortCounts(analysisIpCounts, 5),
+            staticAssetRequests)
+        {
+            ApplicationRequestCount = applicationRows,
+            ApplicationUniqueIps = analysisIpCounts.Count,
+            ApplicationUniqueUrls = analysisUrlCounts.Count,
+            ApplicationStatusCounts = SortCounts(analysisStatusCounts)
+        };
     }
 
     private static void AddCount(Dictionary<string, long> counts, string value)
@@ -362,6 +397,23 @@ public sealed class IisLogWorkspaceStore
         counts.TryGetValue(value, out var count);
         counts[value] = count + 1;
     }
+
+    private static string AddNonStaticAssetPredicate(SqliteCommand command)
+    {
+        var pathExpression = GetNormalizedUriPathSql();
+        var predicates = new List<string>(LogAnalysisPresentationService.StaticAssetExtensions.Count);
+        for (var index = 0; index < LogAnalysisPresentationService.StaticAssetExtensions.Count; index++)
+        {
+            var parameterName = $"$staticAsset{index}";
+            command.Parameters.AddWithValue(parameterName, $"%{LogAnalysisPresentationService.StaticAssetExtensions[index]}");
+            predicates.Add($"lower({pathExpression}) NOT LIKE lower({parameterName})");
+        }
+
+        return string.Join(" AND ", predicates);
+    }
+
+    private static string GetNormalizedUriPathSql() =>
+        "CASE WHEN instr(Uri, '?') > 0 AND (instr(Uri, '#') = 0 OR instr(Uri, '?') < instr(Uri, '#')) THEN substr(Uri, 1, instr(Uri, '?') - 1) WHEN instr(Uri, '#') > 0 THEN substr(Uri, 1, instr(Uri, '#') - 1) ELSE Uri END";
 
     private static List<KeyValuePair<string, long>> SortCounts(Dictionary<string, long> counts, int take = 0)
     {

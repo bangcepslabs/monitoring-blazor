@@ -5,10 +5,18 @@ namespace Monitoring.Blazor.Services;
 
 public static class LogAnalysisQuestionPrompt
 {
+    private static readonly Regex AndroidDeviceSegmentPattern = new(@"Android\s+[^;)]+;\s*([^;)]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex PixelModelPattern = new(@"\bPixel[\s+_-]*\d+(?:[\s+_-]+(?:Pro|XL|Fold|a))?\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex DeviceCodePattern = new(@"(?<![A-Za-z0-9])[A-Za-z0-9-]{6,15}(?![A-Za-z0-9])", RegexOptions.Compiled);
+    private static readonly Regex BuildSuffixPattern = new(@"\s+Build/.*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly HashSet<string> NonDeviceTokens = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Android", "AppleWebKit", "KHTML", "Linux", "Mobile", "Safari", "Chrome", "Firefox", "Version", "Windows", "Macintosh", "iPhone", "iPad", "compatible"
+    };
     private const string QuestionMarker = "사용자 질문:";
     private static readonly Regex UriReferencePattern = new("""(?:https?://[^\s"'<>`]+|/[^\s"'<>`]+|(?<![\w/])[\w.~-]+/[\w.~-]+\.[a-z0-9]{2,}(?:\?[^\s"'<>`]+)?)""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     public const string QuestionSystemPrompt = """
-        Answer the user's question in the same language they used. Use the supplied IIS log data and URI comparison evidence as the source of truth. Never invent log rows, URLs, IP addresses, user agents, status counts, or field values. Distinguish an exact URI match from requests to the same path with different query strings. A count for one status code does not imply counts for another; use the supplied status-code counts. Do not associate a status total with a URL request total unless paired status-by-URL evidence is explicitly present. A global top-IP list does not identify which IP requested a specific URL. Report IP and User-Agent pairs only when listed in the URI evidence. Treat CSS, JavaScript, images, and fonts as static assets, not security candidates; prioritize application page requests such as .aspx and .ashx. Treat .aspx.cs paths as sensitive source-code probes. If the evidence does not contain a requested fact, say so plainly and do not infer blocking, collection failure, or a redirect. Request counts alone do not establish normal or malicious activity. If a field is not included in the supplied aggregate, say it is unavailable in the analysis evidence; do not claim that the original logs lack that field. Do not conclude that there are no block-worthy IPs or abnormal User-Agents unless the supplied evidence includes the relevant security indicators.
+        Answer the user's question in the same language they used. Use the supplied IIS log data and URI comparison evidence as the source of truth. Never invent log rows, URLs, IP addresses, user agents, status counts, or field values. Distinguish an exact URI match from requests to the same path with different query strings. A count for one status code does not imply counts for another; use the supplied status-code counts. Do not associate a status total with a URL request total unless paired status-by-URL evidence is explicitly present. A global top-IP list does not identify which IP requested a specific URL. Report IP and User-Agent pairs only when listed in the URI evidence. If URI evidence includes User-Agent values or detected device models, do not say those fields are absent; report only the supplied evidence and its stated coverage. Treat CSS, JavaScript, images, and fonts as static assets, not security candidates; prioritize application page requests such as .aspx and .ashx. Treat .aspx.cs paths as sensitive source-code probes. If the evidence does not contain a requested fact, say so plainly and do not infer blocking, collection failure, or a redirect. Request counts alone do not establish normal or malicious activity. If a field is not included in the supplied aggregate, say it is unavailable in the analysis evidence; do not claim that the original logs lack that field. Do not conclude that there are no block-worthy IPs or abnormal User-Agents unless the supplied evidence includes the relevant security indicators.
         """;
 
     public static string Build(string question, string analysisJson, long totalRows, int sampledRows, bool isSample, IReadOnlyList<LogQuestionUriEvidence>? uriEvidence = null)
@@ -35,6 +43,48 @@ public static class LogAnalysisQuestionPrompt
             사용자 질문:
             {question.Trim()}
             """;
+    }
+
+    public static IReadOnlyList<LogDeviceModelCount> ExtractDeviceModels(IEnumerable<QuestionUriTrafficSource> sources)
+    {
+        var totals = new Dictionary<string, (long Requests, HashSet<string> Ips)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in sources)
+        {
+            var model = ExtractAndroidModel(source.UserAgent);
+            if (model is null) continue;
+            if (!totals.TryGetValue(model, out var total)) total = (0, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            total.Requests += source.RequestCount;
+            if (!string.IsNullOrWhiteSpace(source.Ip)) total.Ips.Add(source.Ip.Trim());
+            totals[model] = total;
+        }
+
+        return totals
+            .Select(item => new LogDeviceModelCount(item.Key, item.Value.Requests, item.Value.Ips.Count))
+            .OrderByDescending(item => item.RequestCount)
+            .ThenBy(item => item.Model, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string? ExtractAndroidModel(string? userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(userAgent)
+            || Regex.IsMatch(userAgent, @"\b(bot|crawler|spider|scanner)\b", RegexOptions.IgnoreCase)) return null;
+
+        var match = AndroidDeviceSegmentPattern.Match(userAgent);
+        if (!match.Success) return null;
+        var segment = BuildSuffixPattern.Replace(match.Groups[1].Value, string.Empty).Trim();
+        var pixelMatch = PixelModelPattern.Match(segment);
+        if (pixelMatch.Success)
+            return Regex.Replace(pixelMatch.Value.Replace('+', ' ').Replace('_', ' ').Replace('-', ' '), @"\s+", " ").Trim();
+
+        foreach (Match codeMatch in DeviceCodePattern.Matches(segment))
+        {
+            var code = codeMatch.Value;
+            if (NonDeviceTokens.Contains(code) || !code.Any(char.IsLetter) || !code.Any(char.IsDigit)) continue;
+            return code.ToUpperInvariant();
+        }
+
+        return null;
     }
 
     public static IReadOnlyList<string> ExtractUriReferences(string question)
@@ -117,6 +167,12 @@ public static class LogAnalysisQuestionPrompt
         }
 
         lines.Add("답변에서 정확 URI가 존재하면 그 사실과 상태 코드를 첫 문장에 명시하세요. 해당 상태 코드를 다른 응답 코드의 건수로 추론하지 마세요.");
+        foreach (var item in evidence)
+        {
+            var models = ExtractDeviceModels(item.PathTrafficSources);
+            if (models.Count > 0)
+                lines.Add("- Device models parsed from the listed same-path User-Agent evidence (limited to displayed source rows): " + string.Join(", ", models.Select(model => $"{model.Model}: {model.RequestCount:N0} requests across {model.IpCount:N0} IPs")));
+        }
         return "질문 URI 대조 결과:\n" + string.Join("\n", lines);
     }
 
@@ -190,3 +246,4 @@ public sealed record LogQuestionUriEvidence(
     IReadOnlyList<QuestionUriTrafficSource> PathTrafficSources);
 
 public sealed record QuestionUriTrafficSource(string Status, string Ip, string UserAgent, long RequestCount);
+public sealed record LogDeviceModelCount(string Model, long RequestCount, int IpCount);

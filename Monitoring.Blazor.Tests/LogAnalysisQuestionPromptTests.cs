@@ -70,6 +70,7 @@ public sealed class LogAnalysisQuestionPromptTests
         Assert.Contains("prioritize application page requests such as .aspx and .ashx", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("Do not associate a status total with a URL request total", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("A global top-IP list does not identify which IP requested a specific URL", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
+        Assert.Contains("If URI evidence includes User-Agent values or detected device models, do not say those fields are absent", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("If a field is not included in the supplied aggregate, say it is unavailable in the analysis evidence", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("do not claim that the original logs lack that field", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
     }
@@ -109,5 +110,44 @@ public sealed class LogAnalysisQuestionPromptTests
         Assert.Contains("HTTP 302, IP 192.0.2.1, UA ExactAgent", prompt);
         Assert.DoesNotContain("OtherAgent", prompt);
         Assert.True(prompt.IndexOf("질문 URI 대조 결과:", StringComparison.Ordinal) < prompt.IndexOf("사용자 질문:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ExtractDeviceModels_NormalizesAndroidModelNamesAndAggregatesRequestCounts()
+    {
+        var sources = new[]
+        {
+            new QuestionUriTrafficSource("200", "192.0.2.1", "Mozilla/5.0 (Linux; Android 15; Pixel+8+Pro) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", 12),
+            new QuestionUriTrafficSource("200", "192.0.2.2", "Mozilla/5.0 (Linux; Android 15; Pixel 8 Pro) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", 3),
+            new QuestionUriTrafficSource("200", "192.0.2.3", "Mozilla/5.0 (Linux; Android 15; CPH2653 Build/ABC123) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", 7),
+            new QuestionUriTrafficSource("200", "192.0.2.4", "Mozilla/5.0 (Linux; Android 15; 23127PN0CC Build/ABC123) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", 2),
+            new QuestionUriTrafficSource("200", "192.0.2.5", "Mozilla/5.0 (compatible; ExampleBot/1.0)", 99)
+        };
+
+        var models = LogAnalysisQuestionPrompt.ExtractDeviceModels(sources);
+
+        Assert.Collection(models,
+            model =>
+            {
+                Assert.Equal("Pixel 8 Pro", model.Model);
+                Assert.Equal(15, model.RequestCount);
+                Assert.Equal(2, model.IpCount);
+            },
+            model => Assert.Equal("CPH2653", model.Model),
+            model => Assert.Equal("23127PN0CC", model.Model));
+        Assert.DoesNotContain(models, model => model.Model.Contains("Bot", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Build_IncludesDetectedDeviceEvidenceAndCoverageForRequestedUri()
+    {
+        var evidence = new LogQuestionUriEvidence(
+            "/board/inform.aspx", 0, 1, [], [], [new("200", 1)], [],
+            [new("200", "192.0.2.1", "Mozilla/5.0 (Linux; Android 15; Pixel+8+Pro) Mobile Safari/537.36", 4)]);
+
+        var prompt = LogAnalysisQuestionPrompt.Build("/board/inform.aspx mobile device models", "{}", 1, 1, false, [evidence]);
+
+        Assert.Contains("Pixel 8 Pro: 4 requests across 1 IPs", prompt);
+        Assert.Contains("limited to displayed source rows", prompt);
     }
 }

@@ -51,6 +51,44 @@ public sealed class LogAnalysisQuestionPromptTests
     }
 
     [Fact]
+    public async Task WorkspaceUriEvidence_ExtractsDeviceModelsAcrossAllPathRows()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "uri-devices-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Monitoring:DataDirectory"] = directory })
+                .Build();
+            var store = new IisLogWorkspaceStore(configuration);
+            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None);
+            var rows = Enumerable.Range(1, 11).Select(index => new ParsedLogRow
+            {
+                Date = "2026-11-24", Time = "10:00:00", Ip = $"192.0.2.{index}", Method = "GET",
+                Uri = $"/Board/Inform.aspx?bno={index}", Status = "200", Referrer = "-", UserAgent = $"ExampleAgent/{index}"
+            }).Append(new ParsedLogRow
+            {
+                Date = "2026-11-24", Time = "10:01:00", Ip = "192.0.2.50", Method = "GET",
+                Uri = "/Board/Inform.aspx?bno=50", Status = "200", Referrer = "-",
+                UserAgent = "Mozilla/5.0+(Linux;+Android+15;+CPH2653)+AppleWebKit/537.36"
+            }).ToArray();
+            await writer.AppendAsync(rows, CancellationToken.None);
+            await writer.CompleteAsync(CancellationToken.None);
+
+            var result = await store.GetQuestionUriEvidenceAsync(
+                writer.Id, new IisLogFilterCriteria(), ["/board/inform.aspx"], CancellationToken.None);
+
+            var model = Assert.Single(result[0].DeviceModels);
+            Assert.Equal("CPH2653", model.Model);
+            Assert.Equal(1, model.RequestCount);
+            Assert.Equal(1, model.IpCount);
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Build_PlacesUserQuestionAfterLogEvidenceWithoutFixedReportSections()
     {
         var prompt = LogAnalysisQuestionPrompt.Build("  /board 요청의 급증 원인은?  ", "{\"requests\":123}", 123, 123, false);
@@ -71,6 +109,7 @@ public sealed class LogAnalysisQuestionPromptTests
         Assert.Contains("Do not associate a status total with a URL request total", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("A global top-IP list does not identify which IP requested a specific URL", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("If URI evidence includes User-Agent values or detected device models, do not say those fields are absent", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
+        Assert.Contains("When asked for mobile or device models, report the supplied counted device-model summary first", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("If a field is not included in the supplied aggregate, say it is unavailable in the analysis evidence", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
         Assert.Contains("do not claim that the original logs lack that field", LogAnalysisQuestionPrompt.QuestionSystemPrompt);
     }
@@ -148,6 +187,6 @@ public sealed class LogAnalysisQuestionPromptTests
         var prompt = LogAnalysisQuestionPrompt.Build("/board/inform.aspx mobile device models", "{}", 1, 1, false, [evidence]);
 
         Assert.Contains("Pixel 8 Pro: 4 requests across 1 IPs", prompt);
-        Assert.Contains("limited to displayed source rows", prompt);
+        Assert.Contains("counted from all matching same-path User-Agent rows", prompt);
     }
 }

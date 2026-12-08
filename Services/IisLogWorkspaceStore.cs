@@ -201,6 +201,8 @@ public sealed class IisLogWorkspaceStore
                 connection, exactWhere, query.Parameters, "$uri", reference, cancellationToken);
             var pathTrafficSources = await GetTrafficSourcesAsync(
                 connection, pathWhere, query.Parameters, "$path", path, cancellationToken);
+            var pathUserAgentSources = await GetAllUserAgentSourcesAsync(
+                connection, pathWhere, query.Parameters, "$path", path, cancellationToken);
 
             await using var variantsCommand = connection.CreateCommand();
             variantsCommand.CommandText = $"""
@@ -230,7 +232,10 @@ public sealed class IisLogWorkspaceStore
                 exactStatusCounts,
                 pathStatusCounts,
                 exactTrafficSources,
-                pathTrafficSources));
+                pathTrafficSources)
+            {
+                DeviceModels = LogAnalysisQuestionPrompt.ExtractDeviceModels(pathUserAgentSources)
+            });
         }
 
         return evidence;
@@ -287,6 +292,37 @@ public sealed class IisLogWorkspaceStore
                 reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
                 reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
                 reader.GetInt64(3)));
+        }
+
+        return results;
+    }
+
+    private static async Task<List<QuestionUriTrafficSource>> GetAllUserAgentSourcesAsync(
+        SqliteConnection connection,
+        string whereClause,
+        IEnumerable<SqliteParameter> queryParameters,
+        string matchParameterName,
+        string matchValue,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT Ip, UserAgent, COUNT(*) AS RequestCount
+            FROM LogRows {whereClause}
+            GROUP BY Ip COLLATE NOCASE, UserAgent COLLATE NOCASE;
+            """;
+        AddParameters(command, queryParameters);
+        command.Parameters.AddWithValue(matchParameterName, matchValue);
+
+        var results = new List<QuestionUriTrafficSource>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            results.Add(new QuestionUriTrafficSource(
+                string.Empty,
+                reader.IsDBNull(0) ? string.Empty : reader.GetString(0),
+                reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
+                reader.GetInt64(2)));
         }
 
         return results;

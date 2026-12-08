@@ -582,12 +582,11 @@
                                             }
                                         }
                                     </ul>
-                                    @{ var deviceModels = LogAnalysisQuestionPrompt.ExtractDeviceModels(item.PathTrafficSources); }
+                                    @{ var deviceModels = item.DeviceModels.Count > 0 ? item.DeviceModels : LogAnalysisQuestionPrompt.ExtractDeviceModels(item.PathTrafficSources); }
                                     @if (deviceModels.Count > 0)
                                     {
                                         <div class="mt-2">
-                                            <strong>@Language.T("표시된 User-Agent 근거에서 감지한 기기 모델", "Device models detected in the displayed User-Agent evidence")</strong>
-                                            <span class="text-muted"> (@Language.T("상위 근거 행 기준이며 전체 기기 집계는 아닙니다.", "Based on listed top evidence rows; not a complete device census."))</span>
+                                            <strong>@Language.T("같은 경로 전체 로그에서 감지한 기기 모델", "Device models detected across all same-path log rows")</strong>
                                             <ul class="mb-0">
                                                 @foreach (var model in deviceModels)
                                                 {

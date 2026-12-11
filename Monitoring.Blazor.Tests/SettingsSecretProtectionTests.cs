@@ -103,7 +103,12 @@ public sealed class SettingsSecretProtectionTests
             var encrypted = protector.Protect("persistent-secret");
 
             var keysDirectory = Path.Combine(root, "protection-keys");
-            Assert.NotEmpty(Directory.GetFiles(keysDirectory, "*.xml"));
+            var keyFiles = Directory.GetFiles(keysDirectory, "*.xml");
+            Assert.NotEmpty(keyFiles);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Contains("encryptedSecret", File.ReadAllText(keyFiles[0]), StringComparison.OrdinalIgnoreCase);
+            }
 
             var restartedServices = new ServiceCollection();
             restartedServices.AddOpsEyeDataProtection(configuration, "OpsEye.Tests");

@@ -13,3 +13,9 @@ public sealed class AdminMemberSummary
     public bool TwoFactorEnabled { get; set; }
     public DateTime? TwoFactorEnabledUtc { get; set; }
 }
+
+public sealed record AdminLoginAttemptSummary(
+    DateTime CreatedUtc,
+    bool Success,
+    string Reason,
+    string? IpAddress);

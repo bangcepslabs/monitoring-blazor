@@ -289,7 +289,7 @@ public sealed class MemberAdministrationService(
             ct);
     }
 
-    public async Task<List<MemberLoginAttemptEntity>> GetRecentLoginAttemptsAsync(string? userName = null, int take = 20, CancellationToken ct = default)
+    public async Task<List<AdminLoginAttemptSummary>> GetRecentLoginAttemptsAsync(string? userName = null, int take = 20, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var query = db.MemberLoginAttempts.AsQueryable();
@@ -300,7 +300,15 @@ public sealed class MemberAdministrationService(
         }
 
         var limit = take <= 0 ? 20 : Math.Min(take, 100);
-        return await query.OrderByDescending(x => x.CreatedUtc).Take(limit).ToListAsync(ct);
+        return await query
+            .OrderByDescending(x => x.CreatedUtc)
+            .Take(limit)
+            .Select(attempt => new AdminLoginAttemptSummary(
+                attempt.CreatedUtc,
+                attempt.Success,
+                attempt.Reason,
+                attempt.IpAddress))
+            .ToListAsync(ct);
     }
 
     private async Task<MemberEntity> CreateMemberCoreAsync(

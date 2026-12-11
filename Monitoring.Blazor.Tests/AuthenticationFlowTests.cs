@@ -110,6 +110,31 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetRecentLoginAttemptsAsync_ReturnsOnlyFieldsUsedByTheAdminView()
+    {
+        await using (var db = await _dbFactory.CreateDbContextAsync())
+        {
+            db.MemberLoginAttempts.Add(new MemberLoginAttemptEntity
+            {
+                UserName = "summary-user",
+                Success = false,
+                Reason = "invalid_password",
+                IpAddress = "192.0.2.8",
+                UserAgent = "private-browser-fingerprint",
+                CreatedUtc = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var attempt = Assert.Single(await _members.GetRecentLoginAttemptsAsync("summary-user"));
+        var returnedProperties = attempt.GetType().GetProperties().Select(property => property.Name).ToArray();
+
+        Assert.Equal("invalid_password", attempt.Reason);
+        Assert.Equal("192.0.2.8", attempt.IpAddress);
+        Assert.DoesNotContain(nameof(MemberLoginAttemptEntity.UserAgent), returnedProperties);
+    }
+
+    [Fact]
     public async Task SetMemberActiveAsync_RejectsDeactivatingTheLastActiveAdmin()
     {
         var admin = await _members.CreateBootstrapMemberAsync("only-admin", "Only Admin", "Strong!Password123");

@@ -11,7 +11,7 @@ public partial class AdminUsers
 {
     private long? _currentMemberId;
     private readonly List<AdminMemberSummary> _members = new();
-    private readonly List<MemberLoginAttemptEntity> _loginAttempts = new();
+    private readonly List<AdminLoginAttemptSummary> _loginAttempts = new();
     private AdminMemberSummary? _selectedMember;
     private AdminMemberSummary? _selectedMemberOriginal;
     private string _searchText = string.Empty;

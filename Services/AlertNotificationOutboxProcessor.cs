@@ -91,10 +91,9 @@ public sealed class AlertNotificationOutboxProcessor(
 
             item.LeaseId = null;
             item.LockedUntilUtc = null;
+            await db.SaveChangesAsync(ct);
         }
 
-        if (processedCount > 0)
-            await db.SaveChangesAsync(ct);
         return processedCount;
     }
 

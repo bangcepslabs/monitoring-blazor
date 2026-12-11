@@ -10,6 +10,33 @@ namespace Monitoring.Blazor.Tests;
 public sealed class AlertNotificationOutboxProcessorTests
 {
     [Fact]
+    public async Task ProcessDueAsync_PersistsCompletedDeliveryBeforeSendingNextItem()
+    {
+        var factory = new OutboxDbContextFactory();
+        var firstAlert = CreateAlert();
+        var secondAlert = CreateAlert();
+        await factory.SeedAsync(CreateOutbox(firstAlert));
+        await factory.SeedAsync(CreateOutbox(secondAlert));
+        var firstItemWasCompletedBeforeSecondSend = false;
+        var sender = new RecordingSender(onSend: async sendCount =>
+        {
+            if (sendCount != 2)
+                return;
+
+            await using var db = await factory.CreateDbContextAsync();
+            firstItemWasCompletedBeforeSecondSend = await db.AlertNotificationOutbox
+                .Where(item => item.AlertId == firstAlert.PersistenceId)
+                .AnyAsync(item => item.CompletedUtc != null);
+        });
+        var processor = CreateProcessor(factory, sender);
+
+        var processed = await processor.ProcessDueAsync(CancellationToken.None);
+
+        Assert.Equal(2, processed);
+        Assert.True(firstItemWasCompletedBeforeSecondSend);
+    }
+
+    [Fact]
     public async Task ProcessDueAsync_WhenDeliverySucceeds_CompletesOutboxItem()
     {
         var factory = new OutboxDbContextFactory();
@@ -111,14 +138,22 @@ public sealed class AlertNotificationOutboxProcessorTests
         CreatedUtc = DateTime.UtcNow.AddSeconds(-1)
     };
 
-    private sealed class RecordingSender(Exception? failure = null) : IAlertNotificationSender
+    private sealed class RecordingSender(Exception? failure = null, Func<int, Task>? onSend = null) : IAlertNotificationSender
     {
         public List<string> SentChannels { get; } = [];
         public IReadOnlyList<string> GetConfiguredChannels() => ["Slack"];
         public Task SendChannelAsync(AlertMessage message, string channel, CancellationToken ct)
         {
             SentChannels.Add(channel);
-            return failure is null ? Task.CompletedTask : Task.FromException(failure);
+            return SendAsync();
+
+            async Task SendAsync()
+            {
+                if (onSend is not null)
+                    await onSend(SentChannels.Count);
+                if (failure is not null)
+                    throw failure;
+            }
         }
     }
 

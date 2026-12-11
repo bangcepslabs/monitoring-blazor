@@ -423,7 +423,7 @@
                 ? new List<AnalysisSection>()
                 : LogAnalysisPresentationService.ParseDisplayedSections(AnalyzeMessage);
             var topIpAccess = IsWorkspaceMode && WorkspaceSummary is not null
-                ? WorkspaceSummary.TopIps.Select(item => new CountItem(item.Key, (int)Math.Min(item.Value, int.MaxValue))).ToList()
+                ? WorkspaceSummary.TopIps.Select(item => new LogCountItem(item.Key, (int)Math.Min(item.Value, int.MaxValue))).ToList()
                 : CachedTopIpAccess;
             <section class="analysis-inline-report mb-3" aria-label="@Language.T("AI 분석 보고서", "AI analysis report")">
                 <div class="analysis-inline-report__header">

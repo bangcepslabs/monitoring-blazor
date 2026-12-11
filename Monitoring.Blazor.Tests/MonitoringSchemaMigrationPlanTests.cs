@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Reflection;
+using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
 using Xunit;
 
@@ -56,5 +57,51 @@ public sealed class MonitoringSchemaMigrationPlanTests
 
         Assert.False(releaseTokenWasCancelable);
         Assert.True(connectionWasClosed);
+    }
+
+    [Fact]
+    public void AnalysisBuildersKeepRuntimeExclusionsIsolatedPerInstance()
+    {
+        var builderType = typeof(MonitoringDbContext).Assembly.GetType(
+            "Monitoring.Blazor.Services.LogAnalysisPayloadBuilder");
+        Assert.NotNull(builderType);
+
+        var constructor = builderType!.GetConstructor(
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
+            binder: null,
+            [typeof(LogAnalysisRuntimeSettings)],
+            modifiers: null);
+        Assert.NotNull(constructor);
+        var build = builderType.GetMethod("Build", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.NotNull(build);
+
+        var rows = new List<ParsedLogRow>
+        {
+            new() { Ip = "198.51.100.21", Uri = "/wp-admin", Status = "404", Referrer = "-", UserAgent = "sqlmap/1.0" },
+            new() { Ip = "203.0.113.22", Uri = "/wp-admin", Status = "404", Referrer = "-", UserAgent = "sqlmap/1.0" }
+        };
+        var firstSettings = new LogAnalysisRuntimeSettings { ExcludedIpPatterns = ["198.51.100.21"] };
+        var secondSettings = new LogAnalysisRuntimeSettings { ExcludedIpPatterns = ["203.0.113.22"] };
+
+        object Build(LogAnalysisRuntimeSettings settings)
+        {
+            var builder = constructor!.Invoke([settings]);
+            return build!.Invoke(builder, [rows, CancellationToken.None, null])!;
+        }
+
+        var firstPayload = Build(firstSettings);
+        var secondPayload = Build(secondSettings);
+        Assert.Equal(1, firstPayload.GetType().GetProperty("AnalyzedRequestCount")!.GetValue(firstPayload));
+        Assert.Equal(1, secondPayload.GetType().GetProperty("AnalyzedRequestCount")!.GetValue(secondPayload));
+
+        string GetSingleScoredIp(object payload)
+        {
+            var scoredIps = (IEnumerable)payload.GetType().GetProperty("ScoredIps")!.GetValue(payload)!;
+            var scoredIp = scoredIps.Cast<object>().Single();
+            return (string)scoredIp.GetType().GetProperty("Ip")!.GetValue(scoredIp)!;
+        }
+
+        Assert.Equal("203.0.113.22", GetSingleScoredIp(firstPayload));
+        Assert.Equal("198.51.100.21", GetSingleScoredIp(secondPayload));
     }
 }

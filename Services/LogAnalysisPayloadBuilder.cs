@@ -1,0 +1,1442 @@
+using System.Globalization;
+using Monitoring.Blazor.Models;
+
+namespace Monitoring.Blazor.Services;
+
+internal sealed class LogAnalysisPayloadBuilder
+{
+    private static readonly string[] DefaultAnalysisExcludedIpPatterns = ["121.131.195.*"];
+    private readonly IReadOnlyList<string> AnalysisExcludedIpPatterns;
+    private readonly IReadOnlyList<string> AnalysisExcludedIpPrefixes;
+    private readonly IReadOnlyList<string> AdminProbeTokens;
+    private readonly IReadOnlyList<string> BackupProbeTokens;
+    private readonly IReadOnlyList<string> ConfigProbeTokens;
+    private readonly IReadOnlyList<string> ScriptProbeTokens;
+    private readonly IReadOnlyList<string> PriorityUrlTokens;
+
+    public LogAnalysisPayloadBuilder(LogAnalysisRuntimeSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        AnalysisExcludedIpPatterns = MergeTokens(DefaultAnalysisExcludedIpPatterns, settings.ExcludedIpPatterns, treatAsPatterns: true);
+        AnalysisExcludedIpPrefixes = AnalysisExcludedIpPatterns
+            .Select(ToPrefixFromPattern)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        PriorityUrlTokens = MergeTokens(DefaultPriorityUrlTokens, settings.PriorityUrlTokens);
+        AdminProbeTokens = MergeTokens(DefaultAdminProbeTokens, settings.AdminProbeTokens);
+        BackupProbeTokens = MergeTokens(DefaultBackupProbeTokens, settings.BackupProbeTokens);
+        ConfigProbeTokens = MergeTokens(DefaultConfigProbeTokens, settings.ConfigProbeTokens);
+        ScriptProbeTokens = MergeTokens(DefaultScriptProbeTokens, settings.ScriptProbeTokens);
+    }
+
+    private static readonly string[] DefaultAdminProbeTokens =
+    [
+        "/wp-admin", "/wp-login", "/administrator", "/adminer", "/phpmyadmin", "/manager/html",
+        "/console", "/actuator", "/jmx-console", "/solr", "/jenkins", "/cgi-bin/"
+    ];
+
+    private static readonly string[] DefaultBackupProbeTokens =
+    [
+        "backup", "zip", "bak", "old", ".bak", ".zip", ".old", ".backup", ".7z", ".tar", ".gz", ".tgz", ".rar", ".jar", ".war", ".ear", "dump", "db_backup"
+    ];
+
+    private static readonly string[] DefaultConfigProbeTokens =
+    [
+        "web.config", "appsettings.json", ".env", "config.json", "settings.json", "connectionstrings", "secrets",
+        "application.properties", "bootstrap.yml", "bootstrap.yaml", "application.yml", "application.yaml",
+        "config.php", "settings.php", ".npmrc", ".git/config", "id_rsa", "known_hosts", "credentials.json"
+    ];
+
+    private static readonly string[] DefaultScriptProbeTokens =
+    [
+        "cmd=", "command=", "powershell", "cmd.exe", "/bin/sh", "/bin/bash", "../", "%2e%2e",
+        "eval(", "base64_decode", "system(", "exec(", "passthru(", "union select", "xp_cmdshell", "jndi:"
+    ];
+
+    private static readonly string[] DefaultPriorityUrlTokens =
+    [
+        "board", "search", "view", "download", "inform.aspx", "list.aspx", "bbs", "article", "notice", "read"
+    ];
+
+    internal bool IsExcludedAnalysisIp(string? ip)
+    {
+        if (string.IsNullOrWhiteSpace(ip))
+        {
+            return false;
+        }
+
+        var value = ip.Trim();
+        return AnalysisExcludedIpPrefixes.Any(prefix => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    internal CompactLogAnalysisPayload Build(List<ParsedLogRow> rows, CancellationToken cancellationToken, long? totalStaticAssetRequests = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var total = rows.Count;
+        var staticAssetRequestCount = totalStaticAssetRequests ?? rows.LongCount(row => LogAnalysisPresentationService.IsStaticAssetPath(row.Uri));
+        var analyzedRows = rows
+            .Where(row => { cancellationToken.ThrowIfCancellationRequested(); return !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri) && !IsExcludedAnalysisIp(row.Ip); })
+            .ToList();
+        var analyzedCount = analyzedRows.Count;
+        var excludedCount = rows.Count(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri) && IsExcludedAnalysisIp(row.Ip));
+        var excludedPatterns = AnalysisExcludedIpPatterns.ToArray();
+
+        var ipStats = analyzedRows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => { cancellationToken.ThrowIfCancellationRequested(); return BuildScoredIp(g.Key, g.ToList(), analyzedCount); })
+            .OrderByDescending(x => x.Score)
+            .ThenByDescending(x => x.RequestCount)
+            .ThenBy(x => x.Ip, StringComparer.OrdinalIgnoreCase)
+            .Take(50)
+            .ToList();
+
+        var urlAttackDetails = BuildUrlAttackDetails(analyzedRows, 30);
+        cancellationToken.ThrowIfCancellationRequested();
+        var attackSummary = BuildAttackSummary(urlAttackDetails, 10);
+        var top404Urls = GetStatusUrlCounts(analyzedRows, "404", 30);
+        cancellationToken.ThrowIfCancellationRequested();
+        var top404Ips = GetStatusIpCounts(analyzedRows, "404", 30);
+        var adminPageProbes = GetProbeUrls(analyzedRows, AdminProbeTokens.ToArray(), 30);
+        var backupFileProbes = GetProbeUrls(analyzedRows, BackupProbeTokens.ToArray(), 30);
+        var configFileProbes = GetProbeUrls(analyzedRows, ConfigProbeTokens.ToArray(), 30);
+        var scriptProbeUrls = GetProbeUrls(analyzedRows, ScriptProbeTokens.ToArray(), 30);
+        var notFoundScanIps = GetNotFoundScanIps(analyzedRows, 50);
+        cancellationToken.ThrowIfCancellationRequested();
+        var topUrlAttackCandidates = urlAttackDetails
+            .Where(x => x.RecommendedAction is "Block" or "RateLimit")
+            .DistinctBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
+            .Take(15)
+            .ToList();
+        var boardAttackCandidates = urlAttackDetails
+            .Where(x => x.IsBoardUrl && x.RecommendedAction is "Block" or "RateLimit")
+            .DistinctBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
+            .Take(15)
+            .ToList();
+        var compactScoredIps = ipStats
+            .Where(x => x.RecommendedAction is "Block" or "RateLimit" or "Monitor")
+            .DistinctBy(x => x.Ip, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(x => x.SensitiveProbeCount > 0)
+            .ThenByDescending(x => x.RecommendedAction == "Block")
+            .ThenByDescending(x => x.Score)
+            .Take(15)
+            .ToList();
+        var compactNotFoundScanIps = notFoundScanIps
+            .DistinctBy(x => x.Ip, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(x => x.SensitiveProbeCount > 0)
+            .ThenByDescending(x => x.RecommendedAction == "Block")
+            .ThenByDescending(x => x.Score)
+            .ThenByDescending(x => x.NotFoundCount)
+            .Take(15)
+            .ToList();
+        var compactTop404Urls = top404Urls.Take(15).ToList();
+        var compactTop404Ips = top404Ips.Take(15).ToList();
+        var compactSuspiciousQueryStrings = GetSuspiciousQueryStrings(analyzedRows, 15);
+        var compactTopUrlAttackCandidates = topUrlAttackCandidates
+            .DistinctBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
+            .Take(15)
+            .ToList();
+        var compactBoardAttackCandidates = boardAttackCandidates
+            .DistinctBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
+            .Take(15)
+            .ToList();
+
+        return new CompactLogAnalysisPayload
+        {
+            GeneratedUtc = DateTime.UtcNow,
+            TotalRequestCount = total,
+            AnalyzedRequestCount = analyzedCount,
+            ExcludedRequestCount = excludedCount,
+            ExcludedStaticAssetRequestCount = staticAssetRequestCount,
+            ExcludedIpPatterns = excludedPatterns,
+            UniqueIpCount = analyzedRows.Select(x => x.Ip)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count(),
+            RefererMissingRatio = analyzedCount == 0 ? 0 : GetMissingRefererCount(analyzedRows) / (double)analyzedCount,
+            AttackSummary = attackSummary,
+            UrlAttackDetails = urlAttackDetails,
+            ScoredIps = compactScoredIps,
+            NotFoundScanIps = compactNotFoundScanIps,
+            TopUrlAttackCandidates = compactTopUrlAttackCandidates,
+            BoardAttackCandidates = compactBoardAttackCandidates,
+            SuspiciousQueryStrings = compactSuspiciousQueryStrings,
+            Top404Urls = compactTop404Urls,
+            Top404Ips = compactTop404Ips,
+            AdminPageProbes = adminPageProbes.Take(15).ToList(),
+            BackupFileProbes = backupFileProbes.Take(15).ToList(),
+            ConfigFileProbes = configFileProbes.Take(15).ToList(),
+            ScriptProbeUrls = scriptProbeUrls.Take(15).ToList()
+        };
+    }
+
+    internal ScoredIpItem BuildScoredIp(string ip, List<ParsedLogRow> rows, int totalCount)
+    {
+        var requestCount = rows.Count;
+        var refererMissingCount = rows.Count(x => IsMissingField(x.Referrer));
+        var errorCount = rows.Count(x => IsErrorStatus(x.Status));
+        var suspiciousQueryCount = rows.Count(x => SuspiciousQueryDetector.Detect(x.Uri) is not null);
+        var http200Rows = rows.Where(x => string.Equals(x.Status?.Trim(), "200", StringComparison.OrdinalIgnoreCase)).ToList();
+        var http200Count = http200Rows.Count;
+        var http200RefererMissingCount = http200Rows.Count(x => IsMissingField(x.Referrer));
+
+        var urlCounts = rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
+            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new { Url = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .ToList();
+
+        var http200UrlCounts = http200Rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
+            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new { Url = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .ToList();
+
+        var board200Rows = http200Rows
+            .Where(x => IsBoardUrl(x.Uri))
+            .ToList();
+        var board200Count = board200Rows.Count;
+        var board200UrlCounts = board200Rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
+            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new { Url = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .ToList();
+
+        var uaCounts = rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.UserAgent) && !string.Equals(x.UserAgent.Trim(), "-", StringComparison.Ordinal))
+            .GroupBy(x => x.UserAgent.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new { UserAgent = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .ToList();
+
+        var repeatUrlCount = urlCounts.FirstOrDefault()?.Count ?? 0;
+        var http200RepeatUrlCount = http200UrlCounts.FirstOrDefault()?.Count ?? 0;
+        var repeatUaCount = uaCounts.FirstOrDefault()?.Count ?? 0;
+        var topUrl = urlCounts.FirstOrDefault();
+        var topUrlValue = topUrl?.Url ?? string.Empty;
+        var topUrlCount = topUrl?.Count ?? 0;
+        var top200Url = http200UrlCounts.FirstOrDefault();
+        var top200UrlValue = top200Url?.Url ?? string.Empty;
+        var top200UrlCount = top200Url?.Count ?? 0;
+        var topBoardUrl = board200UrlCounts.FirstOrDefault();
+        var topBoardUrlValue = topBoardUrl?.Url ?? string.Empty;
+        var topBoardUrlCount = topBoardUrl?.Count ?? 0;
+        var dominantUrlRatio = requestCount == 0 ? 0 : topUrlCount / (double)requestCount;
+        var boardUrlRatio = requestCount == 0 ? 0 : board200Count / (double)requestCount;
+        var adminProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, AdminProbeTokens));
+        var adminProbeErrorCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, AdminProbeTokens) && IsErrorStatus(x.Status));
+        var backupProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, BackupProbeTokens));
+        var configProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, ConfigProbeTokens));
+        var scriptProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, ScriptProbeTokens));
+        var sensitiveProbeCount = adminProbeCount + backupProbeCount + configProbeCount + scriptProbeCount;
+
+        var reasons = new List<string>();
+        var score = 0;
+
+        // 민감 경로 탐색은 단순 트래픽 양보다 우선해 차단 후보에 반영한다.
+        if (configProbeCount > 0)
+        {
+            score += 70;
+            reasons.Add($"설정 파일 접근 시도 ({configProbeCount:N0})");
+        }
+
+        if (backupProbeCount > 0)
+        {
+            score += 60;
+            reasons.Add($"백업 파일 접근 시도 ({backupProbeCount:N0})");
+        }
+
+        if (scriptProbeCount > 0)
+        {
+            score += 55;
+            reasons.Add($"스크립트/관리 도구 탐색 ({scriptProbeCount:N0})");
+        }
+
+        if (adminProbeCount > 0)
+        {
+            score += adminProbeCount >= 2 || adminProbeErrorCount > 0 ? 45 : 25;
+            reasons.Add($"관리자 경로 접근 시도 ({adminProbeCount:N0})");
+        }
+
+        var requestRatio = totalCount == 0 ? 0 : requestCount / (double)totalCount;
+        if (requestCount >= 100)
+        {
+            score += 25;
+            reasons.Add($"요청 수 과다 ({requestCount:N0})");
+        }
+        else if (requestCount >= 50)
+        {
+            score += 15;
+            reasons.Add($"요청 수 증가 ({requestCount:N0})");
+        }
+
+        var refererMissingRatio = requestCount == 0 ? 0 : refererMissingCount / (double)requestCount;
+        if (refererMissingRatio >= 0.8 && requestCount >= 20)
+        {
+            score += 15;
+            reasons.Add($"Referer 없음 비율 높음 ({refererMissingRatio:P0})");
+        }
+        else if (refererMissingRatio >= 0.5 && requestCount >= 10)
+        {
+            score += 8;
+            reasons.Add($"Referer 없음 비율 높음 ({refererMissingRatio:P0})");
+        }
+
+        var dominantUrlRows = string.IsNullOrWhiteSpace(topUrlValue)
+            ? []
+            : rows.Where(x => string.Equals(x.Uri?.Trim(), topUrlValue, StringComparison.OrdinalIgnoreCase)).ToList();
+        var peakSameUrlRequestsPerFiveMinutes = GetPeakRequestCountWithinWindow(dominantUrlRows, TimeSpan.FromMinutes(5));
+        var peakSameUrlRequestsPerFifteenMinutes = GetPeakRequestCountWithinWindow(dominantUrlRows, TimeSpan.FromMinutes(15));
+        var userAgentRotationCount = dominantUrlRows
+            .Where(x => !string.IsNullOrWhiteSpace(x.UserAgent) && !string.Equals(x.UserAgent.Trim(), "-", StringComparison.Ordinal))
+            .Select(x => x.UserAgent.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        var suspiciousUserAgentCount = rows.Count(x => IsSuspiciousUserAgent(x.UserAgent));
+
+        if (peakSameUrlRequestsPerFifteenMinutes >= 60)
+        {
+            score += 35;
+            reasons.Add($"지속 동일 URL 반복 (15분 내 {peakSameUrlRequestsPerFifteenMinutes:N0}회, {topUrlValue})");
+        }
+        else if (peakSameUrlRequestsPerFiveMinutes >= 25)
+        {
+            score += 25;
+            reasons.Add($"동일 URL 고빈도 반복 (5분 내 {peakSameUrlRequestsPerFiveMinutes:N0}회, {topUrlValue})");
+        }
+        else if (peakSameUrlRequestsPerFiveMinutes >= 10)
+        {
+            score += 8;
+            reasons.Add($"동일 URL 반복 관찰 (5분 내 {peakSameUrlRequestsPerFiveMinutes:N0}회, {topUrlValue})");
+        }
+        else if (repeatUrlCount >= 20)
+        {
+            score += 8;
+            reasons.Add($"동일 URL 누적 반복 ({topUrlValue} x{repeatUrlCount:N0})");
+        }
+
+        if (userAgentRotationCount >= 3 && repeatUrlCount >= 10)
+        {
+            score += 25;
+            reasons.Add($"동일 URL에서 User-Agent 변경 반복 ({userAgentRotationCount:N0}종)");
+        }
+
+        if (suspiciousUserAgentCount >= 3 && requestCount >= 10)
+        {
+            score += 20;
+            reasons.Add($"자동화/변조 의심 User-Agent 반복 ({suspiciousUserAgentCount:N0}건)");
+        }
+
+        if (http200RepeatUrlCount >= 20 && peakSameUrlRequestsPerFiveMinutes >= 10)
+        {
+            score += 20;
+            reasons.Add($"HTTP 200 단기 반복 호출 ({top200UrlValue} x{http200RepeatUrlCount:N0})");
+        }
+
+        if (board200Count >= 20 && (boardUrlRatio >= 0.5 || topBoardUrlCount >= 10))
+        {
+            score += 30;
+            reasons.Add($"게시판 URL 집중 접근 ({topBoardUrlValue} x{topBoardUrlCount}, {boardUrlRatio:P0})");
+        }
+        else if (board200Count >= 10)
+        {
+            score += 15;
+            reasons.Add($"게시판 URL 접근 다수 ({board200Count:N0})");
+        }
+
+        if (http200RefererMissingCount >= 20)
+        {
+            var http200NoRefererRatio = http200Count == 0 ? 0 : http200RefererMissingCount / (double)http200Count;
+            score += 20;
+            reasons.Add($"Referer 없는 200 요청 다수 ({http200RefererMissingCount:N0}, {http200NoRefererRatio:P0})");
+        }
+        else if (http200RefererMissingCount >= 10)
+        {
+            score += 10;
+            reasons.Add($"Referer 없는 200 요청 다수 ({http200RefererMissingCount:N0})");
+        }
+
+        if (dominantUrlRatio >= 0.7 && requestCount >= 20)
+        {
+            score += 20;
+            reasons.Add($"전체 요청 중 특정 URL 비율 높음 ({topUrlValue}, {dominantUrlRatio:P0})");
+        }
+
+        if (errorCount >= 20)
+        {
+            score += 20;
+            reasons.Add($"4xx/5xx 오류 다수 ({errorCount:N0})");
+        }
+        else if (errorCount >= 10)
+        {
+            score += 10;
+            reasons.Add($"4xx/5xx 오류 다수 ({errorCount:N0})");
+        }
+
+        if (suspiciousQueryCount >= 10)
+        {
+            score += 20;
+            reasons.Add($"의심 QueryString 포함 ({suspiciousQueryCount:N0})");
+        }
+        else if (suspiciousQueryCount >= 3)
+        {
+            score += 10;
+            reasons.Add($"의심 QueryString 포함 ({suspiciousQueryCount:N0})");
+        }
+
+        if (requestRatio >= 0.2 && requestCount >= 20)
+        {
+            score += 5;
+            reasons.Add($"전체 트래픽 비중 높음 ({requestRatio:P0})");
+        }
+
+        if (repeatUaCount >= 10)
+        {
+            score += 5;
+            reasons.Add($"동일 User-Agent 반복 ({uaCounts[0].UserAgent} x{repeatUaCount})");
+        }
+
+        var botMatch = rows
+            .Select(x => ClassifyBot(x.UserAgent))
+            .Count(x => x is not null);
+        var isBot = botMatch > 0;
+
+        var recommendedAction = IpRecommendedActionService.Recommend(new IpRiskEvidence(
+            score,
+            requestCount,
+            refererMissingRatio,
+            errorCount,
+            suspiciousQueryCount,
+            isBot,
+            adminProbeCount,
+            adminProbeErrorCount,
+            backupProbeCount,
+            configProbeCount,
+            scriptProbeCount));
+        if (board200Count >= 20 && (boardUrlRatio >= 0.5 || dominantUrlRatio >= 0.7))
+        {
+            recommendedAction = score >= 80 ? "Block" : "RateLimit";
+        }
+        else if (http200RepeatUrlCount >= 20 && dominantUrlRatio >= 0.7)
+        {
+            recommendedAction = score >= 80 ? "Block" : "RateLimit";
+        }
+
+        var hasSensitiveProbeEvidence = configProbeCount > 0 || backupProbeCount > 0 || scriptProbeCount > 0 || adminProbeCount >= 2 || adminProbeErrorCount > 0;
+        var hasSustainedBlockEvidence = peakSameUrlRequestsPerFifteenMinutes >= 60 &&
+            (userAgentRotationCount >= 3 || refererMissingRatio >= 0.9 || suspiciousQueryCount >= 3);
+        var hasUserAgentEvasionEvidence = userAgentRotationCount >= 3 && peakSameUrlRequestsPerFiveMinutes >= 25;
+        var hasSuspiciousUserAgentEvidence = suspiciousUserAgentCount >= 3 &&
+            peakSameUrlRequestsPerFiveMinutes >= 15 &&
+            refererMissingRatio >= 0.8;
+        var hasSuspiciousQueryBlockEvidence = suspiciousQueryCount >= 10;
+
+        if (hasSensitiveProbeEvidence || hasSustainedBlockEvidence || hasUserAgentEvasionEvidence || hasSuspiciousUserAgentEvidence || hasSuspiciousQueryBlockEvidence)
+        {
+            recommendedAction = "Block";
+        }
+        else if (adminProbeCount > 0 || sensitiveProbeCount > 0)
+        {
+            recommendedAction = "RateLimit";
+        }
+
+        // 누적 요청 수, Referer 없음, 장기 반복은 단독으로 즉시 차단 근거가 아니다.
+        if (recommendedAction == "Block" && !hasSensitiveProbeEvidence && !hasSustainedBlockEvidence && !hasUserAgentEvasionEvidence && !hasSuspiciousUserAgentEvidence && !hasSuspiciousQueryBlockEvidence)
+        {
+            recommendedAction = score >= 50 ? "RateLimit" : "Monitor";
+        }
+
+        if (score == 0 && requestCount > 0)
+        {
+            score = Math.Min(5, requestCount);
+            reasons.Add("기본 관찰 대상");
+            recommendedAction = "Allow";
+        }
+
+        return new ScoredIpItem(
+            ip,
+            requestCount,
+            score,
+            reasons.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            topUrlValue,
+            topUrlCount,
+            refererMissingRatio,
+            errorCount,
+            suspiciousQueryCount,
+            uaCounts.Count,
+            isBot,
+            recommendedAction,
+            urlCounts.Take(5).Select(x => new LogCountItem(x.Url, x.Count)).ToList(),
+            uaCounts.Take(5).Select(x => new LogCountItem(x.UserAgent, x.Count)).ToList())
+        {
+            RefererMissingRatio = refererMissingRatio,
+            Http200Count = http200Count,
+            Top200Url = top200UrlValue,
+            Top200UrlCount = top200UrlCount,
+            DominantUrl = topUrlValue,
+            BoardAccessCount = board200Count,
+            NoReferer200Count = http200RefererMissingCount,
+            DominantUrlRatio = dominantUrlRatio,
+            AdminProbeCount = adminProbeCount,
+            BackupProbeCount = backupProbeCount,
+            ConfigProbeCount = configProbeCount,
+            ScriptProbeCount = scriptProbeCount,
+            SensitiveProbeCount = sensitiveProbeCount,
+            PeakSameUrlRequestsPerFiveMinutes = peakSameUrlRequestsPerFiveMinutes,
+            PeakSameUrlRequestsPerFifteenMinutes = peakSameUrlRequestsPerFifteenMinutes,
+            UserAgentRotationCount = userAgentRotationCount
+        };
+    }
+
+    private static int GetPeakRequestCountWithinWindow(IEnumerable<ParsedLogRow> rows, TimeSpan window)
+    {
+        var timestamps = rows
+            .Select(TryGetLogTimestamp)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .OrderBy(x => x)
+            .ToList();
+
+        var start = 0;
+        var peak = 0;
+        for (var end = 0; end < timestamps.Count; end++)
+        {
+            while (timestamps[end] - timestamps[start] > window)
+            {
+                start++;
+            }
+
+            peak = Math.Max(peak, end - start + 1);
+        }
+
+        return peak;
+    }
+
+    private static DateTime? TryGetLogTimestamp(ParsedLogRow row)
+    {
+        var value = $"{row.Date?.Trim()} {row.Time?.Trim()}";
+        var formats = new[] { "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.FFFFFFF" };
+        return DateTime.TryParseExact(value, formats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var timestamp)
+            ? timestamp
+            : null;
+    }
+
+    private static List<IpRepeatItem> BuildIpRepeats(List<ParsedLogRow> rows, Func<ParsedLogRow, string> selector, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var values = g
+                    .Select(selector)
+                    .Where(value => !string.IsNullOrWhiteSpace(value))
+                    .Select(value => value.Trim())
+                    .GroupBy(value => value, StringComparer.OrdinalIgnoreCase)
+                    .Select(valueGroup => new LogCountItem(valueGroup.Key, valueGroup.Count()))
+                    .OrderByDescending(x => x.Count)
+                    .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+                    .Take(5)
+                    .ToList();
+
+                return new IpRepeatItem(g.Key, values);
+            })
+            .Where(x => x.Repeats.Count > 0)
+            .OrderByDescending(x => x.TotalCount)
+            .ThenBy(x => x.Ip, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<IpUrlStatusRepeatItem> BuildIpUrlStatusRepeats(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var repeats = g
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Uri) || !string.IsNullOrWhiteSpace(x.Status))
+                    .GroupBy(x => new
+                    {
+                        Uri = (x.Uri ?? string.Empty).Trim(),
+                        Status = (x.Status ?? string.Empty).Trim()
+                    })
+                    .Select(pair => new LogCountItem($"{pair.Key.Uri} | {pair.Key.Status}", pair.Count()))
+                    .OrderByDescending(x => x.Count)
+                    .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+                    .Take(5)
+                    .ToList();
+
+                return new IpUrlStatusRepeatItem(g.Key, repeats);
+            })
+            .Where(x => x.Repeats.Count > 0)
+            .OrderByDescending(x => x.TotalCount)
+            .ThenBy(x => x.Ip, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetStatusIpUrlRepeats(List<ParsedLogRow> rows, string statusCode, int take)
+    {
+        return rows
+            .Where(x => string.Equals(x.Status?.Trim(), statusCode, StringComparison.OrdinalIgnoreCase))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip) && !string.IsNullOrWhiteSpace(x.Uri))
+            .Select(x => new { Key = $"{x.Ip.Trim()} | {x.Uri.Trim()}", Value = x })
+            .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .Where(x => x.Count >= 3)
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetStatusUrlCounts(List<ParsedLogRow> rows, string statusCode, int take)
+    {
+        return rows
+            .Where(x => string.Equals(x.Status?.Trim(), statusCode, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(x.Uri))
+            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetStatusIpCounts(List<ParsedLogRow> rows, string statusCode, int take)
+    {
+        return rows
+            .Where(x => string.Equals(x.Status?.Trim(), statusCode, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(x.Ip))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetRepeatedUrlAccess(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
+            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .Where(x => x.Count >= 5)
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetRepeatedIpUrlAccess(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip) && !string.IsNullOrWhiteSpace(x.Uri))
+            .Select(x => new { Key = $"{x.Ip.Trim()} | {x.Uri.Trim()}", Value = x })
+            .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .Where(x => x.Count >= 3)
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetNoRefererIps(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new
+            {
+                Ip = g.Key,
+                Count = g.Count(),
+                NoRefererCount = g.Count(x => IsMissingField(x.Referrer))
+            })
+            .Where(x => x.Count >= 5 && x.NoRefererCount > 0)
+            .Select(x => new LogCountItem(x.Ip, x.NoRefererCount))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetStatusNoRefererIps(List<ParsedLogRow> rows, string statusCode, int take)
+    {
+        return rows
+            .Where(x => string.Equals(x.Status?.Trim(), statusCode, StringComparison.OrdinalIgnoreCase))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count(x => IsMissingField(x.Referrer))))
+            .Where(x => x.Count > 0)
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetHighFrequencyIps(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .Where(x => x.Count >= 50)
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetBoardAccessIpCounts(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => string.Equals(x.Status?.Trim(), "200", StringComparison.OrdinalIgnoreCase))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip) && IsBoardUrl(x.Uri))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .Where(x => x.Count >= 5)
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private List<NotFoundScanIpItem> GetNotFoundScanIps(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => string.Equals(x.Status?.Trim(), "404", StringComparison.OrdinalIgnoreCase))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => BuildNotFoundScanIp(g.Key, g.ToList()))
+            .Where(x => x.RecommendedAction is not "Allow")
+            .OrderByDescending(x => x.SensitiveProbeCount > 0)
+            .ThenByDescending(x => x.RecommendedAction == "Block")
+            .ThenByDescending(x => x.SensitiveProbeCount)
+            .ThenByDescending(x => x.NotFoundCount)
+            .ThenBy(x => x.Ip, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    internal NotFoundScanIpItem BuildNotFoundScanIp(string ip, List<ParsedLogRow> rows)
+    {
+        var notFoundCount = rows.Count;
+        var refererMissingCount = rows.Count(x => IsMissingField(x.Referrer));
+        var refererMissingRatio = notFoundCount == 0 ? 0 : refererMissingCount / (double)notFoundCount;
+
+        var urlCounts = rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
+            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(5)
+            .ToList();
+
+        var userAgent = rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.UserAgent) && !string.Equals(x.UserAgent.Trim(), "-", StringComparison.Ordinal))
+            .GroupBy(x => x.UserAgent.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault()?.Value ?? string.Empty;
+
+        var adminCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, AdminProbeTokens));
+        var backupCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, BackupProbeTokens));
+        var configCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, ConfigProbeTokens));
+        var sensitiveProbeCount = adminCount + backupCount + configCount;
+
+        var reasons = new List<string>();
+        var score = 0;
+
+        if (notFoundCount >= 20)
+        {
+            score += 25;
+            reasons.Add($"404 총 건수 과다 ({notFoundCount:N0})");
+        }
+        else if (notFoundCount >= 10)
+        {
+            score += 15;
+            reasons.Add($"404 접근 다수 ({notFoundCount:N0})");
+        }
+        else if (notFoundCount >= 5)
+        {
+            score += 8;
+            reasons.Add($"404 접근 관찰 ({notFoundCount:N0})");
+        }
+
+        if (adminCount > 0)
+        {
+            score += 10;
+            reasons.Add($"관리자 경로 탐색 ({adminCount:N0})");
+        }
+
+        if (backupCount > 0)
+        {
+            score += 10;
+            reasons.Add($"백업 파일 탐색 ({backupCount:N0})");
+        }
+
+        if (configCount > 0)
+        {
+            score += 10;
+            reasons.Add($"설정 파일 탐색 ({configCount:N0})");
+        }
+
+        if (refererMissingRatio >= 0.8 && notFoundCount >= 5)
+        {
+            score += 10;
+            reasons.Add($"Referer 없음 비율 높음 ({refererMissingRatio:P0})");
+        }
+        else if (refererMissingRatio >= 0.5 && notFoundCount >= 5)
+        {
+            score += 5;
+            reasons.Add($"Referer 없음 비율 높음 ({refererMissingRatio:P0})");
+        }
+
+        var recommendedAction =
+            sensitiveProbeCount >= 1 ? "Block" :
+            notFoundCount >= 20 ? "RateLimit" :
+            notFoundCount >= 5 ? "Monitor" :
+            "Allow";
+
+        if (recommendedAction is "Block" && score < 60)
+        {
+            score = 60;
+        }
+        else if (recommendedAction is "RateLimit" && score < 35)
+        {
+            score = 35;
+        }
+        else if (recommendedAction is "Monitor" && score < 15)
+        {
+            score = 15;
+        }
+
+        if (!string.IsNullOrWhiteSpace(userAgent))
+        {
+            reasons.Add($"User-Agent: {userAgent}");
+        }
+
+        return new NotFoundScanIpItem(
+            ip,
+            notFoundCount,
+            urlCounts,
+            adminCount > 0,
+            backupCount > 0,
+            configCount > 0,
+            userAgent,
+            refererMissingRatio,
+            recommendedAction,
+            reasons.Distinct(StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            SensitiveProbeCount = sensitiveProbeCount,
+            Score = score
+        };
+    }
+
+    private static List<LogCountItem> GetTopErrorUrls(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uri) && IsErrorStatus(x.Status))
+            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private List<UrlAttackDetailItem> BuildUrlAttackDetails(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
+            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => BuildUrlAttackDetail(g.Key, g.ToList()))
+            .OrderByDescending(x => x.Score)
+            .ThenByDescending(x => x.TotalRequests)
+            .ThenBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static AttackSummaryItem BuildAttackSummary(List<UrlAttackDetailItem> details, int take)
+    {
+        var attackUrls = details
+            .Where(x => x.RecommendedAction is "Block" or "RateLimit" or "Monitor")
+            .OrderByDescending(x => x.Score)
+            .ThenByDescending(x => x.TotalRequests)
+            .Take(take)
+            .ToList();
+
+        var topAttack = attackUrls.FirstOrDefault();
+        var actionRanks = attackUrls
+            .GroupBy(x => x.RecommendedAction, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new AttackSummaryItem(
+            topAttack?.Url ?? string.Empty,
+            topAttack?.TotalRequests ?? 0,
+            topAttack?.UniqueIpCount ?? 0,
+            topAttack?.TopIp ?? string.Empty,
+            topAttack?.TopIpRequestCount ?? 0,
+            topAttack?.TopIpRatio ?? 0,
+            topAttack?.NoRefererRatio ?? 0,
+            topAttack?.RecommendedAction ?? string.Empty,
+            actionRanks);
+    }
+
+    private UrlAttackDetailItem BuildUrlAttackDetail(string url, List<ParsedLogRow> rows)
+    {
+        var totalRequestCount = rows.Count;
+        var http200RequestCount = rows.Count(x => string.Equals(x.Status?.Trim(), "200", StringComparison.OrdinalIgnoreCase));
+        var http404Count = rows.Count(x => string.Equals(x.Status?.Trim(), "404", StringComparison.OrdinalIgnoreCase));
+        var uniqueIpCount = rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
+            .Select(x => x.Ip!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        var refererMissingCount = rows.Count(x => IsMissingField(x.Referrer));
+        var refererMissingRatio = totalRequestCount == 0 ? 0 : refererMissingCount / (double)totalRequestCount;
+        var errorCount = rows.Count(x => IsErrorStatus(x.Status));
+        var averageRequestsPerIp = uniqueIpCount == 0 ? 0 : totalRequestCount / (double)uniqueIpCount;
+
+        var ipCounts = rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var top3IpRequestCount = ipCounts.Take(3).Sum(x => x.Count);
+        var top10IpRequestCount = ipCounts.Take(10).Sum(x => x.Count);
+        var top30IpRequestCount = ipCounts.Take(30).Sum(x => x.Count);
+        var top3IpRatio = totalRequestCount == 0 ? 0 : top3IpRequestCount / (double)totalRequestCount;
+        var top10IpRatio = totalRequestCount == 0 ? 0 : top10IpRequestCount / (double)totalRequestCount;
+        var top30IpRatio = totalRequestCount == 0 ? 0 : top30IpRequestCount / (double)totalRequestCount;
+        var remainingIpCount = Math.Max(0, uniqueIpCount - Math.Min(uniqueIpCount, 30));
+        var remainingRequestCount = Math.Max(0, totalRequestCount - top30IpRequestCount);
+        var distributedAccessScore = 0;
+
+        if (uniqueIpCount >= 20 && top3IpRatio <= 0.4)
+        {
+            distributedAccessScore += 30;
+        }
+        else if (uniqueIpCount >= 10 && top3IpRatio <= 0.55)
+        {
+            distributedAccessScore += 15;
+        }
+
+        if (top10IpRatio <= 0.6 && uniqueIpCount >= 20)
+        {
+            distributedAccessScore += 20;
+        }
+
+        if (top30IpRatio <= 0.75 && remainingIpCount >= 10)
+        {
+            distributedAccessScore += 20;
+        }
+
+        var isBoardUrl = IsBoardUrl(url);
+        var priorityUrl = IsPriorityAttackUrl(url);
+        var hasAdminProbe = ContainsAny(url, AdminProbeTokens);
+        var hasBackupProbe = ContainsAny(url, BackupProbeTokens);
+        var hasConfigProbe = ContainsAny(url, ConfigProbeTokens);
+        var hasScriptProbe = ContainsAny(url, ScriptProbeTokens);
+        var isDistributedAccess = distributedAccessScore >= 30 && uniqueIpCount >= 15 && totalRequestCount >= 20;
+        var isDistributedCrawler = isDistributedAccess && http200RequestCount >= 10 && refererMissingRatio >= 0.5;
+        var isDistributedDdosCandidate = isDistributedAccess && totalRequestCount >= 50 && top10IpRatio <= 0.6;
+        var isDistributedAttackCandidate = isDistributedCrawler || isDistributedDdosCandidate;
+
+        var topIps = ipCounts
+            .Take(3)
+            .Select(x => new UrlIpShareItem(x.Value, x.Count, totalRequestCount == 0 ? 0 : x.Count / (double)totalRequestCount))
+            .ToList();
+
+        var uaCount = rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.UserAgent) && !string.Equals(x.UserAgent.Trim(), "-", StringComparison.Ordinal))
+            .Select(x => x.UserAgent!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+
+        var topIp = ipCounts.FirstOrDefault();
+        var topIpValue = topIp?.Value ?? string.Empty;
+        var topIpCount = topIp?.Count ?? 0;
+        var topIpRatio = totalRequestCount == 0 ? 0 : topIpCount / (double)totalRequestCount;
+        var reasons = new List<string>();
+        var score = 0;
+
+        if (totalRequestCount >= 200)
+        {
+            score += 25;
+            reasons.Add($"URL 요청 수 과다 ({totalRequestCount:N0})");
+        }
+        else if (totalRequestCount >= 50)
+        {
+            score += 15;
+            reasons.Add($"URL 요청 수 증가 ({totalRequestCount:N0})");
+        }
+        else if (totalRequestCount >= 20)
+        {
+            score += 8;
+            reasons.Add($"URL 접근 다수 ({totalRequestCount:N0})");
+        }
+
+        if (http200RequestCount >= 20)
+        {
+            score += 10;
+            reasons.Add($"HTTP 200 요청 다수 ({http200RequestCount:N0})");
+        }
+
+        if (refererMissingRatio >= 0.8 && totalRequestCount >= 10)
+        {
+            score += 15;
+            reasons.Add($"Referer 없음 비율 높음 ({refererMissingRatio:P0})");
+        }
+        else if (refererMissingRatio >= 0.5 && totalRequestCount >= 10)
+        {
+            score += 8;
+            reasons.Add($"Referer 없음 비율 높음 ({refererMissingRatio:P0})");
+        }
+
+        if (topIpRatio >= 0.7 && totalRequestCount >= 20)
+        {
+            score += 20;
+            reasons.Add($"상위 IP 집중도 높음 ({topIpValue} x{topIpCount}, {topIpRatio:P0})");
+        }
+        else if (topIpRatio >= 0.5 && totalRequestCount >= 10)
+        {
+            score += 10;
+            reasons.Add($"상위 IP 집중도 높음 ({topIpValue} x{topIpCount}, {topIpRatio:P0})");
+        }
+
+        if (errorCount >= 20)
+        {
+            score += 15;
+            reasons.Add($"4xx/5xx 오류 다수 ({errorCount:N0})");
+        }
+        else if (errorCount >= 5)
+        {
+            score += 8;
+            reasons.Add($"4xx/5xx 오류 관찰 ({errorCount:N0})");
+        }
+
+        if (isBoardUrl)
+        {
+            if (totalRequestCount >= 50)
+            {
+                score += 20;
+                reasons.Add("게시판 URL 집중 접근");
+            }
+            else if (totalRequestCount >= 10)
+            {
+                score += 10;
+                reasons.Add("게시판 URL 접근");
+            }
+
+            if (topIpRatio >= 0.5 && totalRequestCount >= 20)
+            {
+                score += 10;
+                reasons.Add("게시판 URL에 특정 IP 집중");
+            }
+        }
+
+        if (priorityUrl)
+        {
+            score += 10;
+            reasons.Add("우선 분석 대상 URL");
+        }
+
+        if (hasAdminProbe)
+        {
+            score += 20;
+            reasons.Add("관리자 페이지 탐색 시도");
+        }
+
+        if (hasBackupProbe)
+        {
+            score += 20;
+            reasons.Add("백업 파일 탐색 시도");
+        }
+
+        if (hasConfigProbe)
+        {
+            score += 20;
+            reasons.Add("설정 파일 탐색 시도");
+        }
+
+        if (hasScriptProbe)
+        {
+            score += 15;
+            reasons.Add("스크립트/익스플로잇 탐색 시도");
+        }
+
+        if (isDistributedAttackCandidate)
+        {
+            reasons.Add($"분산 접근 가능성 높음 (Top3={top3IpRatio:P0}, Top10={top10IpRatio:P0}, Top30={top30IpRatio:P0}, 분산점수={distributedAccessScore})");
+            score += isDistributedDdosCandidate ? 25 : 15;
+        }
+        else if (topIpRatio >= 0.7 && totalRequestCount >= 20)
+        {
+            reasons.Add("단일 IP 집중형 접근");
+        }
+
+        var recommendedAction =
+            (isDistributedAttackCandidate && topIpRatio < 0.01) || (isBoardUrl && (totalRequestCount >= 100 || topIpRatio >= 0.7)) || totalRequestCount >= 300 || (refererMissingRatio >= 0.8 && totalRequestCount >= 20) || hasAdminProbe || hasBackupProbe || hasConfigProbe
+                ? "Block"
+                : (isDistributedAttackCandidate || (isBoardUrl && totalRequestCount >= 20) || totalRequestCount >= 80 || topIpRatio >= 0.5 || refererMissingRatio >= 0.5 || (priorityUrl && totalRequestCount >= 30) || hasScriptProbe)
+                    ? "RateLimit"
+                    : totalRequestCount >= 20
+                        ? "Monitor"
+                        : "Allow";
+
+        if (topIpRatio < 0.01 && totalRequestCount >= 50 && recommendedAction is "Block")
+        {
+            recommendedAction = "RateLimit";
+            reasons.Add("상위 IP 비율 1% 미만으로 IP 차단보다 URL RateLimit/WAF 우선");
+        }
+
+        if (recommendedAction is "Block" && score < 60)
+        {
+            score = 60;
+        }
+        else if (recommendedAction is "RateLimit" && score < 35)
+        {
+            score = 35;
+        }
+        else if (recommendedAction is "Monitor" && score < 15)
+        {
+            score = 15;
+        }
+
+        return new UrlAttackDetailItem(
+            url,
+            totalRequestCount,
+            http200RequestCount,
+            http404Count,
+            uniqueIpCount,
+            null,
+            refererMissingRatio,
+            topIpValue,
+            topIpCount,
+            topIpRatio,
+            top10IpRequestCount,
+            top10IpRatio,
+            top30IpRequestCount,
+            top30IpRatio,
+            remainingIpCount,
+            remainingRequestCount,
+            averageRequestsPerIp,
+            distributedAccessScore,
+            isDistributedAccess,
+            isDistributedCrawler,
+            isDistributedDdosCandidate,
+            uaCount,
+            recommendedAction,
+            reasons.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            topIps)
+        {
+            Score = score,
+            IsBoardUrl = isBoardUrl,
+            Top3IpRequestCount = top3IpRequestCount,
+            Top3IpRatio = top3IpRatio,
+            Top10IpRequestCount = top10IpRequestCount,
+            Top10IpRatio = top10IpRatio,
+            Top30IpRequestCount = top30IpRequestCount,
+            Top30IpRatio = top30IpRatio,
+            RemainingIpCount = remainingIpCount,
+            RemainingRequestCount = remainingRequestCount,
+            DistributedAccessScore = distributedAccessScore,
+            IsDistributedAttackCandidate = isDistributedAttackCandidate,
+            IsDistributedAccess = isDistributedAccess,
+            IsDistributedCrawler = isDistributedCrawler,
+            IsDistributedDdosCandidate = isDistributedDdosCandidate
+        };
+    }
+
+    private bool IsPriorityAttackUrl(string url)
+    {
+        return ContainsAny(url, PriorityUrlTokens);
+    }
+
+    private static List<LogCountItem> GetProbeUrls(List<ParsedLogRow> rows, string[] tokens, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
+            .Select(x => x.Uri.Trim())
+            .Where(uri => ContainsAny(uri, tokens))
+            .GroupBy(uri => uri, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static bool ContainsAny(string value, IEnumerable<string> tokens)
+    {
+        return tokens.Any(token => value.Contains(token, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsBoardUrl(string? uri)
+    {
+        if (string.IsNullOrWhiteSpace(uri))
+        {
+            return false;
+        }
+
+        return uri.Contains("/board/", StringComparison.OrdinalIgnoreCase)
+            || uri.Contains("/Board/", StringComparison.OrdinalIgnoreCase)
+            || (uri.Contains("inform.aspx", StringComparison.OrdinalIgnoreCase) && uri.Contains("board", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static List<LogCountItem> GetStatusCodeCounts(List<ParsedLogRow> rows)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Status))
+            .Select(x => x.Status.Trim())
+            .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetTopUrlsAnalysis(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uri) && !LogAnalysisPresentationService.IsStaticAssetPath(x.Uri))
+            .Select(x => x.Uri.Trim())
+            .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetTopUserAgents(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.UserAgent) && !string.Equals(x.UserAgent.Trim(), "-", StringComparison.Ordinal))
+            .Select(x => x.UserAgent.Trim())
+            .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<LogCountItem> GetTopReferers(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !IsMissingField(x.Referrer))
+            .Select(x => x.Referrer.Trim())
+            .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new LogCountItem(g.Key, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static int GetMissingRefererCount(List<ParsedLogRow> rows)
+    {
+        return rows.Count(x => IsMissingField(x.Referrer));
+    }
+
+    private static bool IsErrorStatus(string? value)
+    {
+        if (!int.TryParse(value, out var status))
+        {
+            return false;
+        }
+
+        return status is >= 400 and <= 599;
+    }
+
+    private static bool IsSuspiciousUserAgent(string? userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(userAgent) || userAgent.Trim() == "-")
+        {
+            return false;
+        }
+
+        var value = userAgent.Trim();
+        return value.Length < 12 ||
+            System.Text.RegularExpressions.Regex.IsMatch(
+                value,
+                @"(?i)(sqlmap|nikto|nmap|masscan|zgrab|whatweb|acunetix|nessus|wpscan|gobuster|dirbuster|python-requests|python-urllib|curl/|wget/|go-http-client|java/|libwww-perl|scrapy)");
+    }
+
+    private static List<ErrorIpItem> GetErrorIps(List<ParsedLogRow> rows, int take)
+    {
+        return rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new ErrorIpItem(
+                g.Key,
+                g.Count(x => string.Equals(x.Status, "403", StringComparison.OrdinalIgnoreCase)),
+                g.Count(x => string.Equals(x.Status, "404", StringComparison.OrdinalIgnoreCase)),
+                g.Count(x => string.Equals(x.Status, "500", StringComparison.OrdinalIgnoreCase))))
+            .Where(x => x.ErrorCount > 0)
+            .OrderByDescending(x => x.ErrorCount)
+            .ThenBy(x => x.Ip, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+    }
+
+    private static List<SuspiciousQueryItem> GetSuspiciousQueryStrings(List<ParsedLogRow> rows, int take)
+    {
+        var suspiciousEntries = rows
+            .Select(row => SuspiciousQueryDetector.Detect(row.Uri))
+            .Where(x => x is not null)
+            .Select(x => x!)
+            .GroupBy(x => x.QueryString, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new SuspiciousQueryItem(
+                g.Key,
+                g.Count(),
+                g.SelectMany(x => x.Reasons).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.QueryString, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+
+        return suspiciousEntries;
+    }
+
+    private static BotSummary GetBotSummary(List<ParsedLogRow> rows, int take)
+    {
+        var matches = rows
+            .Select(row => ClassifyBot(row.UserAgent))
+            .Where(match => match is not null)
+            .Select(match => match!)
+            .ToList();
+
+        var breakdown = matches
+            .GroupBy(x => new { x.Name, x.Category })
+            .Select(g => new BotItem(g.Key.Name, g.Key.Category, g.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToList();
+
+        return new BotSummary(
+            matches.Count(x => string.Equals(x.Category, "search-engine", StringComparison.OrdinalIgnoreCase)),
+            matches.Count(x => string.Equals(x.Category, "ai", StringComparison.OrdinalIgnoreCase)),
+            matches.Count(x => string.Equals(x.Category, "crawler", StringComparison.OrdinalIgnoreCase)),
+            breakdown);
+    }
+
+    private static BotMatch? ClassifyBot(string? userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(userAgent) || userAgent == "-")
+        {
+            return null;
+        }
+
+        var ua = userAgent.Trim();
+        foreach (var candidate in BotCandidates)
+        {
+            if (ua.Contains(candidate.Pattern, StringComparison.OrdinalIgnoreCase))
+            {
+                return new BotMatch(candidate.Name, candidate.Category);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsMissingField(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) || string.Equals(value.Trim(), "-", StringComparison.Ordinal);
+    }
+
+    internal static DateOnly? GetLogDate(List<ParsedLogRow> rows)
+    {
+        var dates = rows
+            .Select(x => x.Date)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .ToList();
+
+        if (dates.Count == 0)
+        {
+            return null;
+        }
+
+        var first = dates
+            .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .Select(g => g.Key)
+            .FirstOrDefault();
+
+        if (first is null)
+        {
+            return null;
+        }
+
+        if (DateOnly.TryParse(first, out var parsed))
+        {
+            return parsed;
+        }
+
+        return null;
+    }
+
+
+    private static List<string> MergeTokens(IEnumerable<string> defaults, IEnumerable<string>? custom, bool treatAsPatterns = false)
+    {
+        var values = defaults
+            .Concat(custom ?? [])
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return treatAsPatterns ? values.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList() : values;
+    }
+
+    private static string ToPrefixFromPattern(string pattern)
+    {
+        var trimmed = pattern.Trim();
+        return trimmed.EndsWith(".*", StringComparison.Ordinal) ? trimmed[..^1] : trimmed;
+    }
+
+    private static readonly (string Pattern, string Name, string Category)[] BotCandidates =
+    [
+        ("googlebot", "Googlebot", "search-engine"),
+        ("bingbot", "Bingbot", "search-engine"),
+        ("yandexbot", "YandexBot", "search-engine"),
+        ("baiduspider", "BaiduSpider", "search-engine"),
+        ("duckduckbot", "DuckDuckBot", "search-engine"),
+        ("slurp", "Yahoo Slurp", "search-engine"),
+        ("naverbot", "NaverBot", "search-engine"),
+        ("yeti", "Naver Yeti", "search-engine"),
+        ("daum", "Daum", "search-engine"),
+        ("gptbot", "GPTBot", "ai"),
+        ("chatgpt-user", "ChatGPT-User", "ai"),
+        ("claude", "Claude", "ai"),
+        ("perplexitybot", "PerplexityBot", "ai"),
+        ("bytespider", "Bytespider", "ai"),
+        ("ccbot", "CCBot", "ai"),
+        ("anthropic-ai", "Anthropic-AI", "ai"),
+        ("applebot", "Applebot", "crawler"),
+        ("facebookexternalhit", "FacebookExternalHit", "crawler"),
+        ("facebookbot", "FacebookBot", "crawler"),
+        ("sogou", "Sogou", "crawler"),
+        ("qwantbot", "QwantBot", "crawler"),
+        ("mj12bot", "MJ12bot", "crawler")
+    ];
+}

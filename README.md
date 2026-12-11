@@ -80,7 +80,7 @@ Remove-Item Env:OPSEYE_TEST_SQLSERVER_CONNECTION, Env:OPSEYE_TEST_SQLSERVER_PASS
 - `POST /api/monitor/client-message` : 클라이언트 상태 수신 (최대 64 KiB, 초과 시 413; 잘못된 JSON은 400)
 - `GET /api/monitor/history?hostname=HOST&minutes=60` : 호스트 스냅샷 히스토리
 - `GET /api/alerts/history?hostname=HOST&take=200` : 알림 히스토리
-- `POST /api/monitor/parse-logs` : 인증이 필요한 IIS 로그 업로드 및 분석/저장 (최대 5개 파일, 파일 합계 512 MiB, 멀티파트 여유를 포함한 요청 본문 513 MiB, 초과 시 413)
+- `POST /api/monitor/parse-logs` : 인증이 필요한 IIS 로그 업로드 및 분석/저장 (최대 5개 파일, 파일 합계 512 MiB, `serverName` 최대 200자, 멀티파트 여유를 포함한 요청 본문 513 MiB, 업로드 용량 초과 시 413)
 
 ## Publish (Windows)
 ```powershell

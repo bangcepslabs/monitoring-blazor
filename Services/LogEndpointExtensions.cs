@@ -8,6 +8,7 @@ namespace Monitoring.Blazor.Services;
 public static class LogEndpointExtensions
 {
     internal const int MaxUploadFiles = 5;
+    internal const int MaxServerNameLength = 200;
     internal const long MaxUploadBytes = 512L * 1024 * 1024;
     internal const long MaxRequestBytes = MaxUploadBytes + 1024L * 1024;
 
@@ -162,7 +163,13 @@ public static class LogEndpointExtensions
             totalFileBytes += file.Length;
         }
 
-        var serverName = string.IsNullOrWhiteSpace(form["serverName"]) ? "unknown" : form["serverName"].ToString().Trim();
+        var requestedServerName = form["serverName"].ToString().Trim();
+        if (requestedServerName.Length > MaxServerNameLength)
+        {
+            return Results.BadRequest($"serverName cannot exceed {MaxServerNameLength} characters.");
+        }
+
+        var serverName = string.IsNullOrWhiteSpace(requestedServerName) ? "unknown" : requestedServerName;
         var nowUtc = DateTime.UtcNow;
         var aggregateMap = new Dictionary<(DateOnly LogDate, string Ip), LogIpAggregate>();
 

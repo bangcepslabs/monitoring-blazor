@@ -69,6 +69,32 @@ public sealed class LogEndpointTests
     }
 
     [Fact]
+    public async Task ParseLogsEndpoint_RejectsServerNamesExceedingTheDatabaseColumnLimit()
+    {
+        var app = BuildApp(new CancellationRecordingDbContextFactory());
+        try
+        {
+            app.MapLogEndpoints();
+            var endpoint = FindEndpoint(app, "/api/monitor/parse-logs");
+            var context = new DefaultHttpContext { RequestServices = app.Services };
+            context.Request.Method = "POST";
+            context.Request.ContentType = "multipart/form-data; boundary=test";
+            context.Request.Form = new FormCollection(new Dictionary<string, StringValues>
+            {
+                ["serverName"] = new string('x', LogEndpointExtensions.MaxServerNameLength + 1)
+            });
+
+            await endpoint.RequestDelegate!(context);
+
+            Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        }
+        finally
+        {
+            await app.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task ParseLogsEndpoint_DeclaresRequestAndMultipartSizeLimits()
     {
         var app = BuildApp(new CancellationRecordingDbContextFactory());

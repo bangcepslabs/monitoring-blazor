@@ -87,17 +87,7 @@ public partial class EventsTimeline
             .Where(item => !_toDate.HasValue || item.TimestampUtc.ToLocalTime() < _toDate.Value.Date.AddDays(1))
             .ToList();
 
-    private List<EventTimelineEntry> PagedItems =>
-        FilteredItems
-            .Skip((_currentPage - 1) * _pageSize)
-            .Take(_pageSize)
-            .ToList();
-
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredItems.Count / (double)_pageSize));
-    private bool IsFirstPage => _currentPage <= 1;
-    private bool IsLastPage => _currentPage >= TotalPages;
-    private int DisplayRangeStart => FilteredItems.Count == 0 ? 0 : ((_currentPage - 1) * _pageSize) + 1;
-    private int DisplayRangeEnd => Math.Min(_currentPage * _pageSize, FilteredItems.Count);
 
     protected override async Task OnInitializedAsync()
     {

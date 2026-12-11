@@ -3,6 +3,19 @@
 @inject IJSRuntime JS
 @inject EventTimelineService TimelineService
 
+@{
+    var filteredItems = FilteredItems;
+    var pagedItems = filteredItems
+        .Skip((_currentPage - 1) * _pageSize)
+        .Take(_pageSize)
+        .ToList();
+    var totalPages = Math.Max(1, (int)Math.Ceiling(filteredItems.Count / (double)_pageSize));
+    var displayRangeStart = filteredItems.Count == 0 ? 0 : ((_currentPage - 1) * _pageSize) + 1;
+    var displayRangeEnd = Math.Min(_currentPage * _pageSize, filteredItems.Count);
+    var isFirstPage = _currentPage <= 1;
+    var isLastPage = _currentPage >= totalPages;
+}
+
 <PageTitle>OpsEye | @Language.T("이벤트 타임라인", "Event Timeline")</PageTitle>
 
 <div class="container-fluid py-4">
@@ -60,7 +73,7 @@
             else
             {
                 <div class="timeline-list d-grid gap-2">
-                    @foreach (var item in PagedItems)
+                    @foreach (var item in pagedItems)
                     {
                         <div class="border rounded-3 p-3">
                             <div class="d-flex flex-wrap justify-content-between gap-2">
@@ -82,11 +95,11 @@
 
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
                     <div class="text-muted small">
-                        @Language.T($"전체 {FilteredItems.Count}개 중 {DisplayRangeStart}–{DisplayRangeEnd}개 표시", $"Showing {DisplayRangeStart}–{DisplayRangeEnd} of {FilteredItems.Count} items")
+                        @Language.T($"전체 {filteredItems.Count}개 중 {displayRangeStart}–{displayRangeEnd}개 표시", $"Showing {displayRangeStart}–{displayRangeEnd} of {filteredItems.Count} items")
                     </div>
                     <div class="btn-group" role="group" aria-label="@Language.T("페이지 이동", "Pagination")">
-                        <button class="btn btn-outline-secondary btn-sm" @onclick="PreviousPage" disabled="@IsFirstPage">@Language.T("이전", "Previous")</button>
-                        <button class="btn btn-outline-secondary btn-sm" @onclick="NextPage" disabled="@IsLastPage">@Language.T("다음", "Next")</button>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="PreviousPage" disabled="@isFirstPage">@Language.T("이전", "Previous")</button>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="NextPage" disabled="@isLastPage">@Language.T("다음", "Next")</button>
                     </div>
                 </div>
             }

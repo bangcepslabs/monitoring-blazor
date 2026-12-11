@@ -70,19 +70,7 @@ public partial class IncidentTimeline
             .ThenByDescending(row => row.TimestampUtc)
             .ToList();
 
-    private List<IncidentRow> IncidentRows => FilteredRows;
-
-    private List<IncidentRow> PagedRows =>
-        FilteredRows
-            .Skip((_currentPage - 1) * _pageSize)
-            .Take(_pageSize)
-            .ToList();
-
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredRows.Count / (double)_pageSize));
-    private bool IsFirstPage => _currentPage <= 1;
-    private bool IsLastPage => _currentPage >= TotalPages;
-    private int DisplayRangeStart => FilteredRows.Count == 0 ? 0 : ((_currentPage - 1) * _pageSize) + 1;
-    private int DisplayRangeEnd => Math.Min(_currentPage * _pageSize, FilteredRows.Count);
 
     protected override async Task OnInitializedAsync()
     {

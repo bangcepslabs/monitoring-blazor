@@ -3,6 +3,23 @@
 @using Monitoring.Blazor.Services
 @inject EventTimelineService TimelineService
 
+@{
+    var filteredRows = FilteredRows;
+    var pagedRows = filteredRows
+        .Skip((_currentPage - 1) * _pageSize)
+        .Take(_pageSize)
+        .ToList();
+    var activeIncidentCount = filteredRows.Count(row => row.IsActive);
+    var alertCount = filteredRows.Count(row => row.Category == "Alert");
+    var failedLoginCount = filteredRows.Count(row => row.Category == "Login" && row.Severity == "Medium");
+    var configChangeCount = filteredRows.Count(row => row.Category == "Audit" && (row.Severity is "High" or "Critical"));
+    var totalPages = Math.Max(1, (int)Math.Ceiling(filteredRows.Count / (double)_pageSize));
+    var displayRangeStart = filteredRows.Count == 0 ? 0 : ((_currentPage - 1) * _pageSize) + 1;
+    var displayRangeEnd = Math.Min(_currentPage * _pageSize, filteredRows.Count);
+    var isFirstPage = _currentPage <= 1;
+    var isLastPage = _currentPage >= totalPages;
+}
+
 <PageTitle>OpsEye | @Language.T("장애·보안 이력", "Incident Timeline")</PageTitle>
 
 <div class="container-fluid py-4">
@@ -23,7 +40,7 @@
             <div class="card shadow-sm h-100">
                 <div class="card-body">
                     <div class="text-muted small">@Language.T("활성 인시던트", "Active incidents")</div>
-                    <div class="fs-4 fw-semibold">@IncidentRows.Count(x => x.IsActive)</div>
+                    <div class="fs-4 fw-semibold">@activeIncidentCount</div>
                 </div>
             </div>
         </div>
@@ -31,7 +48,7 @@
             <div class="card shadow-sm h-100">
                 <div class="card-body">
                     <div class="text-muted small">@Language.T("알림", "Alerts")</div>
-                    <div class="fs-4 fw-semibold">@IncidentRows.Count(x => x.Category == "Alert")</div>
+                    <div class="fs-4 fw-semibold">@alertCount</div>
                 </div>
             </div>
         </div>
@@ -39,7 +56,7 @@
             <div class="card shadow-sm h-100">
                 <div class="card-body">
                     <div class="text-muted small">@Language.T("로그인 실패", "Failed logins")</div>
-                    <div class="fs-4 fw-semibold">@IncidentRows.Count(x => x.Category == "Login" && x.Severity == "Medium")</div>
+                    <div class="fs-4 fw-semibold">@failedLoginCount</div>
                 </div>
             </div>
         </div>
@@ -47,7 +64,7 @@
             <div class="card shadow-sm h-100">
                 <div class="card-body">
                     <div class="text-muted small">@Language.T("구성 변경", "Config changes")</div>
-                    <div class="fs-4 fw-semibold">@IncidentRows.Count(x => x.Category == "Audit" && (x.Severity is "High" or "Critical"))</div>
+                    <div class="fs-4 fw-semibold">@configChangeCount</div>
                 </div>
             </div>
         </div>
@@ -96,14 +113,14 @@
                 </div>
             </div>
 
-            @if (PagedRows.Count == 0)
+            @if (pagedRows.Count == 0)
             {
                 <div class="text-muted">@Language.T("인시던트가 없습니다.", "No incidents found.")</div>
             }
             else
             {
                 <div class="timeline-list d-grid gap-2">
-                    @foreach (var row in PagedRows)
+                    @foreach (var row in pagedRows)
                     {
                         <div class="border rounded-3 p-3">
                             <div class="d-flex flex-wrap justify-content-between gap-2">
@@ -128,11 +145,11 @@
 
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
                     <div class="text-muted small">
-                        @Language.T($"전체 {FilteredRows.Count}개 중 {DisplayRangeStart}–{DisplayRangeEnd}개 표시", $"Showing {DisplayRangeStart}–{DisplayRangeEnd} of {FilteredRows.Count} items")
+                        @Language.T($"전체 {filteredRows.Count}개 중 {displayRangeStart}–{displayRangeEnd}개 표시", $"Showing {displayRangeStart}–{displayRangeEnd} of {filteredRows.Count} items")
                     </div>
                     <div class="btn-group" role="group" aria-label="@Language.T("페이지 이동", "Pagination")">
-                        <button class="btn btn-outline-secondary btn-sm" @onclick="PreviousPage" disabled="@IsFirstPage">@Language.T("이전", "Previous")</button>
-                        <button class="btn btn-outline-secondary btn-sm" @onclick="NextPage" disabled="@IsLastPage">@Language.T("다음", "Next")</button>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="PreviousPage" disabled="@isFirstPage">@Language.T("이전", "Previous")</button>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="NextPage" disabled="@isLastPage">@Language.T("다음", "Next")</button>
                     </div>
                 </div>
             }

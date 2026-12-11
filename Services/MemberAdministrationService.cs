@@ -213,8 +213,27 @@ public sealed class MemberAdministrationService(
         }
 
         var before = member.Role;
+        var roleChanged = !string.Equals(before, normalizedRole, StringComparison.OrdinalIgnoreCase);
         member.Role = normalizedRole;
+        var nowUtc = DateTime.UtcNow;
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        if (roleChanged)
+        {
+            await db.MemberSessions
+                .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.RevokedUtc, nowUtc)
+                    .SetProperty(x => x.RevokeReason, "role changed"), ct);
+        }
+
         await db.SaveChangesAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         await auditLogService.WriteChangeAsync(
             "member_role",
             member.UserName,

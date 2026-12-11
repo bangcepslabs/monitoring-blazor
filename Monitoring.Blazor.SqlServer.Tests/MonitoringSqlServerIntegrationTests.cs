@@ -55,8 +55,10 @@ public sealed class MonitoringSqlServerIntegrationTests
 
             var factory = new SqlServerTestDbContextFactory(options);
             const string token = "sql-server-integration-session-token";
+            const string resetSessionToken = "sql-server-integration-reset-session-token";
             var passwordHasher = new PasswordHasher<MemberEntity>();
             const string concurrentLoginUserName = "concurrent-login-user";
+            long resetMemberId;
             await using (var db = await factory.CreateDbContextAsync())
             {
                 var nowUtc = DateTime.UtcNow;
@@ -70,6 +72,17 @@ public sealed class MonitoringSqlServerIntegrationTests
                 });
                 await db.SaveChangesAsync();
                 var member = await db.Members.SingleAsync(item => item.UserName == "integration-user");
+                var resetMember = new MemberEntity
+                {
+                    UserName = "reset-session-user",
+                    DisplayName = "Reset Session User",
+                    CreatedUtc = nowUtc,
+                    IsActive = true
+                };
+                resetMember.PasswordHash = passwordHasher.HashPassword(resetMember, "Strong!Password123");
+                db.Members.Add(resetMember);
+                await db.SaveChangesAsync();
+                resetMemberId = resetMember.Id;
                 db.MemberSessions.Add(new MemberSessionEntity
                 {
                     SessionId = SessionTokenHash.Hash(token),
@@ -78,9 +91,17 @@ public sealed class MonitoringSqlServerIntegrationTests
                     LastSeenUtc = nowUtc,
                     ExpiresUtc = nowUtc.AddHours(1)
                 });
+                db.MemberSessions.Add(new MemberSessionEntity
+                {
+                    SessionId = SessionTokenHash.Hash(resetSessionToken),
+                    MemberId = resetMember.Id,
+                    CreatedUtc = nowUtc,
+                    LastSeenUtc = nowUtc,
+                    ExpiresUtc = nowUtc.AddHours(1)
+                });
                 db.PasswordResetRequests.Add(new PasswordResetRequestEntity
                 {
-                    UserName = member.UserName,
+                    UserName = resetMember.UserName,
                     TokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("concurrent-reset-token"))).ToLowerInvariant(),
                     CreatedUtc = nowUtc,
                     ExpiresUtc = nowUtc.AddMinutes(30)
@@ -100,6 +121,12 @@ public sealed class MonitoringSqlServerIntegrationTests
 
             var validator = new MemberSessionValidator(factory);
             Assert.True(await validator.IsValidAsync(token, 1));
+            var memberAdministration = new MemberAdministrationService(
+                factory,
+                passwordHasher,
+                new AuditLogService(factory, new HttpContextAccessor(), NullLogger<AuditLogService>.Instance));
+            await memberAdministration.UpdateRoleAsync(1, "Admin");
+            Assert.False(await validator.IsValidAsync(token, 1));
 
             const string recoveryCode = "a1b2-c3d4-e5f6";
             var recoveryCodeHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("A1B2C3D4E5F6"))).ToLowerInvariant();
@@ -160,7 +187,7 @@ public sealed class MonitoringSqlServerIntegrationTests
                 TryResetPasswordAsync("Concurrent!Password123"),
                 TryResetPasswordAsync("Concurrent!Password456"));
             Assert.Single(concurrentResetResults, success => success);
-            Assert.False(await validator.IsValidAsync(token, 1));
+            Assert.False(await validator.IsValidAsync(resetSessionToken, resetMemberId));
 
             var aggregateDate = new DateOnly(2026, 12, 10);
             int aggregatesSaved;

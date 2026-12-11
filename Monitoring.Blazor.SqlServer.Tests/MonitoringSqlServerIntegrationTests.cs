@@ -20,6 +20,56 @@ namespace Monitoring.Blazor.SqlServer.Tests;
 public sealed class MonitoringSqlServerIntegrationTests
 {
     [Fact]
+    public async Task TopIpAccessQuery_ExecutesServerSideAndReturnsOnlyRequestedRows()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeTopIp_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .Options;
+            await using var db = new MonitoringDbContext(options);
+            await MonitoringSchemaMigrator.MigrateAsync(db);
+            db.LogIpDailyStats.AddRange(
+                new LogIpDailyStatEntity { ServerName = "server-b", LogDate = new DateOnly(2026, 12, 11), Ip = "192.0.2.3", RequestCount = 20 },
+                new LogIpDailyStatEntity { ServerName = "server-b", LogDate = new DateOnly(2026, 12, 11), Ip = "192.0.2.1", RequestCount = 20 },
+                new LogIpDailyStatEntity { ServerName = "server-b", LogDate = new DateOnly(2026, 12, 11), Ip = "192.0.2.2", RequestCount = 10 },
+                new LogIpDailyStatEntity { ServerName = "server-a", LogDate = new DateOnly(2026, 12, 11), Ip = "198.51.100.1", RequestCount = 5 });
+            await db.SaveChangesAsync();
+
+            var rows = await LogEndpointExtensions.QueryTopIpGroupsAsync(
+                db.LogIpDailyStats.AsNoTracking().Where(item => item.LogDate == new DateOnly(2026, 12, 11)),
+                2,
+                CancellationToken.None);
+
+            Assert.Collection(rows,
+                group =>
+                {
+                    Assert.Equal("server-a", group.ServerName);
+                    Assert.Equal(["198.51.100.1"], group.Items.Select(item => item.Ip));
+                },
+                group =>
+                {
+                    Assert.Equal("server-b", group.ServerName);
+                    Assert.Equal(["192.0.2.1", "192.0.2.3"], group.Items.Select(item => item.Ip));
+                });
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    [Fact]
     public async Task ConcurrentSchemaMigrations_AreSerializedAndPersistSessionData()
     {
         var masterConnectionString = GetIsolatedMasterConnectionString();

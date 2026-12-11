@@ -19,12 +19,40 @@ internal sealed class LogAnalysisPayloadBuilder
     {
         cancellationToken.ThrowIfCancellationRequested();
         var total = rows.Count;
-        var staticAssetRequestCount = totalStaticAssetRequests ?? rows.LongCount(row => LogAnalysisPresentationService.IsStaticAssetPath(row.Uri));
-        var analyzedRows = rows
-            .Where(row => { cancellationToken.ThrowIfCancellationRequested(); return !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri) && !IsExcludedAnalysisIp(row.Ip); })
-            .ToList();
+        var analyzedRows = new List<ParsedLogRow>(Math.Min(rows.Count, 4096));
+        var excludedCount = 0;
+        var staticAssetCount = 0L;
+        var uniqueAnalyzedIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var missingRefererCount = 0;
+        foreach (var row in rows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (LogAnalysisPresentationService.IsStaticAssetPath(row.Uri))
+            {
+                staticAssetCount++;
+                continue;
+            }
+
+            if (IsExcludedAnalysisIp(row.Ip))
+            {
+                excludedCount++;
+                continue;
+            }
+
+            analyzedRows.Add(row);
+            if (!string.IsNullOrWhiteSpace(row.Ip))
+            {
+                uniqueAnalyzedIps.Add(row.Ip.Trim());
+            }
+
+            if (IsMissingField(row.Referrer))
+            {
+                missingRefererCount++;
+            }
+        }
+
+        var staticAssetRequestCount = totalStaticAssetRequests ?? staticAssetCount;
         var analyzedCount = analyzedRows.Count;
-        var excludedCount = rows.Count(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri) && IsExcludedAnalysisIp(row.Ip));
         var excludedPatterns = _detectionRules.AnalysisExcludedIpPatterns.ToArray();
 
         var ipStats = analyzedRows
@@ -95,12 +123,8 @@ internal sealed class LogAnalysisPayloadBuilder
             ExcludedRequestCount = excludedCount,
             ExcludedStaticAssetRequestCount = staticAssetRequestCount,
             ExcludedIpPatterns = excludedPatterns,
-            UniqueIpCount = analyzedRows.Select(x => x.Ip)
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .Select(x => x.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Count(),
-            RefererMissingRatio = analyzedCount == 0 ? 0 : GetMissingRefererCount(analyzedRows) / (double)analyzedCount,
+            UniqueIpCount = uniqueAnalyzedIps.Count,
+            RefererMissingRatio = analyzedCount == 0 ? 0 : missingRefererCount / (double)analyzedCount,
             AttackSummary = attackSummary,
             UrlAttackDetails = urlAttackDetails,
             ScoredIps = compactScoredIps,

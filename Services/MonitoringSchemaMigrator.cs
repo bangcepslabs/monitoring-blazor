@@ -18,7 +18,7 @@ internal static class MonitoringSchemaMigrator
         }
 
         var lockAcquired = false;
-        try
+        await MonitoringSchemaMigrationCleanup.RunWithCleanupAsync(async () =>
         {
             await AcquireApplicationLockAsync(connection, cancellationToken);
             lockAcquired = true;
@@ -40,14 +40,13 @@ internal static class MonitoringSchemaMigrator
                     cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
-        }
-        finally
+        }, () =>
         {
-            await MonitoringSchemaMigrationCleanup.ReleaseLockAndCloseAsync(
+            return MonitoringSchemaMigrationCleanup.ReleaseLockAndCloseAsync(
                 token => ReleaseApplicationLockAsync(connection, token),
                 lockAcquired,
                 wasOpen ? null : () => db.Database.CloseConnectionAsync());
-        }
+        });
     }
 
     private static async Task<int> ReadCurrentVersionAsync(DbConnection connection, CancellationToken cancellationToken)

@@ -60,6 +60,36 @@ public sealed class MonitoringSchemaMigrationPlanTests
     }
 
     [Fact]
+    public async Task CleanupFailureIsReportedAlongsideMigrationFailure()
+    {
+        var cleanupType = typeof(MonitoringDbContext).Assembly.GetType(
+            "Monitoring.Blazor.Services.MonitoringSchemaMigrationCleanup");
+        Assert.NotNull(cleanupType);
+
+        var runWithCleanup = cleanupType!.GetMethod(
+            "RunWithCleanupAsync",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(runWithCleanup);
+
+        var cleanupWasRun = false;
+        Task Migrate() => Task.FromException(new InvalidOperationException("Migration failed."));
+        Task Cleanup()
+        {
+            cleanupWasRun = true;
+            return Task.FromException(new IOException("Cleanup failed."));
+        }
+
+        var task = Assert.IsAssignableFrom<Task>(runWithCleanup!.Invoke(null,
+            [(Func<Task>)Migrate, (Func<Task>)Cleanup]));
+        var exception = await Assert.ThrowsAsync<AggregateException>(() => task);
+
+        Assert.True(cleanupWasRun);
+        Assert.Collection(exception.InnerExceptions,
+            migrationFailure => Assert.Equal("Migration failed.", migrationFailure.Message),
+            cleanupFailure => Assert.Equal("Cleanup failed.", cleanupFailure.Message));
+    }
+
+    [Fact]
     public void AnalysisBuildersKeepRuntimeExclusionsIsolatedPerInstance()
     {
         var builderType = typeof(MonitoringDbContext).Assembly.GetType(

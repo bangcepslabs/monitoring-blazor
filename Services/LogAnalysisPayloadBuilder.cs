@@ -63,7 +63,7 @@ internal sealed class LogAnalysisPayloadBuilder
             .Select(group =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return BuildScoredIp(group.Key, group.ToList(), analyzedCount);
+                return BuildScoredIp(group.Key, group, analyzedCount);
             }),
             50,
             ScoredIpBestFirstComparer.Instance);
@@ -144,9 +144,9 @@ internal sealed class LogAnalysisPayloadBuilder
         };
     }
 
-    internal ScoredIpItem BuildScoredIp(string ip, List<ParsedLogRow> rows, int totalCount)
+    internal ScoredIpItem BuildScoredIp(string ip, IEnumerable<ParsedLogRow> rows, int totalCount)
     {
-        var requestCount = rows.Count;
+        var requestCount = rows.Count();
         var refererMissingCount = 0;
         var errorCount = 0;
         var suspiciousQueryCount = 0;
@@ -1064,7 +1064,7 @@ internal sealed class LogAnalysisPayloadBuilder
             rows
             .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
             .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(group => BuildUrlAttackDetail(group.Key, group.ToList())),
+            .Select(group => BuildUrlAttackDetail(group.Key, group, group.Count())),
             take,
             UrlAttackDetailBestFirstComparer.Instance);
     }
@@ -1098,9 +1098,8 @@ internal sealed class LogAnalysisPayloadBuilder
             actionRanks);
     }
 
-    private UrlAttackDetailItem BuildUrlAttackDetail(string url, List<ParsedLogRow> rows)
+    private UrlAttackDetailItem BuildUrlAttackDetail(string url, IEnumerable<ParsedLogRow> rows, int totalRequestCount)
     {
-        var totalRequestCount = rows.Count;
         var http200RequestCount = 0;
         var http404Count = 0;
         var refererMissingCount = 0;

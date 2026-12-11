@@ -281,9 +281,10 @@ public sealed class LogAnalysisPayloadBuilderTests
     }
 
     [Fact]
-    public void Build_KeepsUrlAttackIpSharesAndRemainderCounts()
+    public void UrlAttackDetailBuilder_KeepsIpSharesAndRemainderCounts()
     {
-        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
+        var settings = new LogAnalysisRuntimeSettings();
+        var builder = new UrlAttackDetailBuilder(new LogAnalysisDetectionRules(settings));
         var rows = new List<ParsedLogRow>();
         for (var index = 1; index <= 35; index++)
         {
@@ -300,8 +301,7 @@ public sealed class LogAnalysisPayloadBuilderTests
             }
         }
 
-        var result = builder.Build(rows, CancellationToken.None);
-        var detail = Assert.Single(result.UrlAttackDetails);
+        var detail = Assert.Single(builder.BuildDetails(rows, 30));
 
         Assert.Equal(70, detail.TotalRequests);
         Assert.Equal(35, detail.UniqueIpCount);

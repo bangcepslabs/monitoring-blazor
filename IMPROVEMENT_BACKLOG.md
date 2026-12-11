@@ -58,6 +58,7 @@
 - 진행: IP·URL 그룹별 분석에서 `group.ToList()`가 만들던 중복 행 목록을 제거하고 그룹을 직접 순회합니다. 전체 Release 테스트 281/281, 빌드 경고·오류 0, C# 서식 검증을 확인했습니다.
 - 진행: 404 스캔 IP별 분석도 한 번 순회로 Referer·probe·URL·User-Agent를 집계하고, URL 상위 5개와 대표 User-Agent만 선택합니다. 그룹 행 복사도 제거했으며 순위와 probe 카운트를 검증해 Release 테스트 282/282, 빌드 경고·오류 0, C# 서식 검증을 확인했습니다.
 - 진행: 404 스캔 IP 계산·우선순위 정렬을 `NotFoundScanIpBuilder`로 추출하고, 공용 상위 N개 선택·건수 증가 helper를 분리했습니다. 기존 질문별 재평가 경로는 위임 메서드로 연결해 Release 테스트 282/282, 빌드 경고·오류 0, C# 서식 검증을 통과했습니다.
+- 진행: URL 공격 상세 계산·랭킹·요약을 `UrlAttackDetailBuilder`로 분리했습니다. IP 분포와 잔여 건수 단위 테스트 및 기존 payload 경로를 유지했고 Release 테스트 282/282, 빌드 경고·오류 0, C# 서식 검증을 통과했습니다.
 
 - `LogParser.razor.cs`, `LogAnalysisPayloadBuilder.cs`, `MemberAuthService.cs`의 책임과 의존 관계를 먼저 문서화합니다.
 - 테스트가 보호하는 계산·정책 로직부터 별도 서비스로 이동하고, 사용자 인터페이스 동작은 그대로 유지합니다.

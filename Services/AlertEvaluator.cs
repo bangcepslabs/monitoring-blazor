@@ -12,12 +12,11 @@ public sealed class AlertEvaluator(
 {
     private readonly ConcurrentDictionary<string, AlertState> _states = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, AlertSettingsOverride>? _overrides;
-    private AlertSettings? _cachedRepoSettings;
+    private CachedAlertSettings? _cachedRepoSettings;
 
     public void Evaluate(MonitoringInfo info)
     {
-        var baseSettings = _cachedRepoSettings ??= settingsRepo.Load(
-            configuration.GetSection("Monitoring:Alerts").Get<AlertSettings>() ?? new AlertSettings());
+        var baseSettings = GetBaseSettings();
         var overrides = _overrides ??= configuration.GetSection("Monitoring:Alerts:Overrides").Get<Dictionary<string, AlertSettingsOverride>>() ?? new Dictionary<string, AlertSettingsOverride>(StringComparer.OrdinalIgnoreCase);
         var settings = MergeSettings(baseSettings, overrides.TryGetValue(info.Hostname, out var o) ? o : null);
         if (!settings.Enabled)
@@ -36,6 +35,29 @@ public sealed class AlertEvaluator(
         lock (state)
         {
             EvaluateState(info, settings, state, now);
+        }
+    }
+
+    private AlertSettings GetBaseSettings()
+    {
+        while (true)
+        {
+            var revision = settingsRepo.Revision;
+            var cached = Volatile.Read(ref _cachedRepoSettings);
+            if (cached?.Revision == revision)
+            {
+                return cached.Settings;
+            }
+
+            var fallback = configuration.GetSection("Monitoring:Alerts").Get<AlertSettings>() ?? new AlertSettings();
+            var loaded = settingsRepo.Load(fallback);
+            if (revision != settingsRepo.Revision)
+            {
+                continue;
+            }
+
+            Volatile.Write(ref _cachedRepoSettings, new CachedAlertSettings(revision, loaded));
+            return loaded;
         }
     }
 
@@ -311,4 +333,6 @@ public sealed class AlertEvaluator(
         public Queue<double> RamHistory { get; } = new();
         public Queue<double> DiskHistory { get; } = new();
     }
+
+    private sealed record CachedAlertSettings(long Revision, AlertSettings Settings);
 }

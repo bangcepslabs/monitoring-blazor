@@ -7,6 +7,9 @@ public sealed class AlertSettingsRepository
     private readonly string _path;
     private readonly JsonSerializerOptions _options = new() { WriteIndented = true };
     private readonly object _lock = new();
+    private long _revision;
+
+    public long Revision => Interlocked.Read(ref _revision);
 
     public AlertSettingsRepository(IHostEnvironment env)
     {
@@ -34,6 +37,7 @@ public sealed class AlertSettingsRepository
         {
             var json = JsonSerializer.Serialize(settings, _options);
             File.WriteAllText(_path, json);
+            Interlocked.Increment(ref _revision);
         }
     }
 }

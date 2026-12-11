@@ -31,19 +31,34 @@ public sealed class ApiMetricsPersistenceWorker(
     {
         var now = DateTime.UtcNow;
         var bucket = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0, DateTimeKind.Utc);
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        foreach (var metric in metrics.TakeSnapshotAndReset())
+        var snapshot = metrics.TakeSnapshotAndReset();
+        if (snapshot.Count == 0)
         {
-            var row = await db.ApiMetricBuckets.SingleOrDefaultAsync(x => x.BucketStartUtc == bucket && x.Path == metric.Path, ct);
-            if (row is null)
-                db.ApiMetricBuckets.Add(new ApiMetricBucketEntity { BucketStartUtc = bucket, Path = metric.Path, Requests = metric.Requests, Errors = metric.Errors, TotalMs = (long)Math.Round(metric.AverageMs * metric.Requests) });
-            else
-            {
-                row.Requests = metric.Requests;
-                row.Errors = metric.Errors;
-                row.TotalMs = (long)Math.Round(metric.AverageMs * metric.Requests);
-            }
+            return;
         }
-        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            foreach (var metric in snapshot)
+            {
+                var row = await db.ApiMetricBuckets.SingleOrDefaultAsync(x => x.BucketStartUtc == bucket && x.Path == metric.Path, ct);
+                if (row is null)
+                    db.ApiMetricBuckets.Add(new ApiMetricBucketEntity { BucketStartUtc = bucket, Path = metric.Path, Requests = metric.Requests, Errors = metric.Errors, TotalMs = (long)Math.Round(metric.AverageMs * metric.Requests) });
+                else
+                {
+                    row.Requests = metric.Requests;
+                    row.Errors = metric.Errors;
+                    row.TotalMs = (long)Math.Round(metric.AverageMs * metric.Requests);
+                }
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            metrics.Restore(snapshot);
+            throw;
+        }
     }
 }

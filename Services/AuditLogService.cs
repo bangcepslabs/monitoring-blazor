@@ -25,7 +25,9 @@ public sealed class AuditLogService(
 
         foreach (var change in changes)
         {
-            lines.Add($"{change.Field}: {FormatValue(change.Before)} -> {FormatValue(change.After)}");
+            var before = IsSensitiveField(change.Field) ? DescribeSecret(change.Before) : FormatValue(change.Before);
+            var after = IsSensitiveField(change.Field) ? DescribeSecret(change.After) : FormatValue(change.After);
+            lines.Add($"{change.Field}: {before} -> {after}");
         }
 
         await WriteAsync(action, targetUserName, success, string.Join(Environment.NewLine, lines), ct);
@@ -63,6 +65,19 @@ public sealed class AuditLogService(
         var userName = httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Name);
         return string.IsNullOrWhiteSpace(userName) ? "system" : userName.Trim().ToLowerInvariant();
     }
+
+    private static bool IsSensitiveField(string field)
+    {
+        var normalized = string.Concat(field.Where(char.IsLetterOrDigit)).ToLowerInvariant();
+        return normalized.Contains("password", StringComparison.Ordinal)
+            || normalized.Contains("secret", StringComparison.Ordinal)
+            || normalized.Contains("apikey", StringComparison.Ordinal)
+            || normalized.Contains("apitoken", StringComparison.Ordinal)
+            || normalized.Contains("webhook", StringComparison.Ordinal);
+    }
+
+    private static string DescribeSecret(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "not configured" : "configured";
 
     private static string FormatValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
 }

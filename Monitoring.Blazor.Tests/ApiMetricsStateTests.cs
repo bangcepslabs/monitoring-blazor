@@ -32,4 +32,36 @@ public sealed class ApiMetricsStateTests
         Assert.Equal("/api/two", snapshot[0].Path);
         Assert.Equal("/api/one", snapshot[1].Path);
     }
+
+    [Fact]
+    public void Record_LimitsUniquePathsAndPreservesAllRequestCounts()
+    {
+        var metrics = new ApiMetricsState();
+
+        for (var index = 0; index < 2_000; index++)
+        {
+            metrics.Record($"/api/unmatched/{index}", 404, 1);
+        }
+
+        var snapshot = metrics.GetSnapshot();
+        Assert.Equal(500, snapshot.Count);
+        Assert.Equal(2_000, snapshot.Sum(item => item.Requests));
+        Assert.Contains(snapshot, item => item.Path == "/api/_other");
+    }
+
+    [Fact]
+    public void Restore_MergesFailedSnapshotWithRequestsRecordedSinceReset()
+    {
+        var metrics = new ApiMetricsState();
+        metrics.Record("/api/monitor/all", 200, 10);
+        var failedBatch = metrics.TakeSnapshotAndReset();
+
+        metrics.Record("/api/monitor/all", 500, 30);
+        metrics.Restore(failedBatch);
+
+        var snapshot = Assert.Single(metrics.GetSnapshot());
+        Assert.Equal(2, snapshot.Requests);
+        Assert.Equal(1, snapshot.Errors);
+        Assert.Equal(20, snapshot.AverageMs);
+    }
 }

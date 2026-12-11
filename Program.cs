@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Routing;
 using System.Globalization;
 using System.Diagnostics;
 using System.Security.Claims;
@@ -375,6 +376,7 @@ app.Use(async (context, next) =>
     }
 
     var stopwatch = Stopwatch.StartNew();
+    var metricPath = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "/api/_unmatched";
     context.Response.OnStarting(() =>
     {
         context.Response.Headers["Server-Timing"] = $"app;dur={stopwatch.Elapsed.TotalMilliseconds:0.0}";
@@ -390,13 +392,13 @@ app.Use(async (context, next) =>
         app.Logger.LogInformation(
             "API request {Method} {Path} completed with {StatusCode} in {ElapsedMs} ms. TraceId={TraceId}",
             context.Request.Method,
-            context.Request.Path,
+            metricPath,
             context.Response.StatusCode,
             stopwatch.Elapsed.TotalMilliseconds,
             context.TraceIdentifier);
         if (context.Request.Path.StartsWithSegments("/api"))
         {
-            context.RequestServices.GetRequiredService<ApiMetricsState>().Record(context.Request.Path, context.Response.StatusCode, stopwatch.Elapsed.TotalMilliseconds);
+            context.RequestServices.GetRequiredService<ApiMetricsState>().Record(metricPath, context.Response.StatusCode, stopwatch.Elapsed.TotalMilliseconds);
         }
     }
 });

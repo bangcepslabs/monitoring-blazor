@@ -2,6 +2,20 @@ namespace Monitoring.Blazor.Services;
 
 internal static class SqlScripts
 {
+    internal const string EnsureMonitoringRetentionIndexes = """
+IF OBJECT_ID(N'dbo.HostSnapshots', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.HostSnapshots') AND name = N'IX_HostSnapshots_CreatedUtc')
+BEGIN
+    CREATE INDEX [IX_HostSnapshots_CreatedUtc] ON [dbo].[HostSnapshots] ([CreatedUtc]);
+END;
+
+IF OBJECT_ID(N'dbo.AlertEvents', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.AlertEvents') AND name = N'IX_AlertEvents_TimestampUtc')
+BEGIN
+    CREATE INDEX [IX_AlertEvents_TimestampUtc] ON [dbo].[AlertEvents] ([TimestampUtc]);
+END;
+""";
+
     internal const string EnsureApiMetricBucketsTable = """
 IF OBJECT_ID(N'[dbo].[ApiMetricBuckets]', N'U') IS NULL
 BEGIN

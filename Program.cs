@@ -169,6 +169,7 @@ using (var scope = app.Services.CreateScope())
         var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<MonitoringDbContext>>();
         await using var db = await dbFactory.CreateDbContextAsync();
         await db.Database.EnsureCreatedAsync();
+        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureMonitoringRetentionIndexes);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureApiMetricBucketsTable);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertAcknowledgementColumns);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertSuppressionsTable);
@@ -706,25 +707,29 @@ app.MapGet("/api/monitor/history", async (string hostname, int? minutes, IDbCont
 
     var windowMinutes = Math.Clamp(minutes ?? 60, 1, 10080);
     var since = DateTime.UtcNow.AddMinutes(-windowMinutes);
+    var windowSeconds = windowMinutes * 60;
+    const int maxPoints = 1_200;
+    var bucketSeconds = Math.Max(1, (int)Math.Ceiling(windowSeconds / (double)(maxPoints - 1)));
 
     await using var db = await dbFactory.CreateDbContextAsync(ct);
     var data = await db.HostSnapshots
         .AsNoTracking()
         .Where(x => x.Hostname == hostname && x.CreatedUtc >= since)
-        .OrderBy(x => x.CreatedUtc)
+        .GroupBy(x => EF.Functions.DateDiffSecond(since, x.CreatedUtc) / bucketSeconds)
+        .OrderBy(group => group.Key)
         .Select(x => new
         {
-            x.CreatedUtc,
-            x.CpuUsage,
-            x.MemoryUsage,
-            x.DiskUsage,
-            x.SentMbps,
-            x.RecvMbps,
-            x.Status
+            CreatedUtc = x.Min(row => row.CreatedUtc),
+            CpuUsage = x.Average(row => row.CpuUsage),
+            MemoryUsage = x.Average(row => row.MemoryUsage),
+            DiskUsage = x.Average(row => row.DiskUsage),
+            SentMbps = x.Average(row => row.SentMbps),
+            RecvMbps = x.Average(row => row.RecvMbps),
+            Status = x.Max(row => row.Status)
         })
         .ToListAsync(ct);
 
-    return Results.Ok(new { hostname, windowMinutes, data });
+    return Results.Ok(new { hostname, windowMinutes, bucketSeconds, data });
 });
 
 app.MapGet("/api/alerts/history", async (string? hostname, int? take, IDbContextFactory<MonitoringDbContext> dbFactory) =>

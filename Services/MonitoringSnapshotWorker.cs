@@ -9,20 +9,33 @@ public sealed class MonitoringSnapshotWorker(
     ILogger<MonitoringSnapshotWorker> logger,
     MonitoringHealthState healthState) : BackgroundService
 {
+    private const int MaxBatchSize = 100;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var info in queue.Reader.ReadAllAsync(stoppingToken))
+        while (await queue.Reader.WaitToReadAsync(stoppingToken))
         {
+            var batch = new List<MonitoringInfo>(MaxBatchSize);
+            while (batch.Count < MaxBatchSize && queue.Reader.TryRead(out var info))
+            {
+                batch.Add(info);
+            }
+
+            if (batch.Count == 0)
+            {
+                continue;
+            }
+
             try
             {
                 await using var db = await dbFactory.CreateDbContextAsync(stoppingToken);
-                db.HostSnapshots.Add(ToEntity(info));
+                db.HostSnapshots.AddRange(batch.Select(ToEntity));
                 await db.SaveChangesAsync(stoppingToken);
                 healthState.MarkSuccess("snapshot-persistence");
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Failed to persist monitoring snapshot.");
+                logger.LogWarning(ex, "Failed to persist a batch of {SnapshotCount} monitoring snapshots.", batch.Count);
                 healthState.MarkFailure("snapshot-persistence", ex);
             }
         }

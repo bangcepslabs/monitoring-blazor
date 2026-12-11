@@ -41,7 +41,7 @@ Health endpoints:
 Production 설정 파일에는 연결 문자열을 두지 않습니다. 값이 주입되지 않으면 앱은 DB 기능 없이 실행되며 `/health/ready`가 HTTP 503을 반환합니다.
 
 운영 및 스테이징에서는 인증·세션 쿠키에 `Secure` 플래그를 강제하므로 HTTPS로 서비스해야 합니다. 개발 환경의 HTTP 실행은 기존 동작을 유지합니다.
-또한 모든 응답에 `nosniff`, 동일 출처 프레이밍, 출처 경로를 제한하는 리퍼러 정책 헤더를 적용합니다.
+또한 모든 응답에 `nosniff`, 동일 출처 프레이밍, 출처 경로를 제한하는 리퍼러 정책 헤더를 적용합니다. CSP는 base URL·폼 제출·프레임 출처를 같은 출처로 제한하고 플러그인 object를 차단합니다. 브라우저 카메라·마이크·위치 권한도 비활성화합니다.
 
 로컬 개발에서는 `appsettings.private.json`을 사용할 수 있습니다. 이 파일은 Git에 올라가지 않으며, `appsettings.private.example.json`을 복사해서 사용하면 됩니다.
 

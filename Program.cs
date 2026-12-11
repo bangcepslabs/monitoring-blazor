@@ -200,45 +200,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok", check = "live" }));
-app.MapGet("/health/live", () => Results.Ok(new { status = "ok", check = "live" }));
-app.MapGet("/health/ready", async (IDbContextFactory<MonitoringDbContext> dbFactory, MonitorStateService monitorState, MonitoringHealthState healthState, IConfiguration configuration, CancellationToken ct) =>
-{
-    try
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var databaseReady = await db.Database.CanConnectAsync(ct);
-        var hostCount = monitorState.GetSnapshot(TimeSpan.FromSeconds(15)).Count;
-        var serverMonitorReady = healthState.IsReady("server-monitor", TimeSpan.FromMinutes(1));
-        var agentKeyConfigured = !string.IsNullOrWhiteSpace(configuration["Monitoring:Ingest:ApiKey"]);
-        var ready = databaseReady && serverMonitorReady && agentKeyConfigured;
-        if (!ready)
-        {
-            return Results.Json(new
-            {
-                status = "not_ready",
-                database = databaseReady,
-                agentKeyConfigured,
-                hosts = hostCount,
-                workers = new { serverMonitorReady }
-            }, statusCode: StatusCodes.Status503ServiceUnavailable);
-        }
-
-        return Results.Ok(new
-        {
-            status = "ready",
-            database = true,
-            agentKeyConfigured,
-            hosts = hostCount,
-            workers = new { serverMonitorReady }
-        });
-    }
-    catch (Exception exception)
-    {
-        app.Logger.LogWarning(exception, "Readiness check failed.");
-        return Results.Json(new { status = "not_ready", database = false, agentKeyConfigured = false }, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-});
+app.MapMonitoringHealthEndpoints();
 
 app.MapPost("/auth/bootstrap", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, CancellationToken ct) =>
 {

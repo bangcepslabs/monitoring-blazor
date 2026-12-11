@@ -11,6 +11,53 @@ namespace Monitoring.Blazor.Tests;
 public sealed class AlertEvaluatorSettingsReloadTests
 {
     [Fact]
+    public void Evaluate_UsesHostOverridesAfterConfigurationReload()
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Monitoring:Alerts:Enabled"] = "true",
+            ["Monitoring:Alerts:AnomalyEnabled"] = "false",
+            ["Monitoring:Alerts:CpuThreshold"] = "80",
+            ["Monitoring:Alerts:CpuDurationMinutes"] = "0",
+            ["Monitoring:Alerts:CooldownMinutes"] = "0",
+            ["Monitoring:Alerts:RecoveryEnabled"] = "false",
+            ["Monitoring:Alerts:RamThreshold"] = "101",
+            ["Monitoring:Alerts:DiskThreshold"] = "101"
+        };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var contentRoot = Path.Combine(Path.GetTempPath(), $"opseye-alert-overrides-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(contentRoot);
+        try
+        {
+            var settingsRepository = new AlertSettingsRepository(new TestHostEnvironment(contentRoot));
+            var dispatcher = new AlertDispatcher(NullLogger<AlertDispatcher>.Instance);
+            using var evaluator = new AlertEvaluator(
+                configuration,
+                dispatcher,
+                new AlertSuppressor(dbFactory: null!),
+                settingsRepository,
+                NullLogger<AlertEvaluator>.Instance);
+
+            evaluator.Evaluate(CreateHost());
+            Assert.Single(ReadAlerts(dispatcher));
+
+            configuration["Monitoring:Alerts:Overrides:node-1:Enabled"] = "false";
+            configuration.Reload();
+            evaluator.Evaluate(CreateHost());
+            Assert.Empty(ReadAlerts(dispatcher));
+
+            configuration["Monitoring:Alerts:Overrides:node-1:Enabled"] = "true";
+            configuration.Reload();
+            evaluator.Evaluate(CreateHost());
+            Assert.Single(ReadAlerts(dispatcher));
+        }
+        finally
+        {
+            Directory.Delete(contentRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Evaluate_UsesAlertSettingsSavedWhileTheApplicationIsRunning()
     {
         var settings = new Dictionary<string, string?>
@@ -31,7 +78,7 @@ public sealed class AlertEvaluatorSettingsReloadTests
         {
             var settingsRepository = new AlertSettingsRepository(new TestHostEnvironment(contentRoot));
             var dispatcher = new AlertDispatcher(NullLogger<AlertDispatcher>.Instance);
-            var evaluator = new AlertEvaluator(
+            using var evaluator = new AlertEvaluator(
                 configuration,
                 dispatcher,
                 new AlertSuppressor(dbFactory: null!),

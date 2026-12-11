@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Monitoring.Blazor.Models;
+using Microsoft.Extensions.Primitives;
 
 namespace Monitoring.Blazor.Services;
 
@@ -9,15 +10,19 @@ public sealed class AlertEvaluator(
     AlertSuppressor suppressor,
     AlertSettingsRepository settingsRepo,
     ILogger<AlertEvaluator> logger)
+    : IDisposable
 {
     private readonly ConcurrentDictionary<string, AlertState> _states = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, AlertSettingsOverride>? _overrides;
+    private CachedAlertOverrides? _cachedOverrides;
     private CachedAlertSettings? _cachedRepoSettings;
+    private IDisposable? _configurationReloadRegistration;
+    private long _configurationRevision;
 
     public void Evaluate(MonitoringInfo info)
     {
+        EnsureConfigurationReloadSubscription();
         var baseSettings = GetBaseSettings();
-        var overrides = _overrides ??= configuration.GetSection("Monitoring:Alerts:Overrides").Get<Dictionary<string, AlertSettingsOverride>>() ?? new Dictionary<string, AlertSettingsOverride>(StringComparer.OrdinalIgnoreCase);
+        var overrides = GetOverrides();
         var settings = MergeSettings(baseSettings, overrides.TryGetValue(info.Hostname, out var o) ? o : null);
         if (!settings.Enabled)
         {
@@ -35,6 +40,47 @@ public sealed class AlertEvaluator(
         lock (state)
         {
             EvaluateState(info, settings, state, now);
+        }
+    }
+
+    public void Dispose() => Interlocked.Exchange(ref _configurationReloadRegistration, null)?.Dispose();
+
+    private void EnsureConfigurationReloadSubscription()
+    {
+        if (Volatile.Read(ref _configurationReloadRegistration) is not null)
+        {
+            return;
+        }
+
+        var registration = ChangeToken.OnChange(
+            configuration.GetReloadToken,
+            () => Interlocked.Increment(ref _configurationRevision));
+        if (Interlocked.CompareExchange(ref _configurationReloadRegistration, registration, null) is not null)
+        {
+            registration.Dispose();
+        }
+    }
+
+    private Dictionary<string, AlertSettingsOverride> GetOverrides()
+    {
+        while (true)
+        {
+            var revision = Volatile.Read(ref _configurationRevision);
+            var cached = Volatile.Read(ref _cachedOverrides);
+            if (cached?.Revision == revision)
+            {
+                return cached.Values;
+            }
+
+            var loaded = configuration.GetSection("Monitoring:Alerts:Overrides").Get<Dictionary<string, AlertSettingsOverride>>()
+                ?? new Dictionary<string, AlertSettingsOverride>(StringComparer.OrdinalIgnoreCase);
+            if (revision != Volatile.Read(ref _configurationRevision))
+            {
+                continue;
+            }
+
+            Volatile.Write(ref _cachedOverrides, new CachedAlertOverrides(revision, loaded));
+            return loaded;
         }
     }
 
@@ -335,4 +381,5 @@ public sealed class AlertEvaluator(
     }
 
     private sealed record CachedAlertSettings(long Revision, AlertSettings Settings);
+    private sealed record CachedAlertOverrides(long Revision, Dictionary<string, AlertSettingsOverride> Values);
 }

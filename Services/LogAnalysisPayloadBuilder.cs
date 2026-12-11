@@ -56,28 +56,17 @@ internal sealed class LogAnalysisPayloadBuilder
         var analyzedCount = analyzedRows.Count;
         var excludedPatterns = _detectionRules.AnalysisExcludedIpPatterns.ToArray();
 
-        var topIpStats = new PriorityQueue<ScoredIpItem, ScoredIpItem>(ScoredIpWorstFirstComparer.Instance);
-        foreach (var group in analyzedRows
+        var ipStats = KeepTop(
+            analyzedRows
             .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
-            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var candidate = BuildScoredIp(group.Key, group.ToList(), analyzedCount);
-            if (topIpStats.Count < 50)
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(group =>
             {
-                topIpStats.Enqueue(candidate, candidate);
-            }
-            else if (ScoredIpBestFirstComparer.Instance.Compare(candidate, topIpStats.Peek()) < 0)
-            {
-                topIpStats.Dequeue();
-                topIpStats.Enqueue(candidate, candidate);
-            }
-        }
-
-        var ipStats = topIpStats.UnorderedItems
-            .Select(item => item.Element)
-            .OrderBy(item => item, ScoredIpBestFirstComparer.Instance)
-            .ToList();
+                cancellationToken.ThrowIfCancellationRequested();
+                return BuildScoredIp(group.Key, group.ToList(), analyzedCount);
+            }),
+            50,
+            ScoredIpBestFirstComparer.Instance);
 
         var urlAttackDetails = BuildUrlAttackDetails(analyzedRows, 30);
         cancellationToken.ThrowIfCancellationRequested();
@@ -581,6 +570,34 @@ internal sealed class LogAnalysisPayloadBuilder
             : null;
     }
 
+    private static List<T> KeepTop<T>(IEnumerable<T> candidates, int take, IComparer<T> bestFirstComparer)
+    {
+        if (take <= 0)
+        {
+            return [];
+        }
+
+        var worstFirstComparer = Comparer<T>.Create((left, right) => bestFirstComparer.Compare(right, left));
+        var topItems = new PriorityQueue<T, T>(worstFirstComparer);
+        foreach (var candidate in candidates)
+        {
+            if (topItems.Count < take)
+            {
+                topItems.Enqueue(candidate, candidate);
+            }
+            else if (bestFirstComparer.Compare(candidate, topItems.Peek()) < 0)
+            {
+                topItems.Dequeue();
+                topItems.Enqueue(candidate, candidate);
+            }
+        }
+
+        return topItems.UnorderedItems
+            .Select(item => item.Element)
+            .OrderBy(item => item, bestFirstComparer)
+            .ToList();
+    }
+
     private sealed class ScoredIpBestFirstComparer : IComparer<ScoredIpItem>
     {
         public static ScoredIpBestFirstComparer Instance { get; } = new();
@@ -599,14 +616,6 @@ internal sealed class LogAnalysisPayloadBuilder
                 ? comparison
                 : StringComparer.OrdinalIgnoreCase.Compare(left.Ip, right.Ip);
         }
-    }
-
-    private sealed class ScoredIpWorstFirstComparer : IComparer<ScoredIpItem>
-    {
-        public static ScoredIpWorstFirstComparer Instance { get; } = new();
-
-        public int Compare(ScoredIpItem? left, ScoredIpItem? right) =>
-            ScoredIpBestFirstComparer.Instance.Compare(right, left);
     }
 
     private sealed class UrlAttackDetailBestFirstComparer : IComparer<UrlAttackDetailItem>
@@ -629,12 +638,30 @@ internal sealed class LogAnalysisPayloadBuilder
         }
     }
 
-    private sealed class UrlAttackDetailWorstFirstComparer : IComparer<UrlAttackDetailItem>
+    private sealed class NotFoundScanIpBestFirstComparer : IComparer<NotFoundScanIpItem>
     {
-        public static UrlAttackDetailWorstFirstComparer Instance { get; } = new();
+        public static NotFoundScanIpBestFirstComparer Instance { get; } = new();
 
-        public int Compare(UrlAttackDetailItem? left, UrlAttackDetailItem? right) =>
-            UrlAttackDetailBestFirstComparer.Instance.Compare(right, left);
+        public int Compare(NotFoundScanIpItem? left, NotFoundScanIpItem? right)
+        {
+            if (ReferenceEquals(left, right)) return 0;
+            if (left is null) return 1;
+            if (right is null) return -1;
+
+            var comparison = (right.SensitiveProbeCount > 0).CompareTo(left.SensitiveProbeCount > 0);
+            if (comparison != 0) return comparison;
+
+            comparison = (right.RecommendedAction == "Block").CompareTo(left.RecommendedAction == "Block");
+            if (comparison != 0) return comparison;
+
+            comparison = right.SensitiveProbeCount.CompareTo(left.SensitiveProbeCount);
+            if (comparison != 0) return comparison;
+
+            comparison = right.NotFoundCount.CompareTo(left.NotFoundCount);
+            return comparison != 0
+                ? comparison
+                : StringComparer.OrdinalIgnoreCase.Compare(left.Ip, right.Ip);
+        }
     }
 
     private static List<IpRepeatItem> BuildIpRepeats(List<ParsedLogRow> rows, Func<ParsedLogRow, string> selector, int take)
@@ -821,19 +848,15 @@ internal sealed class LogAnalysisPayloadBuilder
 
     private List<NotFoundScanIpItem> GetNotFoundScanIps(List<ParsedLogRow> rows, int take)
     {
-        return rows
+        return KeepTop(
+            rows
             .Where(x => string.Equals(x.Status?.Trim(), "404", StringComparison.OrdinalIgnoreCase))
             .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
             .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => BuildNotFoundScanIp(g.Key, g.ToList()))
-            .Where(x => x.RecommendedAction is not "Allow")
-            .OrderByDescending(x => x.SensitiveProbeCount > 0)
-            .ThenByDescending(x => x.RecommendedAction == "Block")
-            .ThenByDescending(x => x.SensitiveProbeCount)
-            .ThenByDescending(x => x.NotFoundCount)
-            .ThenBy(x => x.Ip, StringComparer.OrdinalIgnoreCase)
-            .Take(take)
-            .ToList();
+            .Select(group => BuildNotFoundScanIp(group.Key, group.ToList()))
+            .Where(item => item.RecommendedAction is not "Allow"),
+            take,
+            NotFoundScanIpBestFirstComparer.Instance);
     }
 
     internal NotFoundScanIpItem BuildNotFoundScanIp(string ip, List<ParsedLogRow> rows)
@@ -967,32 +990,13 @@ internal sealed class LogAnalysisPayloadBuilder
 
     private List<UrlAttackDetailItem> BuildUrlAttackDetails(List<ParsedLogRow> rows, int take)
     {
-        if (take <= 0)
-        {
-            return [];
-        }
-
-        var topDetails = new PriorityQueue<UrlAttackDetailItem, UrlAttackDetailItem>(UrlAttackDetailWorstFirstComparer.Instance);
-        foreach (var group in rows
+        return KeepTop(
+            rows
             .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
-            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase))
-        {
-            var candidate = BuildUrlAttackDetail(group.Key, group.ToList());
-            if (topDetails.Count < take)
-            {
-                topDetails.Enqueue(candidate, candidate);
-            }
-            else if (UrlAttackDetailBestFirstComparer.Instance.Compare(candidate, topDetails.Peek()) < 0)
-            {
-                topDetails.Dequeue();
-                topDetails.Enqueue(candidate, candidate);
-            }
-        }
-
-        return topDetails.UnorderedItems
-            .Select(item => item.Element)
-            .OrderBy(item => item, UrlAttackDetailBestFirstComparer.Instance)
-            .ToList();
+            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(group => BuildUrlAttackDetail(group.Key, group.ToList())),
+            take,
+            UrlAttackDetailBestFirstComparer.Instance);
     }
 
     private static AttackSummaryItem BuildAttackSummary(List<UrlAttackDetailItem> details, int take)

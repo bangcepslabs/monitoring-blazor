@@ -112,6 +112,9 @@ public partial class LogParser
     private LogAnalysisPayloadBuilder? _analysisPayloadBuilder;
     private LogAnalysisPayloadBuilder AnalysisPayloadBuilder =>
         _analysisPayloadBuilder ??= new LogAnalysisPayloadBuilder(LogAnalysisSettings);
+    private IisLogTableSummaryBuilder? _tableSummaryBuilder;
+    private IisLogTableSummaryBuilder TableSummaryBuilder =>
+        _tableSummaryBuilder ??= new IisLogTableSummaryBuilder(LogAnalysisSettings);
     private List<OllamaAnalysisEntry> RecentAnalysisEntries { get; set; } = [];
     private static readonly JsonSerializerOptions AnalysisJsonOptions = new()
     {
@@ -298,18 +301,6 @@ public partial class LogParser
         new LogRowSort(nameof(ParsedLogRow.Date), true)
     };
 
-    private List<LogCountItem> GetTopIpAccess(List<ParsedLogRow> rows, int take)
-    {
-        return rows
-            .Where(x => !LogAnalysisPresentationService.IsStaticAssetPath(x.Uri) && !AnalysisPayloadBuilder.IsExcludedAnalysisIp(x.Ip) && !string.IsNullOrWhiteSpace(x.Ip))
-            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(group => new LogCountItem(group.Key, group.Count()))
-            .OrderByDescending(item => item.Count)
-            .ThenBy(item => item.Value, StringComparer.OrdinalIgnoreCase)
-            .Take(take)
-            .ToList();
-    }
-
     private async Task LoadRuntimeAnalysisSettingsAsync()
     {
         try
@@ -317,11 +308,13 @@ public partial class LogParser
             var settings = await GetJsonFromBrowserAsync<LogAnalysisRuntimeSettings>("api/runtime/log-analysis-rules");
             LogAnalysisSettings = settings ?? new LogAnalysisRuntimeSettings();
             _analysisPayloadBuilder = null;
+            _tableSummaryBuilder = null;
         }
         catch
         {
             LogAnalysisSettings = new LogAnalysisRuntimeSettings();
             _analysisPayloadBuilder = null;
+            _tableSummaryBuilder = null;
         }
     }
 
@@ -613,11 +606,12 @@ public partial class LogParser
         }
 
         FilteredRows = IisLogQueryService.FilterAndSort(AllRows, BuildFilterCriteria(), Sorts);
-        CachedStatusSummary = GetStatusSummary(FilteredRows);
-        CachedTopUrls = GetTopUrls(FilteredRows, 8);
-        CachedTopIpAccess = GetTopIpAccess(FilteredRows, 5);
-        CachedUniqueIpCount = FilteredRows.Select(x => x.Ip).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).LongCount();
-        CachedUniqueUrlCount = FilteredRows.Select(x => x.Uri).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).LongCount();
+        var summary = TableSummaryBuilder.Build(FilteredRows);
+        CachedStatusSummary = summary.StatusSummary;
+        CachedTopUrls = summary.TopUrls;
+        CachedTopIpAccess = summary.TopIpAccess;
+        CachedUniqueIpCount = summary.UniqueIpCount;
+        CachedUniqueUrlCount = summary.UniqueUrlCount;
         FilterDirty = false;
         return FilteredRows;
     }
@@ -656,28 +650,6 @@ public partial class LogParser
         return filtered
             .Skip((CurrentPage - 1) * PageSize)
             .Take(PageSize)
-            .ToList();
-    }
-
-    private static List<KeyValuePair<string, long>> GetStatusSummary(List<ParsedLogRow> filtered)
-    {
-        return filtered
-            .Where(x => !string.IsNullOrWhiteSpace(x.Status))
-            .GroupBy(x => x.Status)
-            .Select(g => new KeyValuePair<string, long>(g.Key, g.LongCount()))
-            .OrderByDescending(x => x.Value)
-            .ThenBy(x => x.Key, StringComparer.Ordinal)
-            .ToList();
-    }
-
-    private static List<KeyValuePair<string, long>> GetTopUrls(List<ParsedLogRow> filtered, int take)
-    {
-        return filtered
-            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
-            .GroupBy(x => x.Uri)
-            .Select(g => new KeyValuePair<string, long>(g.Key, g.LongCount()))
-            .OrderByDescending(x => x.Value)
-            .Take(take)
             .ToList();
     }
 

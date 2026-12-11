@@ -244,6 +244,7 @@ if (useHttpsRedirection)
 }
 app.UseSession();
 app.UseAuthentication();
+app.UseMiddleware<SameOriginWriteProtectionMiddleware>();
 app.UseRateLimiter();
 app.Use(async (context, next) =>
 {

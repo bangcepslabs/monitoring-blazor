@@ -1101,29 +1101,58 @@ internal sealed class LogAnalysisPayloadBuilder
     private UrlAttackDetailItem BuildUrlAttackDetail(string url, List<ParsedLogRow> rows)
     {
         var totalRequestCount = rows.Count;
-        var http200RequestCount = rows.Count(x => string.Equals(x.Status?.Trim(), "200", StringComparison.OrdinalIgnoreCase));
-        var http404Count = rows.Count(x => string.Equals(x.Status?.Trim(), "404", StringComparison.OrdinalIgnoreCase));
-        var uniqueIpCount = rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
-            .Select(x => x.Ip!.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Count();
-        var refererMissingCount = rows.Count(x => IsMissingField(x.Referrer));
+        var http200RequestCount = 0;
+        var http404Count = 0;
+        var refererMissingCount = 0;
+        var errorCount = 0;
+        var ipCountByAddress = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var userAgents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            var status = row.Status?.Trim();
+            if (string.Equals(status, "200", StringComparison.OrdinalIgnoreCase))
+            {
+                http200RequestCount++;
+            }
+
+            if (string.Equals(status, "404", StringComparison.OrdinalIgnoreCase))
+            {
+                http404Count++;
+            }
+
+            if (IsMissingField(row.Referrer))
+            {
+                refererMissingCount++;
+            }
+
+            if (IsErrorStatus(status))
+            {
+                errorCount++;
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.Ip))
+            {
+                IncrementCount(ipCountByAddress, row.Ip.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.UserAgent) && !string.Equals(row.UserAgent.Trim(), "-", StringComparison.Ordinal))
+            {
+                userAgents.Add(row.UserAgent.Trim());
+            }
+        }
+
+        var uniqueIpCount = ipCountByAddress.Count;
         var refererMissingRatio = totalRequestCount == 0 ? 0 : refererMissingCount / (double)totalRequestCount;
-        var errorCount = rows.Count(x => IsErrorStatus(x.Status));
         var averageRequestsPerIp = uniqueIpCount == 0 ? 0 : totalRequestCount / (double)uniqueIpCount;
 
-        var ipCounts = rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
-            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new LogCountItem(g.Key, g.Count()))
-            .OrderByDescending(x => x.Count)
-            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var ipCounts = KeepTop(
+            ipCountByAddress.Select(pair => new LogCountItem(pair.Key, pair.Value)),
+            30,
+            LogCountBestFirstComparer.Instance);
 
         var top3IpRequestCount = ipCounts.Take(3).Sum(x => x.Count);
         var top10IpRequestCount = ipCounts.Take(10).Sum(x => x.Count);
-        var top30IpRequestCount = ipCounts.Take(30).Sum(x => x.Count);
+        var top30IpRequestCount = ipCounts.Sum(x => x.Count);
         var top3IpRatio = totalRequestCount == 0 ? 0 : top3IpRequestCount / (double)totalRequestCount;
         var top10IpRatio = totalRequestCount == 0 ? 0 : top10IpRequestCount / (double)totalRequestCount;
         var top30IpRatio = totalRequestCount == 0 ? 0 : top30IpRequestCount / (double)totalRequestCount;
@@ -1166,11 +1195,7 @@ internal sealed class LogAnalysisPayloadBuilder
             .Select(x => new UrlIpShareItem(x.Value, x.Count, totalRequestCount == 0 ? 0 : x.Count / (double)totalRequestCount))
             .ToList();
 
-        var uaCount = rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.UserAgent) && !string.Equals(x.UserAgent.Trim(), "-", StringComparison.Ordinal))
-            .Select(x => x.UserAgent!.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Count();
+        var uaCount = userAgents.Count;
 
         var topIp = ipCounts.FirstOrDefault();
         var topIpValue = topIp?.Value ?? string.Empty;

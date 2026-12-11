@@ -279,4 +279,39 @@ public sealed class LogAnalysisPayloadBuilderTests
                 .Concat(["198.51.100.10"]),
             result.Top404Ips.Select(item => item.Value));
     }
+
+    [Fact]
+    public void Build_KeepsUrlAttackIpSharesAndRemainderCounts()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
+        var rows = new List<ParsedLogRow>();
+        for (var index = 1; index <= 35; index++)
+        {
+            for (var request = 0; request < 2; request++)
+            {
+                rows.Add(new ParsedLogRow
+                {
+                    Uri = "/missing/large-ip-set",
+                    Ip = $"192.0.2.{index:D2}",
+                    Status = "404",
+                    UserAgent = "test-agent",
+                    Referrer = "-"
+                });
+            }
+        }
+
+        var result = builder.Build(rows, CancellationToken.None);
+        var detail = Assert.Single(result.UrlAttackDetails);
+
+        Assert.Equal(70, detail.TotalRequests);
+        Assert.Equal(35, detail.UniqueIpCount);
+        Assert.Equal(6, detail.Top3IpRequestCount);
+        Assert.Equal(20, detail.Top10IpRequestCount);
+        Assert.Equal(60, detail.Top30IpRequestCount);
+        Assert.Equal(5, detail.RemainingIpCount);
+        Assert.Equal(10, detail.RemainingRequestCount);
+        Assert.Equal(
+            Enumerable.Range(1, 3).Select(index => $"192.0.2.{index:D2}"),
+            detail.TopIps.Select(item => item.Ip));
+    }
 }

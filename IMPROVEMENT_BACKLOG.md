@@ -99,7 +99,7 @@
 
 - NuGet 취약점 검사에서 현재 취약 패키지는 발견되지 않았습니다.
 - 2026-12-11 재검사에서도 취약 패키지는 없었습니다. NuGet이 제시한 운영 패키지 업데이트는 EF Core 11.0.1뿐이며 프로젝트 대상은 .NET 10이므로 적용하지 않았습니다.
-- 2026-12-12 재검사에서 운영 앱·일반 테스트·SQL Server 테스트 프로젝트 모두 취약 패키지 0건을 확인했습니다.
+- 2026-12-12 재검사에서 운영 앱·일반 테스트·SQL Server 테스트 프로젝트 모두 취약 패키지 0건을 확인했습니다. outdated 검사에서는 EF Core, SQL Server·SQLite provider, SQLite 테스트 provider의 최신 버전이 11.0.1로 표시됐으며, 현재 프로젝트가 `net10.0`이므로 major 버전은 올리지 않았습니다.
 - 테스트 도구 `Microsoft.NET.Test.Sdk` 18.13.0과 `xunit.runner.visualstudio` 4.0.2를 적용했습니다. 일반 Release 테스트 230/230, SQL Server 통합 테스트 3/3 통과를 확인했습니다.
 
 ### P3 — 기존 개선 기록 복구

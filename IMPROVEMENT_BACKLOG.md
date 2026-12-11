@@ -45,6 +45,12 @@
 - `AgentConnectivityWorker`도 오프라인 중복 억제를 위해 호스트별 상태를 유지합니다. 만료 시점을 정하지 않고 단순 제거하면 장기 오프라인 감지와 재연결 이력이 달라질 수 있습니다.
 - 남음: 정상 최대 호스트 수, 오프라인 호스트 보존 기간, 상한 도달 시 신규 호스트를 거부할지 오래된 항목을 정리할지 운영 정책을 정해야 합니다. 이 값이 정해지기 전에는 임의 상한이나 만료를 넣지 않습니다.
 
+### P1 — IP별 rate limiter 파티션 메모리 상한
+
+- `Program.cs`의 `auth`, `two-factor`, `ingest` rate limiter는 TCP 연결 원격 IP를 파티션 키로 씁니다. ASP.NET Core는 고유 키별 limiter를 캐시하고, 공식 문서는 제한 없는 입력을 파티션 키로 사용하면 메모리 고갈 위험이 있다고 경고합니다.
+- 상한을 넣으려면 용량 도달 뒤 새 출처를 거부할지, 여러 IP가 제한 카운터를 공유하는 고정 버킷으로 모을지 결정해야 합니다. 두 선택은 각각 신규 클라이언트 가용성 또는 서로 다른 클라이언트 간 제한 간섭에 영향을 주므로 임의로 변경하지 않습니다.
+- 근거: [ASP.NET Core rate-limiting partitions](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit?view=aspnetcore-10.0)
+
 ### P1 — 이메일 링크의 신뢰할 수 있는 공개 origin
 
 - 이메일 확인과 비밀번호 재설정 URL을 요청의 `Host` 헤더로 만들던 경로가 있었으며, 기본 `AllowedHosts`는 `*`입니다. 악의적인 Host 헤더가 이메일 링크에 반영될 수 있습니다.

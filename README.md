@@ -22,6 +22,13 @@ dotnet watch run --project .\Monitoring.Blazor.csproj --launch-profile http
 dotnet test .\Monitoring.Blazor.Tests\Monitoring.Blazor.Tests.csproj
 ```
 
+UI·접근성 회귀 검사에는 Node.js 24 이상이 필요합니다.
+
+```powershell
+$jsTests = (Get-ChildItem .\tests\js -Filter *.test.mjs).FullName
+node --test $jsTests
+```
+
 Health endpoints:
 - `GET /health/live` checks that the process is running.
 - `GET /health/ready` checks database connectivity and current monitoring state.

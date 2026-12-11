@@ -16,6 +16,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -29,6 +35,9 @@ jobs:
 
       - name: Test
         run: dotnet test monitoring-blazor.sln --no-build --configuration Release --logger trx --results-directory TestResults
+
+      - name: JavaScript accessibility tests
+        run: node --test tests/js/*.test.mjs
 
       - name: Upload test results
         if: always()

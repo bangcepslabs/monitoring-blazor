@@ -6,7 +6,7 @@ namespace Monitoring.Blazor.Services;
 public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
 {
     private const int ParseBatchSize = 500;
-    private const int MaxAggregateGroups = 500_000;
+    public const int MaxAggregateGroups = 500_000;
     private const long MaxPreviewCharacters = 16L * 1024 * 1024;
     private static readonly SemaphoreSlim ParseGate = new(1, 1);
     public const int MaxPreviewRows = 50_000;
@@ -153,8 +153,7 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
             IisLogAggregationService.AddRows(state.Aggregates, rows, fallbackUtc);
             if (state.Aggregates.Count > MaxAggregateGroups)
             {
-                throw new InvalidDataException(
-                    $"This batch contains more than {MaxAggregateGroups:N0} unique date/IP groups. Split it into smaller uploads to protect server memory.");
+                throw new LogAggregateLimitExceededException(MaxAggregateGroups);
             }
         }
 

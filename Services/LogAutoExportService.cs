@@ -68,7 +68,7 @@ public sealed class LogAutoExportService(
         await TryAutoAnalyzeAsync(targetDate, stats, ct);
 
         var ratio = stats.Total == 0 ? 0 : stats.Status5xx / (double)stats.Total;
-        return $"Exported {files.Count} file(s) to {outputPath} (5xx ratio {ratio:P2})";
+        return LogExportSummary.Completed(files.Count, ratio);
     }
 
     public TimeSpan GetDelayToNextRun()

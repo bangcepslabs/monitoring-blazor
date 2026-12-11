@@ -11,6 +11,7 @@
 @inject IisLogPreviewService PreviewService
 @inject IDbContextFactory<MonitoringDbContext> DbFactory
 @inject NavigationManager Navigation
+@inject ILogger<IisLogBatchParser> Logger
 
 <PageTitle>@Language.T("IIS 대량 로그 파서", "IIS Batch Log Parser")</PageTitle>
 

@@ -156,7 +156,8 @@ public partial class IisLogBatchParser
         }
         catch (Exception exception)
         {
-            SetMessage(Language.T($"대량 로그 처리 실패: {exception.Message}", $"Batch processing failed: {exception.Message}"), true);
+            Logger.LogWarning("Batch log preview failed ({ErrorType}).", exception.GetType().Name);
+            SetMessage(LogParserFeedback.PreviewFailure(exception, Language), true);
         }
         finally
         {
@@ -240,7 +241,8 @@ public partial class IisLogBatchParser
         }
         catch (Exception exception)
         {
-            SetMessage(Language.T($"전체 로그 조회 실패: {exception.Message}", $"Could not query the full workspace: {exception.Message}"), true);
+            Logger.LogWarning("Batch log workspace query failed ({ErrorType}).", exception.GetType().Name);
+            SetMessage(LogParserFeedback.ForFailure(LogParserOperation.WorkspaceQuery, Language), true);
         }
         finally
         {
@@ -270,7 +272,8 @@ public partial class IisLogBatchParser
         }
         catch (Exception exception)
         {
-            SetMessage(Language.T($"페이지 조회 실패: {exception.Message}", $"Could not load page: {exception.Message}"), true);
+            Logger.LogWarning("Batch log workspace page load failed ({ErrorType}).", exception.GetType().Name);
+            SetMessage(LogParserFeedback.ForFailure(LogParserOperation.WorkspaceQuery, Language), true);
         }
         finally
         {
@@ -388,7 +391,8 @@ public partial class IisLogBatchParser
         }
         catch (Exception exception)
         {
-            SetMessage(Language.T($"집계 저장 실패: {exception.Message}", $"Could not save aggregates: {exception.Message}"), true);
+            Logger.LogWarning("Batch log aggregate save failed ({ErrorType}).", exception.GetType().Name);
+            SetMessage(LogParserFeedback.ForFailure(LogParserOperation.SaveAggregates, Language), true);
         }
         finally
         {

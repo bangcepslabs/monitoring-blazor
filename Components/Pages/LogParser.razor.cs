@@ -475,7 +475,8 @@ public partial class LogParser
         }
         catch (Exception ex)
         {
-            AnalyzeMessage = $"Log parse failed: {ex.Message}";
+            Logger.LogWarning("Log preview failed ({ErrorType}).", ex.GetType().Name);
+            AnalyzeMessage = LogParserFeedback.PreviewFailure(ex, Language);
         }
         finally
         {
@@ -533,7 +534,8 @@ public partial class LogParser
         }
         catch (Exception ex)
         {
-            AnalyzeMessage = $"DB update failed: {ex.Message}";
+            Logger.LogWarning("Log aggregate save failed ({ErrorType}).", ex.GetType().Name);
+            AnalyzeMessage = LogParserFeedback.ForFailure(LogParserOperation.SaveAggregates, Language);
         }
         finally
         {
@@ -858,7 +860,8 @@ public partial class LogParser
         }
         catch (Exception exception)
         {
-            UploadMessage = $"Could not query the full log workspace: {exception.Message}";
+            Logger.LogWarning("Full log workspace query failed ({ErrorType}).", exception.GetType().Name);
+            UploadMessage = LogParserFeedback.ForFailure(LogParserOperation.WorkspaceQuery, Language);
         }
         finally
         {
@@ -892,7 +895,8 @@ public partial class LogParser
         }
         catch (Exception exception)
         {
-            UploadMessage = $"Could not load the workspace page: {exception.Message}";
+            Logger.LogWarning("Log workspace page load failed ({ErrorType}).", exception.GetType().Name);
+            UploadMessage = LogParserFeedback.ForFailure(LogParserOperation.WorkspaceQuery, Language);
         }
         finally
         {
@@ -1116,20 +1120,20 @@ public partial class LogParser
                 "monitorSettings.postJson", "api/log-export/run", new { }, null);
             if (!response.Ok)
             {
-                ExportMessage = string.IsNullOrWhiteSpace(response.Body)
-                    ? $"Request failed: {response.Status}"
-                    : response.Body;
+                Logger.LogWarning("Log export request returned HTTP {StatusCode}.", response.Status);
+                ExportMessage = LogParserFeedback.ForFailure(LogParserOperation.Export, Language);
                 return;
             }
 
             var payload = string.IsNullOrWhiteSpace(response.Body)
                 ? null
                 : JsonSerializer.Deserialize<Dictionary<string, string>>(response.Body, JsonSerializerOptions.Web);
-            ExportMessage = payload?.GetValueOrDefault("message");
+            ExportMessage = LogParserFeedback.ExportResult(payload?.GetValueOrDefault("message"), Language);
         }
         catch (Exception ex)
         {
-            ExportMessage = ex.Message;
+            Logger.LogWarning("Log export request failed ({ErrorType}).", ex.GetType().Name);
+            ExportMessage = LogParserFeedback.ForFailure(LogParserOperation.Export, Language);
         }
         finally
         {
@@ -1274,10 +1278,8 @@ public partial class LogParser
 
             if (!response.Ok)
             {
-                var errorText = response.Body;
-                AnalyzeMessage = string.IsNullOrWhiteSpace(errorText)
-                    ? $"AI 분석 실패: HTTP {response.Status}"
-                    : $"AI 분석 실패: {errorText}";
+                Logger.LogWarning("Log AI analysis request returned HTTP {StatusCode}.", response.Status);
+                AnalyzeMessage = LogParserFeedback.AiRequestFailure(response.Status, Language);
                 LastAnalysisSourceLabel = "http-error";
                 return;
             }
@@ -1330,7 +1332,8 @@ public partial class LogParser
         }
         catch (Exception ex)
         {
-            AnalyzeMessage = ex.Message;
+            Logger.LogWarning("Log AI analysis failed ({ErrorType}).", ex.GetType().Name);
+            AnalyzeMessage = LogParserFeedback.ForFailure(LogParserOperation.AiAnalysis, Language);
             LastAnalysisUsedFallback = false;
             LastAnalysisSourceLabel = "error";
         }

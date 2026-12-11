@@ -28,7 +28,9 @@ public sealed record IisLogWorkspaceSummary(
 public sealed class IisLogWorkspaceStore
 {
     private readonly string _root;
+    private readonly long _maxTotalBytes;
     private static readonly TimeSpan WorkspaceLifetime = TimeSpan.FromHours(24);
+    private const long DefaultMaxTotalBytes = 10L * 1024 * 1024 * 1024;
 
     public IisLogWorkspaceStore(IConfiguration configuration)
     {
@@ -36,6 +38,7 @@ public sealed class IisLogWorkspaceStore
         _root = Path.Combine(
             string.IsNullOrWhiteSpace(dataDirectory) ? AppContext.BaseDirectory : dataDirectory,
             "iis-log-workspaces");
+        _maxTotalBytes = Math.Max(1, configuration.GetValue<long?>("Monitoring:LogWorkspace:MaxTotalBytes") ?? DefaultMaxTotalBytes);
         Directory.CreateDirectory(_root);
     }
 
@@ -71,6 +74,8 @@ public sealed class IisLogWorkspaceStore
         }
 
         await CleanupExpiredAsync(cancellationToken);
+        var reservedBytes = EstimateWorkspaceStorageBytes(sourceBytes);
+        EnsureWorkspaceStorageCapacity(reservedBytes);
         EnsureAvailableSpace(sourceBytes);
 
         var id = Guid.NewGuid().ToString("N");
@@ -81,8 +86,8 @@ public sealed class IisLogWorkspaceStore
             command.CommandText = """
                 PRAGMA journal_mode=WAL;
                 PRAGMA synchronous=NORMAL;
-                CREATE TABLE WorkspaceMetadata (OwnerId TEXT NOT NULL);
-                INSERT INTO WorkspaceMetadata (OwnerId) VALUES ($ownerId);
+                CREATE TABLE WorkspaceMetadata (OwnerId TEXT NOT NULL, ReservedBytes INTEGER NOT NULL);
+                INSERT INTO WorkspaceMetadata (OwnerId, ReservedBytes) VALUES ($ownerId, $reservedBytes);
                 CREATE TABLE LogRows (
                     Id INTEGER PRIMARY KEY,
                     Date TEXT NOT NULL,
@@ -96,6 +101,7 @@ public sealed class IisLogWorkspaceStore
                 );
                 """;
             command.Parameters.AddWithValue("$ownerId", ownerId);
+            command.Parameters.AddWithValue("$reservedBytes", reservedBytes);
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -662,6 +668,47 @@ public sealed class IisLogWorkspaceStore
             throw new IOException($"Not enough free disk space for a disk-backed log workspace. Need about {required / (1024d * 1024 * 1024):0.##} GB free.");
         }
     }
+
+    private void EnsureWorkspaceStorageCapacity(long reservedBytes)
+    {
+        var currentBytes = 0L;
+        foreach (var path in Directory.EnumerateFiles(_root, "*.sqlite"))
+        {
+            currentBytes = checked(currentBytes + GetReservedBytes(path));
+        }
+
+        if (reservedBytes > _maxTotalBytes || currentBytes > _maxTotalBytes - reservedBytes)
+        {
+            throw new IOException(
+                $"The temporary IIS log workspace limit of {_maxTotalBytes / (1024d * 1024 * 1024):0.##} GB would be exceeded.");
+        }
+    }
+
+    private static long EstimateWorkspaceStorageBytes(long sourceBytes) =>
+        Math.Max(1L * 1024 * 1024, checked(sourceBytes * 2 + 1L * 1024 * 1024));
+
+    private static long GetReservedBytes(string path)
+    {
+        try
+        {
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = path,
+                Mode = SqliteOpenMode.ReadOnly,
+                Pooling = false
+            }.ToString());
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT ReservedBytes FROM WorkspaceMetadata LIMIT 1;";
+            return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+        catch (SqliteException)
+        {
+            return GetFileSize(path) + GetFileSize(path + "-wal") + GetFileSize(path + "-shm");
+        }
+    }
+
+    private static long GetFileSize(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
 
     private static async Task<SqliteConnection> OpenConnectionAsync(string path, CancellationToken cancellationToken, bool refreshLastUse = true)
     {

@@ -135,7 +135,7 @@ public partial class AdminUsers
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "member creation");
         }
     }
 
@@ -183,7 +183,7 @@ public partial class AdminUsers
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "member update");
         }
     }
 
@@ -218,7 +218,7 @@ public partial class AdminUsers
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "password reset");
         }
     }
 
@@ -364,7 +364,7 @@ public partial class AdminUsers
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "member lock");
         }
     }
 
@@ -391,7 +391,7 @@ public partial class AdminUsers
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "member unlock");
         }
     }
 
@@ -418,8 +418,19 @@ public partial class AdminUsers
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "two-factor disable");
         }
+    }
+
+    private void SetExceptionError(Exception exception, string operation)
+    {
+        var feedback = MemberAuthFeedback.FromException(exception, Language);
+        if (feedback.IsUnexpected)
+        {
+            Logger.LogWarning("Admin member operation {Operation} failed ({ErrorType}).", operation, exception.GetType().Name);
+        }
+
+        SetError(feedback.Message);
     }
 
     private void SetSuccess(string message)

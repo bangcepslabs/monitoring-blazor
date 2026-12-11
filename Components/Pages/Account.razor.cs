@@ -79,7 +79,7 @@ public partial class Account
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "profile update");
         }
     }
 
@@ -122,7 +122,7 @@ public partial class Account
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "password change");
         }
     }
 
@@ -152,7 +152,7 @@ public partial class Account
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "two-factor setup");
         }
     }
 
@@ -183,7 +183,7 @@ public partial class Account
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "two-factor confirmation");
         }
     }
 
@@ -214,7 +214,7 @@ public partial class Account
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "two-factor disable");
         }
     }
 
@@ -233,7 +233,7 @@ public partial class Account
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "session revoke");
         }
     }
 
@@ -252,7 +252,7 @@ public partial class Account
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "session revoke");
         }
     }
 
@@ -280,7 +280,7 @@ public partial class Account
         }
         catch (Exception ex)
         {
-            SetError(ex.Message);
+            SetExceptionError(ex, "recovery code generation");
         }
     }
 
@@ -317,6 +317,17 @@ public partial class Account
         _currentMember is null || string.IsNullOrWhiteSpace(_twoFactorSetupSecret)
             ? null
             : MemberAuthService.GenerateTwoFactorOtpUri(_currentMember.UserName, _twoFactorSetupSecret);
+
+    private void SetExceptionError(Exception exception, string operation)
+    {
+        var feedback = MemberAuthFeedback.FromException(exception, Language);
+        if (feedback.IsUnexpected)
+        {
+            Logger.LogWarning("Account operation {Operation} failed ({ErrorType}).", operation, exception.GetType().Name);
+        }
+
+        SetError(feedback.Message);
+    }
 
     private void SetSuccess(string message)
     {

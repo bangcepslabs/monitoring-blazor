@@ -40,4 +40,5 @@
 - 의존성 상태 자동 갱신을 렌더러 컨텍스트와 취소 토큰에 맞춰 안정화하고, DB/Ollama 검사를 병렬화했습니다.
 - 사용하지 않는 vendor source map 22개(약 6 MB)를 Release publish에서 제외했습니다.
 - CSP 일부 지시자와 카메라·마이크·위치 권한 제한 헤더를 추가하고 README에 정책을 기록했습니다.
+- Docker SQL Server 포트는 기본적으로 호스트 localhost에만 바인딩하도록 바꾸고 원격 공개 설정 방법을 문서화했습니다.
 

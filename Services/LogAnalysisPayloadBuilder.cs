@@ -5,70 +5,15 @@ namespace Monitoring.Blazor.Services;
 
 internal sealed class LogAnalysisPayloadBuilder
 {
-    private static readonly string[] DefaultAnalysisExcludedIpPatterns = ["121.131.195.*"];
-    private readonly IReadOnlyList<string> AnalysisExcludedIpPatterns;
-    private readonly IReadOnlyList<string> AnalysisExcludedIpPrefixes;
-    private readonly IReadOnlyList<string> AdminProbeTokens;
-    private readonly IReadOnlyList<string> BackupProbeTokens;
-    private readonly IReadOnlyList<string> ConfigProbeTokens;
-    private readonly IReadOnlyList<string> ScriptProbeTokens;
-    private readonly IReadOnlyList<string> PriorityUrlTokens;
+    private readonly LogAnalysisDetectionRules _detectionRules;
 
     public LogAnalysisPayloadBuilder(LogAnalysisRuntimeSettings settings)
     {
-        ArgumentNullException.ThrowIfNull(settings);
-        AnalysisExcludedIpPatterns = MergeTokens(DefaultAnalysisExcludedIpPatterns, settings.ExcludedIpPatterns, treatAsPatterns: true);
-        AnalysisExcludedIpPrefixes = AnalysisExcludedIpPatterns
-            .Select(ToPrefixFromPattern)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        PriorityUrlTokens = MergeTokens(DefaultPriorityUrlTokens, settings.PriorityUrlTokens);
-        AdminProbeTokens = MergeTokens(DefaultAdminProbeTokens, settings.AdminProbeTokens);
-        BackupProbeTokens = MergeTokens(DefaultBackupProbeTokens, settings.BackupProbeTokens);
-        ConfigProbeTokens = MergeTokens(DefaultConfigProbeTokens, settings.ConfigProbeTokens);
-        ScriptProbeTokens = MergeTokens(DefaultScriptProbeTokens, settings.ScriptProbeTokens);
+        _detectionRules = new LogAnalysisDetectionRules(settings);
     }
-
-    private static readonly string[] DefaultAdminProbeTokens =
-    [
-        "/wp-admin", "/wp-login", "/administrator", "/adminer", "/phpmyadmin", "/manager/html",
-        "/console", "/actuator", "/jmx-console", "/solr", "/jenkins", "/cgi-bin/"
-    ];
-
-    private static readonly string[] DefaultBackupProbeTokens =
-    [
-        "backup", "zip", "bak", "old", ".bak", ".zip", ".old", ".backup", ".7z", ".tar", ".gz", ".tgz", ".rar", ".jar", ".war", ".ear", "dump", "db_backup"
-    ];
-
-    private static readonly string[] DefaultConfigProbeTokens =
-    [
-        "web.config", "appsettings.json", ".env", "config.json", "settings.json", "connectionstrings", "secrets",
-        "application.properties", "bootstrap.yml", "bootstrap.yaml", "application.yml", "application.yaml",
-        "config.php", "settings.php", ".npmrc", ".git/config", "id_rsa", "known_hosts", "credentials.json"
-    ];
-
-    private static readonly string[] DefaultScriptProbeTokens =
-    [
-        "cmd=", "command=", "powershell", "cmd.exe", "/bin/sh", "/bin/bash", "../", "%2e%2e",
-        "eval(", "base64_decode", "system(", "exec(", "passthru(", "union select", "xp_cmdshell", "jndi:"
-    ];
-
-    private static readonly string[] DefaultPriorityUrlTokens =
-    [
-        "board", "search", "view", "download", "inform.aspx", "list.aspx", "bbs", "article", "notice", "read"
-    ];
 
     internal bool IsExcludedAnalysisIp(string? ip)
-    {
-        if (string.IsNullOrWhiteSpace(ip))
-        {
-            return false;
-        }
-
-        var value = ip.Trim();
-        return AnalysisExcludedIpPrefixes.Any(prefix => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-    }
+        => _detectionRules.IsExcludedAnalysisIp(ip);
 
     internal CompactLogAnalysisPayload Build(List<ParsedLogRow> rows, CancellationToken cancellationToken, long? totalStaticAssetRequests = null)
     {
@@ -80,7 +25,7 @@ internal sealed class LogAnalysisPayloadBuilder
             .ToList();
         var analyzedCount = analyzedRows.Count;
         var excludedCount = rows.Count(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri) && IsExcludedAnalysisIp(row.Ip));
-        var excludedPatterns = AnalysisExcludedIpPatterns.ToArray();
+        var excludedPatterns = _detectionRules.AnalysisExcludedIpPatterns.ToArray();
 
         var ipStats = analyzedRows
             .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
@@ -98,10 +43,10 @@ internal sealed class LogAnalysisPayloadBuilder
         var top404Urls = GetStatusUrlCounts(analyzedRows, "404", 30);
         cancellationToken.ThrowIfCancellationRequested();
         var top404Ips = GetStatusIpCounts(analyzedRows, "404", 30);
-        var adminPageProbes = GetProbeUrls(analyzedRows, AdminProbeTokens.ToArray(), 30);
-        var backupFileProbes = GetProbeUrls(analyzedRows, BackupProbeTokens.ToArray(), 30);
-        var configFileProbes = GetProbeUrls(analyzedRows, ConfigProbeTokens.ToArray(), 30);
-        var scriptProbeUrls = GetProbeUrls(analyzedRows, ScriptProbeTokens.ToArray(), 30);
+        var adminPageProbes = GetProbeUrls(analyzedRows, _detectionRules.AdminProbeTokens.ToArray(), 30);
+        var backupFileProbes = GetProbeUrls(analyzedRows, _detectionRules.BackupProbeTokens.ToArray(), 30);
+        var configFileProbes = GetProbeUrls(analyzedRows, _detectionRules.ConfigProbeTokens.ToArray(), 30);
+        var scriptProbeUrls = GetProbeUrls(analyzedRows, _detectionRules.ScriptProbeTokens.ToArray(), 30);
         var notFoundScanIps = GetNotFoundScanIps(analyzedRows, 50);
         cancellationToken.ThrowIfCancellationRequested();
         var topUrlAttackCandidates = urlAttackDetails
@@ -228,11 +173,11 @@ internal sealed class LogAnalysisPayloadBuilder
         var topBoardUrlCount = topBoardUrl?.Count ?? 0;
         var dominantUrlRatio = requestCount == 0 ? 0 : topUrlCount / (double)requestCount;
         var boardUrlRatio = requestCount == 0 ? 0 : board200Count / (double)requestCount;
-        var adminProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, AdminProbeTokens));
-        var adminProbeErrorCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, AdminProbeTokens) && IsErrorStatus(x.Status));
-        var backupProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, BackupProbeTokens));
-        var configProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, ConfigProbeTokens));
-        var scriptProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, ScriptProbeTokens));
+        var adminProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.AdminProbeTokens));
+        var adminProbeErrorCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.AdminProbeTokens) && IsErrorStatus(x.Status));
+        var backupProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.BackupProbeTokens));
+        var configProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.ConfigProbeTokens));
+        var scriptProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.ScriptProbeTokens));
         var sensitiveProbeCount = adminProbeCount + backupProbeCount + configProbeCount + scriptProbeCount;
 
         var reasons = new List<string>();
@@ -748,9 +693,9 @@ internal sealed class LogAnalysisPayloadBuilder
             .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault()?.Value ?? string.Empty;
 
-        var adminCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, AdminProbeTokens));
-        var backupCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, BackupProbeTokens));
-        var configCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, ConfigProbeTokens));
+        var adminCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.AdminProbeTokens));
+        var backupCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.BackupProbeTokens));
+        var configCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.ConfigProbeTokens));
         var sensitiveProbeCount = adminCount + backupCount + configCount;
 
         var reasons = new List<string>();
@@ -950,10 +895,10 @@ internal sealed class LogAnalysisPayloadBuilder
 
         var isBoardUrl = IsBoardUrl(url);
         var priorityUrl = IsPriorityAttackUrl(url);
-        var hasAdminProbe = ContainsAny(url, AdminProbeTokens);
-        var hasBackupProbe = ContainsAny(url, BackupProbeTokens);
-        var hasConfigProbe = ContainsAny(url, ConfigProbeTokens);
-        var hasScriptProbe = ContainsAny(url, ScriptProbeTokens);
+        var hasAdminProbe = ContainsAny(url, _detectionRules.AdminProbeTokens);
+        var hasBackupProbe = ContainsAny(url, _detectionRules.BackupProbeTokens);
+        var hasConfigProbe = ContainsAny(url, _detectionRules.ConfigProbeTokens);
+        var hasScriptProbe = ContainsAny(url, _detectionRules.ScriptProbeTokens);
         var isDistributedAccess = distributedAccessScore >= 30 && uniqueIpCount >= 15 && totalRequestCount >= 20;
         var isDistributedCrawler = isDistributedAccess && http200RequestCount >= 10 && refererMissingRatio >= 0.5;
         var isDistributedDdosCandidate = isDistributedAccess && totalRequestCount >= 50 && top10IpRatio <= 0.6;
@@ -1167,7 +1112,7 @@ internal sealed class LogAnalysisPayloadBuilder
 
     private bool IsPriorityAttackUrl(string url)
     {
-        return ContainsAny(url, PriorityUrlTokens);
+        return ContainsAny(url, _detectionRules.PriorityUrlTokens);
     }
 
     private static List<LogCountItem> GetProbeUrls(List<ParsedLogRow> rows, string[] tokens, int take)
@@ -1395,24 +1340,6 @@ internal sealed class LogAnalysisPayloadBuilder
         return null;
     }
 
-
-    private static List<string> MergeTokens(IEnumerable<string> defaults, IEnumerable<string>? custom, bool treatAsPatterns = false)
-    {
-        var values = defaults
-            .Concat(custom ?? [])
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Select(value => value.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        return treatAsPatterns ? values.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList() : values;
-    }
-
-    private static string ToPrefixFromPattern(string pattern)
-    {
-        var trimmed = pattern.Trim();
-        return trimmed.EndsWith(".*", StringComparison.Ordinal) ? trimmed[..^1] : trimmed;
-    }
 
     private static readonly (string Pattern, string Name, string Category)[] BotCandidates =
     [

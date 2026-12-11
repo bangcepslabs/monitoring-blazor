@@ -75,17 +75,7 @@ public partial class EventsTimeline
     }
 
     private List<EventTimelineEntry> FilteredItems =>
-        _items
-            .Where(item =>
-                string.IsNullOrWhiteSpace(_searchText) ||
-                item.Title.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
-                item.Subject.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
-                item.Message.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
-                item.Detail.Contains(_searchText, StringComparison.OrdinalIgnoreCase))
-            .Where(item => string.IsNullOrWhiteSpace(_categoryFilter) || string.Equals(item.Category, _categoryFilter, StringComparison.OrdinalIgnoreCase))
-            .Where(item => !_fromDate.HasValue || item.TimestampUtc.ToLocalTime() >= _fromDate.Value.Date)
-            .Where(item => !_toDate.HasValue || item.TimestampUtc.ToLocalTime() < _toDate.Value.Date.AddDays(1))
-            .ToList();
+        TimelineEntryFilter.Apply(_items, _searchText, _categoryFilter, _fromDate, _toDate).ToList();
 
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredItems.Count / (double)_pageSize));
 

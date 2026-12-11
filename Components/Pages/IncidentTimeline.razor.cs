@@ -54,18 +54,9 @@ public partial class IncidentTimeline
     }
 
     private List<IncidentRow> FilteredRows =>
-        _items
+        TimelineEntryFilter.Apply(_items, _searchText, _categoryFilter, _fromDate, _toDate)
             .Select(MapRow)
-            .Where(row =>
-                string.IsNullOrWhiteSpace(_searchText) ||
-                row.Subject.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
-                row.Title.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
-                row.Message.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
-                row.Detail.Contains(_searchText, StringComparison.OrdinalIgnoreCase))
-            .Where(row => string.IsNullOrWhiteSpace(_categoryFilter) || string.Equals(row.Category, _categoryFilter, StringComparison.OrdinalIgnoreCase))
             .Where(row => string.IsNullOrWhiteSpace(_severityFilter) || string.Equals(row.Severity, _severityFilter, StringComparison.OrdinalIgnoreCase))
-            .Where(row => !_fromDate.HasValue || row.TimestampUtc.ToLocalTime() >= _fromDate.Value.Date)
-            .Where(row => !_toDate.HasValue || row.TimestampUtc.ToLocalTime() < _toDate.Value.Date.AddDays(1))
             .OrderByDescending(row => row.Priority)
             .ThenByDescending(row => row.TimestampUtc)
             .ToList();

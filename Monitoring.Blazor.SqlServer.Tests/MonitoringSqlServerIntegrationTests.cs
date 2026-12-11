@@ -35,13 +35,23 @@ public sealed class MonitoringSqlServerIntegrationTests
             var options = new DbContextOptionsBuilder<MonitoringDbContext>()
                 .UseSqlServer(databaseConnectionString)
                 .Options;
+            var initializationAttempts = 0;
             await using (var firstContext = new MonitoringDbContext(options))
             await using (var secondContext = new MonitoringDbContext(options))
             {
                 await Task.WhenAll(
-                    MonitoringSchemaMigrator.MigrateAsync(firstContext),
+                    DatabaseStartupInitializer.ExecuteWithRetryAsync(firstContext, async cancellationToken =>
+                    {
+                        if (Interlocked.Increment(ref initializationAttempts) == 1)
+                        {
+                            throw new TimeoutException("Simulated transient SQL Server startup failure.");
+                        }
+
+                        await MonitoringSchemaMigrator.MigrateAsync(firstContext, cancellationToken);
+                    }),
                     MonitoringSchemaMigrator.MigrateAsync(secondContext));
             }
+            Assert.Equal(2, initializationAttempts);
 
             var factory = new SqlServerTestDbContextFactory(options);
             const string token = "sql-server-integration-session-token";

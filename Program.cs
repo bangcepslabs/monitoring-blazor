@@ -188,8 +188,12 @@ using (var scope = app.Services.CreateScope())
     {
         var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<MonitoringDbContext>>();
         await using var db = await dbFactory.CreateDbContextAsync();
-        await MonitoringSchemaMigrator.MigrateAsync(db);
-        await scope.ServiceProvider.GetRequiredService<AlertSuppressor>().LoadAsync();
+        var alertSuppressor = scope.ServiceProvider.GetRequiredService<AlertSuppressor>();
+        await DatabaseStartupInitializer.ExecuteWithRetryAsync(db, async cancellationToken =>
+        {
+            await MonitoringSchemaMigrator.MigrateAsync(db, cancellationToken);
+            await alertSuppressor.LoadAsync(cancellationToken);
+        });
     }
     catch (Exception exception)
     {

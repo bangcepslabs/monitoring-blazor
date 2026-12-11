@@ -10,11 +10,12 @@ public sealed class AgentConnectivityWorker(
     ILogger<AgentConnectivityWorker> logger) : BackgroundService
 {
     private readonly HashSet<string> _offlineHosts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _persistedOfflineSuppressions = new(StringComparer.OrdinalIgnoreCase);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var thresholdSeconds = Math.Max(15, configuration.GetValue("Monitoring:Ingest:OfflineThresholdSeconds", 15));
-        var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(10, thresholdSeconds)));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(10, thresholdSeconds)));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             var hosts = monitorState.GetSnapshot(TimeSpan.FromSeconds(thresholdSeconds));
@@ -24,20 +25,45 @@ public sealed class AgentConnectivityWorker(
                 {
                     await HandleOfflineAsync(host, thresholdSeconds, stoppingToken);
                 }
-                else if (_offlineHosts.Remove(host.Info.Hostname))
+                else
                 {
-                    dispatcher.Enqueue(BuildMessage(host.Info, "Agent recovered", AlertType.Recovery, "Agent resumed sending monitoring data."));
+                    _persistedOfflineSuppressions.Remove(host.Info.Hostname);
+                    if (_offlineHosts.Remove(host.Info.Hostname))
+                    {
+                        dispatcher.Enqueue(BuildMessage(host.Info, "Agent recovered", AlertType.Recovery, "Agent resumed sending monitoring data."));
+                    }
                 }
             }
         }
     }
 
-    private async Task HandleOfflineAsync(HostState host, int thresholdSeconds, CancellationToken ct)
+    internal async Task HandleOfflineAsync(HostState host, int thresholdSeconds, CancellationToken ct)
     {
-        if (!_offlineHosts.Add(host.Info.Hostname)) return;
-        await suppressor.SetPersistedAsync(host.Info.Hostname, "AGENT", DateTime.UtcNow.AddMinutes(30), "Agent connectivity alert cooldown", "agent-offline", ct);
-        dispatcher.Enqueue(BuildMessage(host.Info, "Agent offline", AlertType.Threshold, $"No monitoring data received for more than {thresholdSeconds} seconds."));
-        logger.LogWarning("Monitoring agent {Host} is offline.", host.Info.Hostname);
+        if (!_persistedOfflineSuppressions.Contains(host.Info.Hostname))
+        {
+            try
+            {
+                await suppressor.SetPersistedAsync(host.Info.Hostname, "AGENT", DateTime.UtcNow.AddMinutes(30), "Agent connectivity alert cooldown", "agent-offline", ct);
+                _persistedOfflineSuppressions.Add(host.Info.Hostname);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(
+                    "Agent offline suppression for {Host} could not be saved and will be retried ({ErrorType}).",
+                    host.Info.Hostname,
+                    ex.GetType().Name);
+            }
+        }
+
+        if (_offlineHosts.Add(host.Info.Hostname))
+        {
+            dispatcher.Enqueue(BuildMessage(host.Info, "Agent offline", AlertType.Threshold, $"No monitoring data received for more than {thresholdSeconds} seconds."));
+            logger.LogWarning("Monitoring agent {Host} is offline.", host.Info.Hostname);
+        }
     }
 
     private static AlertMessage BuildMessage(MonitoringInfo info, string metric, AlertType type, string message) =>

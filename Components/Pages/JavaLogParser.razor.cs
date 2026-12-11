@@ -24,11 +24,23 @@ public partial class JavaLogParser
             return;
         }
 
-        SelectedFiles.AddRange(args.GetMultipleFiles(JavaLogUploadPolicy.MaxFiles));
+        var files = args.GetMultipleFiles(JavaLogUploadPolicy.MaxFiles);
+        if (JavaLogUploadPolicy.ValidateTotalBytes(files.Select(file => file.Size).ToList()) == JavaLogUploadFailure.TotalSizeExceeded)
+        {
+            StatusMessage = Language.T(
+                $"선택한 파일의 전체 크기는 {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)} 이하여야 합니다.",
+                $"The selected files must total no more than {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)}.");
+            return;
+        }
+
+        SelectedFiles.AddRange(files);
         StatusMessage = SelectedFiles.Count == 0
             ? Language.T("Java 로그 파일을 하나 이상 선택하세요.", "Select one or more Java log files.")
             : Language.T($"파일 {SelectedFiles.Count}개를 선택했습니다.", $"{SelectedFiles.Count} file{(SelectedFiles.Count == 1 ? "" : "s")} selected.");
     }
+
+    private static string FormatBytes(long bytes)
+        => $"{bytes / (1024d * 1024):0.#} MiB";
 
     private async Task ParseAsync()
     {
@@ -40,11 +52,13 @@ public partial class JavaLogParser
 
         IsParsing = true;
         ParsedRows.Clear();
+        var byteBudget = new JavaLogUploadByteBudget(JavaLogUploadPolicy.MaxTotalBytes);
         try
         {
             foreach (var file in SelectedFiles)
             {
-                await using var stream = file.OpenReadStream(maxAllowedSize: JavaLogUploadPolicy.MaxFileBytes);
+                var fileStream = file.OpenReadStream(maxAllowedSize: JavaLogUploadPolicy.MaxFileBytes);
+                await using var stream = byteBudget.Wrap(fileStream);
                 using var reader = new StreamReader(stream);
                 ParsedRows.AddRange(await JavaParser.ParseAsync(reader, file.Name));
             }
@@ -53,8 +67,16 @@ public partial class JavaLogParser
                 $"{SelectedFiles.Count}개 파일에서 {ParsedRows.Count:N0}개 로그 행을 파싱했습니다.",
                 $"Parsed {ParsedRows.Count:N0} log lines from {SelectedFiles.Count} file{(SelectedFiles.Count == 1 ? "" : "s")}.");
         }
+        catch (JavaLogUploadSizeExceededException)
+        {
+            ParsedRows.Clear();
+            StatusMessage = Language.T(
+                $"선택한 파일의 전체 크기는 {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)} 이하여야 합니다.",
+                $"The selected files must total no more than {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)}.");
+        }
         catch (Exception ex)
         {
+            ParsedRows.Clear();
             Logger.LogWarning("Java log read failed ({ErrorType}).", ex.GetType().Name);
             StatusMessage = PageOperationFeedback.For(PageOperation.JavaLogRead, Language);
         }

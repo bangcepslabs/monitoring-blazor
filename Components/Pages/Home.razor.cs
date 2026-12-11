@@ -316,41 +316,60 @@ public partial class Home
     {
         _timerCts = new CancellationTokenSource();
         _refreshTimer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        var timer = _refreshTimer;
+        var timerToken = _timerCts.Token;
+        _ = PeriodicTimerLoop.RunAsync(timer, RefreshDashboardTickAsync, timerToken);
+    }
 
-        _ = Task.Run(async () =>
+    private async Task RefreshDashboardTickAsync(CancellationToken cancellationToken)
+    {
+        if (!AutoRefresh)
         {
-            while (_refreshTimer is not null && await _refreshTimer.WaitForNextTickAsync(_timerCts.Token))
+            return;
+        }
+
+        try
+        {
+            await InvokeAsync(async () =>
             {
-                if (!AutoRefresh)
-                {
-                    continue;
-                }
+                cancellationToken.ThrowIfCancellationRequested();
+                RefreshSnapshot();
+                StateHasChanged();
 
-                await InvokeAsync(async () =>
+                // 각 차트별로 realtime 모드일 때만 자동 갱신
+                if (CurrentHost != DashboardView && SelectedHost is not null
+                    && SelectedDetailTab != DetailTab.SlowQueries)
                 {
-                    RefreshSnapshot();
-                    StateHasChanged();
-
-                    // 각 차트별로 realtime 모드일 때만 자동 갱신
-                    if (CurrentHost != DashboardView && SelectedHost is not null
-                        && SelectedDetailTab != DetailTab.SlowQueries)
+                    try
                     {
-                        try
+                        var initialized = await JS.InvokeAsync<bool>("monitorCharts.init", cancellationToken);
+                        if (initialized)
                         {
-                            var initialized = await JS.InvokeAsync<bool>("monitorCharts.init");
-                            if (initialized)
-                            {
-                                if (NetworkRangePreset == "realtime")
-                                    await PushNetworkChartAsync(SelectedHost.Info.Hostname);
-                                if (ResourceRangePreset == "realtime")
-                                    await PushResourceChartAsync(SelectedHost.Info.Hostname);
-                            }
+                            if (NetworkRangePreset == "realtime")
+                                await PushNetworkChartAsync(SelectedHost.Info.Hostname);
+                            if (ResourceRangePreset == "realtime")
+                                await PushResourceChartAsync(SelectedHost.Info.Hostname);
                         }
-                        catch { }
                     }
-                });
-            }
-        });
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        // Component shutdown can interrupt browser interop.
+                    }
+                    catch (JSException)
+                    {
+                        // Chart interop is optional while the page is refreshing.
+                    }
+                }
+            });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Component shutdown ends the refresh tick normally.
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Dashboard refresh tick failed ({ErrorType}).", exception.GetType().Name);
+        }
     }
 
     private void RefreshSnapshot()

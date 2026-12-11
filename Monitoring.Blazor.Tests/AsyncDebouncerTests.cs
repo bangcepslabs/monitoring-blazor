@@ -6,6 +6,26 @@ namespace Monitoring.Blazor.Tests;
 public sealed class AsyncDebouncerTests
 {
     [Fact]
+    public async Task PeriodicTimerLoop_StopsCleanlyWhenTokenIsCancelled()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(10));
+        using var cancellation = new CancellationTokenSource();
+        var tickCount = 0;
+
+        await PeriodicTimerLoop.RunAsync(timer, _ =>
+        {
+            if (Interlocked.Increment(ref tickCount) == 2)
+            {
+                cancellation.Cancel();
+            }
+
+            return Task.CompletedTask;
+        }, cancellation.Token);
+
+        Assert.Equal(2, tickCount);
+    }
+
+    [Fact]
     public async Task ScheduleAsync_CancelsOlderWorkAndRunsOnlyLatestCallback()
     {
         using var debouncer = new AsyncDebouncer(TimeSpan.FromMilliseconds(30));

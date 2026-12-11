@@ -19,6 +19,20 @@ public sealed class AlertSuppressorTests
     }
 
     [Fact]
+    public void List_RemovesExpiredEntriesAndKeepsActiveEntries()
+    {
+        var suppressor = new AlertSuppressor(dbFactory: null!);
+        var now = DateTime.UtcNow;
+        suppressor.Set("expired-node", "CPU", now.AddSeconds(-1), "expired", "mute");
+        suppressor.Set("active-node", "CPU", now.AddMinutes(5), "active", "mute");
+
+        var active = Assert.Single(suppressor.List());
+
+        Assert.Equal("active-node", active.Hostname);
+        Assert.False(suppressor.IsSuppressed("expired-node", "CPU", now, out _));
+    }
+
+    [Fact]
     public async Task Clear_RemovesPersistedSuppressionForNextProcess()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

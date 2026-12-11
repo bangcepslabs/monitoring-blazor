@@ -77,7 +77,20 @@ public sealed class AlertSuppressor(IDbContextFactory<MonitoringDbContext> dbFac
         return persisted is not null || removedFromMemory;
     }
 
-    public IReadOnlyCollection<SuppressionEntry> List() => _entries.Values.ToList();
+    public IReadOnlyCollection<SuppressionEntry> List()
+    {
+        var now = DateTime.UtcNow;
+        var entries = (ICollection<KeyValuePair<string, SuppressionEntry>>)_entries;
+        foreach (var item in _entries)
+        {
+            if (item.Value.UntilUtc <= now)
+            {
+                entries.Remove(item);
+            }
+        }
+
+        return _entries.Values.Where(item => item.UntilUtc > now).ToList();
+    }
 
     private static string BuildKey(string host, string metric) =>
         FormattableString.Invariant($"{host.Length}:{host}{metric.Length}:{metric}");

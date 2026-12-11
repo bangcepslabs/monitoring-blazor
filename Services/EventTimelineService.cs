@@ -11,10 +11,13 @@ public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var alerts = db.AlertEvents
             .AsNoTracking()
+            .OrderByDescending(x => x.TimestampUtc)
+            .Take(take)
             .Select(x => new
             {
                 TimestampUtc = x.TimestampUtc,
                 Category = "Alert",
+                SourceOrder = 0,
                 Subject = x.Hostname,
                 Title = x.Metric,
                 Message = x.Message,
@@ -25,10 +28,13 @@ public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> 
 
         var loginAttempts = db.MemberLoginAttempts
             .AsNoTracking()
+            .OrderByDescending(x => x.CreatedUtc)
+            .Take(take)
             .Select(x => new
             {
                 TimestampUtc = x.CreatedUtc,
                 Category = "Login",
+                SourceOrder = 1,
                 Subject = x.UserName,
                 Title = x.Reason,
                 Message = string.Empty,
@@ -39,10 +45,13 @@ public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> 
 
         var audits = db.MemberAuditLogs
             .AsNoTracking()
+            .OrderByDescending(x => x.CreatedUtc)
+            .Take(take)
             .Select(x => new
             {
                 TimestampUtc = x.CreatedUtc,
                 Category = "Audit",
+                SourceOrder = 2,
                 Subject = x.ActorUserName,
                 Title = x.Action,
                 Message = string.Empty,
@@ -55,6 +64,7 @@ public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> 
             .Concat(loginAttempts)
             .Concat(audits)
             .OrderByDescending(x => x.TimestampUtc)
+            .ThenBy(x => x.SourceOrder)
             .Take(take)
             .ToListAsync(ct);
 

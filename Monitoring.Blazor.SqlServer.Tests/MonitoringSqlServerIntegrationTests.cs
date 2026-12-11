@@ -41,20 +41,24 @@ public sealed class MonitoringSqlServerIntegrationTests
             {
                 await MonitoringSchemaMigrator.MigrateAsync(db);
                 var now = DateTime.UtcNow;
-                db.AlertEvents.Add(new AlertEventEntity { Hostname = "node", Metric = "cpu", Message = "alert", Type = AlertType.Threshold, TimestampUtc = now.AddMinutes(-1) });
-                db.MemberLoginAttempts.Add(new MemberLoginAttemptEntity { UserName = "operator", Reason = "login", IpAddress = "192.0.2.4", Success = true, CreatedUtc = now.AddMinutes(-2) });
-                db.MemberAuditLogs.Add(new MemberAuditLogEntity { ActorUserName = "operator", Action = "settings_changed", Details = "settings", Success = true, CreatedUtc = now.AddMinutes(-3) });
+                db.AlertEvents.AddRange(
+                    new AlertEventEntity { Hostname = "node", Metric = "cpu", Message = "alert", Type = AlertType.Threshold, TimestampUtc = now },
+                    new AlertEventEntity { Hostname = "node", Metric = "memory", Message = "older alert", Type = AlertType.Threshold, TimestampUtc = now.AddMinutes(-1) });
+                db.MemberLoginAttempts.Add(new MemberLoginAttemptEntity { UserName = "operator", Reason = "login", IpAddress = "192.0.2.4", Success = true, CreatedUtc = now });
+                db.MemberAuditLogs.Add(new MemberAuditLogEntity { ActorUserName = "operator", Action = "settings_changed", Details = "settings", Success = true, CreatedUtc = now });
                 await db.SaveChangesAsync();
             }
             commandCounter.Reset();
 
             var service = new EventTimelineService(new SqlServerTestDbContextFactory(options));
-            var events = await service.GetRecentEventsAsync(take: 2);
+            var events = await service.GetRecentEventsAsync(take: 3);
 
             Assert.Collection(events,
                 item => Assert.Equal("Alert", item.Category),
-                item => Assert.Equal("Login", item.Category));
+                item => Assert.Equal("Login", item.Category),
+                item => Assert.Equal("Audit", item.Category));
             Assert.Equal(1, commandCounter.SelectCount);
+            Assert.Equal(4, commandCounter.LastSelectCommand.Split("TOP", StringSplitOptions.None).Length - 1);
         }
         finally
         {
@@ -682,8 +686,13 @@ public sealed class MonitoringSqlServerIntegrationTests
         private int _selectCount;
 
         public int SelectCount => Volatile.Read(ref _selectCount);
+        public string LastSelectCommand { get; private set; } = string.Empty;
 
-        public void Reset() => Interlocked.Exchange(ref _selectCount, 0);
+        public void Reset()
+        {
+            Interlocked.Exchange(ref _selectCount, 0);
+            LastSelectCommand = string.Empty;
+        }
 
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
@@ -693,6 +702,7 @@ public sealed class MonitoringSqlServerIntegrationTests
         {
             if (command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
             {
+                LastSelectCommand = command.CommandText;
                 Interlocked.Increment(ref _selectCount);
             }
 

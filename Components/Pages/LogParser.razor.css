@@ -31,21 +31,16 @@
   color: rgba(255, 255, 255, 0.82);
 }
 
-.question-template-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
+.question-template-dialog::backdrop {
   background: rgba(12, 18, 26, 0.68);
   backdrop-filter: blur(3px);
 }
 
 .question-template-dialog {
   width: min(100%, 720px);
+  max-width: calc(100% - 2rem);
   max-height: min(86vh, 760px);
+  margin: auto;
   overflow: auto;
   padding: 1.25rem;
   color: var(--text-primary);

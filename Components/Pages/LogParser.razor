@@ -739,30 +739,25 @@
     </div>
 </div>
 
-@if (IsQuestionTemplateDialogOpen)
-{
-    <div class="question-template-backdrop" @onclick="() => IsQuestionTemplateDialogOpen = false">
-        <section class="question-template-dialog" role="dialog" aria-modal="true" aria-labelledby="question-template-title" @onclick:stopPropagation="true">
-            <header class="question-template-dialog__header">
-                <div>
-                    <h2 id="question-template-title">@Language.T("어떤 내용을 분석할까요?", "What would you like to analyze?")</h2>
-                    <p>@Language.T("템플릿을 선택하면 질문 입력란에 들어갑니다. 로그 범위에 맞게 고쳐서 사용하세요.", "Choose a template to fill the question box, then tailor it to your logs.")</p>
-                </div>
-                <button type="button" class="btn-close" aria-label="@Language.T("닫기", "Close")" @onclick="() => IsQuestionTemplateDialogOpen = false"></button>
-            </header>
-            <div class="question-template-list">
-                @foreach (var template in AnalysisQuestionTemplates)
-                {
-                    <button type="button" class="question-template-item" @onclick="() => ApplyAnalysisQuestionTemplate(template)">
-                        <span class="question-template-item__title">@Language.T(template.TitleKo, template.TitleEn)</span>
-                        <span class="question-template-item__description">@Language.T(template.DescriptionKo, template.DescriptionEn)</span>
-                        <span class="question-template-item__prompt">@Language.T(template.PromptKo, template.PromptEn)</span>
-                    </button>
-                }
-            </div>
-        </section>
+<dialog class="question-template-dialog" aria-labelledby="question-template-title" @ref="_questionTemplateDialog">
+    <header class="question-template-dialog__header">
+        <div>
+            <h2 id="question-template-title">@Language.T("어떤 내용을 분석할까요?", "What would you like to analyze?")</h2>
+            <p>@Language.T("템플릿을 선택하면 질문 입력란에 들어갑니다. 로그 범위에 맞게 고쳐서 사용하세요.", "Choose a template to fill the question box, then tailor it to your logs.")</p>
+        </div>
+        <button type="button" class="btn-close" aria-label="@Language.T("닫기", "Close")" autofocus @onclick="() => IsQuestionTemplateDialogOpen = false"></button>
+    </header>
+    <div class="question-template-list">
+        @foreach (var template in AnalysisQuestionTemplates)
+        {
+            <button type="button" class="question-template-item" @onclick="() => ApplyAnalysisQuestionTemplate(template)">
+                <span class="question-template-item__title">@Language.T(template.TitleKo, template.TitleEn)</span>
+                <span class="question-template-item__description">@Language.T(template.DescriptionKo, template.DescriptionEn)</span>
+                <span class="question-template-item__prompt">@Language.T(template.PromptKo, template.PromptEn)</span>
+            </button>
+        }
     </div>
-}
+</dialog>
 
 <button class="scroll-top-btn" title="@Language.T("맨 위로", "Back to top")" @onclick="ScrollToTop">↑</button>
 </div>

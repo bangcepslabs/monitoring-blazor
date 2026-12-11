@@ -19,6 +19,7 @@ public partial class LogParser
     private bool IsRecentReportsCollapsed { get; set; }
     private bool IsFiltersCollapsed { get; set; }
     private bool IsQuestionTemplateDialogOpen { get; set; }
+    private ElementReference _questionTemplateDialog;
     private bool LastAnalysisUsedFallback { get; set; }
     private string LastAnalysisSourceLabel { get; set; } = string.Empty;
     private string ServerName { get; set; } = string.Empty;
@@ -96,6 +97,18 @@ public partial class LogParser
         AnalysisQuestion = Language.T(template.PromptKo, template.PromptEn);
         IsQuestionTemplateDialogOpen = false;
     }
+
+    [JSInvokable]
+    public Task OnQuestionTemplateDialogClosedAsync() => InvokeAsync(() =>
+    {
+        if (!IsQuestionTemplateDialogOpen)
+        {
+            return;
+        }
+
+        IsQuestionTemplateDialogOpen = false;
+        StateHasChanged();
+    });
 
     private string FormatStatusCounts(IReadOnlyList<KeyValuePair<string, long>> counts)
         => counts.Count == 0
@@ -249,10 +262,11 @@ public partial class LogParser
         {
             try
             {
+                _settingsRef = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("accessibleDialog.bind", _questionTemplateDialog, _settingsRef);
                 UseOllama = await JS.InvokeAsync<bool>("monitorSettings.get", "ollamaEnabled", true);
                 IsAnalysisReportCollapsed = await JS.InvokeAsync<bool>("monitorSettings.get", "logParser.analysisCollapsed", false);
                 IsRecentReportsCollapsed = await JS.InvokeAsync<bool>("monitorSettings.get", "logParser.recentReportsCollapsed", false);
-                _settingsRef = DotNetObjectReference.Create(this);
                 await JS.InvokeVoidAsync("monitorSettings.watch", "ollamaEnabled", _settingsRef, nameof(OnOllamaPreferenceChanged));
                 await LoadRuntimeAnalysisSettingsAsync();
                 await LoadRecentAnalysisHistoryAsync();
@@ -264,6 +278,8 @@ public partial class LogParser
                 UseOllama = true;
             }
         }
+
+        await JS.InvokeVoidAsync("accessibleDialog.sync", _questionTemplateDialog, IsQuestionTemplateDialogOpen);
 
         var topIpSource = IsWorkspaceMode ? (object?)WorkspaceSummary?.TopIps : CachedTopIpAccess;
         var hasTopIps = IsWorkspaceMode ? WorkspaceSummary?.TopIps.Count is > 0 : CachedTopIpAccess.Count > 0;

@@ -109,7 +109,6 @@ public sealed class LogAutoImportService(
         const int batchSize = 2000;
         var bufferLines = new List<string>(batchSize);
         var aggregateMap = new Dictionary<(DateOnly LogDate, string Ip), LogIpAggregate>();
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         await using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         using var reader = new StreamReader(stream);
         string[]? fieldOrder = null;
@@ -145,7 +144,6 @@ public sealed class LogAutoImportService(
             aggregateMap.Values,
             nowUtc,
             cancellationToken: ct);
-        await tx.CommitAsync(ct);
         db.ChangeTracker.Clear();
 
         return new ImportResult(aggregateMap.Count);

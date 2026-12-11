@@ -1,6 +1,9 @@
 using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Monitoring.Blazor.Tests;
@@ -145,6 +148,58 @@ public sealed class IisLogAggregationServiceTests
         Assert.Equal(2, stored[0].Status5xxCount);
         Assert.Equal(1, stored[1].Status4xxCount);
 
+    }
+
+    [Fact]
+    public async Task AddAggregatesAsync_LoadsExistingRowsInBoundedBatches()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var queryRecorder = new LogStatsQueryRecorder();
+        var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(queryRecorder)
+            .Options;
+        await using var db = new MonitoringDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var aggregates = Enumerable.Range(0, 501)
+            .Select(index => new LogIpAggregate
+            {
+                LogDate = new DateOnly(2026, 10, 5),
+                Ip = $"10.{index / 65536}.{index / 256 % 256}.{index % 256}",
+                RequestCount = 1
+            })
+            .ToArray();
+
+        var savedCount = await LogIpDailyStatsPersistenceService.AddAggregatesAsync(
+            db,
+            "HOST-01",
+            aggregates,
+            new DateTime(2026, 10, 6, 2, 0, 0, DateTimeKind.Utc));
+
+        Assert.Equal(501, savedCount);
+        Assert.Equal(2, queryRecorder.LogStatsSelectCommands.Count);
+    }
+
+    private sealed class LogStatsQueryRecorder : DbCommandInterceptor
+    {
+        public List<string> LogStatsSelectCommands { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("LogIpDailyStats", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+            {
+                LogStatsSelectCommands.Add(command.CommandText);
+            }
+
+            return ValueTask.FromResult(result);
+        }
     }
 
     private static ParsedLogRow Row(string date, string ip, string status) => new()

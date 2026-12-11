@@ -163,6 +163,27 @@ public sealed class MonitoringSqlServerIntegrationTests
             Assert.Single(concurrentResetResults, success => success);
             Assert.False(await validator.IsValidAsync(token, 1));
 
+            var aggregateDate = new DateOnly(2026, 12, 10);
+            int aggregatesSaved;
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                aggregatesSaved = await LogIpDailyStatsPersistenceService.AddAggregatesAsync(
+                    db,
+                    "batch-integration-host",
+                    Enumerable.Range(0, 501).Select(index => new LogIpAggregate
+                    {
+                        LogDate = aggregateDate,
+                        Ip = $"10.{index / 65536}.{index / 256 % 256}.{index % 256}",
+                        RequestCount = 1
+                    }),
+                    DateTime.UtcNow);
+            }
+            Assert.Equal(501, aggregatesSaved);
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                Assert.Equal(501, await db.LogIpDailyStats.CountAsync(row => row.ServerName == "batch-integration-host"));
+            }
+
             var totpAudit = new AuditLogService(factory, httpContextAccessor, NullLogger<AuditLogService>.Instance);
             var totpService = new MemberTwoFactorService(factory, dataProtectionProvider, totpAudit);
             var totpSecret = await totpService.BeginSetupAsync(1);

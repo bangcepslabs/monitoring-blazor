@@ -108,58 +108,49 @@ public static class LogIpDailyStatsPersistenceService
         Func<int, int, Task>? reportProgressAsync = null,
         CancellationToken cancellationToken = default)
     {
-        var rows = aggregates.ToList();
-        if (rows.Count == 0)
+        var source = aggregates;
+        if (!source.TryGetNonEnumeratedCount(out var totalGroups))
+        {
+            var materialized = source.ToList();
+            source = materialized;
+            totalGroups = materialized.Count;
+        }
+
+        if (totalGroups == 0)
         {
             return 0;
         }
 
-        var firstDate = rows.Min(row => row.LogDate);
-        var lastDate = rows.Max(row => row.LogDate);
-        var existingRows = await db.LogIpDailyStats
-            .Where(row => row.ServerName == serverName && row.LogDate >= firstDate && row.LogDate <= lastDate)
-            .ToListAsync(cancellationToken);
-        var existingByKey = existingRows.ToDictionary(row => (row.LogDate, row.Ip));
-
-        for (var index = 0; index < rows.Count; index++)
+        async IAsyncEnumerable<List<LogIpAggregate>> ReadBatchesAsync()
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var aggregate = rows[index];
-            if (existingByKey.TryGetValue((aggregate.LogDate, aggregate.Ip), out var existing))
+            var batch = new List<LogIpAggregate>(500);
+            foreach (var aggregate in source)
             {
-                existing.RequestCount += aggregate.RequestCount;
-                existing.Status2xxCount += aggregate.Status2xxCount;
-                existing.Status3xxCount += aggregate.Status3xxCount;
-                existing.Status4xxCount += aggregate.Status4xxCount;
-                existing.Status5xxCount += aggregate.Status5xxCount;
-                existing.LastSeenUtc = nowUtc;
-            }
-            else
-            {
-                var entity = new LogIpDailyStatEntity
+                cancellationToken.ThrowIfCancellationRequested();
+                batch.Add(aggregate);
+                if (batch.Count < 500)
                 {
-                    ServerName = serverName,
-                    LogDate = aggregate.LogDate,
-                    Ip = aggregate.Ip,
-                    RequestCount = aggregate.RequestCount,
-                    Status2xxCount = aggregate.Status2xxCount,
-                    Status3xxCount = aggregate.Status3xxCount,
-                    Status4xxCount = aggregate.Status4xxCount,
-                    Status5xxCount = aggregate.Status5xxCount,
-                    FirstSeenUtc = nowUtc,
-                    LastSeenUtc = nowUtc
-                };
-                db.LogIpDailyStats.Add(entity);
-                existingByKey.Add((entity.LogDate, entity.Ip), entity);
+                    continue;
+                }
+
+                yield return batch;
+                batch = new List<LogIpAggregate>(500);
+                await Task.Yield();
             }
 
-            if (reportProgressAsync is not null)
+            if (batch.Count > 0)
             {
-                await reportProgressAsync(index + 1, rows.Count);
+                yield return batch;
             }
         }
 
-        await db.SaveChangesAsync(cancellationToken);
-        return rows.Count;
+        return await AddAggregatesInBatchesAsync(
+            db,
+            serverName,
+            ReadBatchesAsync(),
+            totalGroups,
+            nowUtc,
+            reportProgressAsync,
+            cancellationToken);
     }
 }

@@ -33,3 +33,12 @@ test('log table has a concise accessible caption for its contents and filter con
 test('log result range is announced when filters or pagination change it', () => {
   assert.match(markup, /<div class="text-muted" role="status" aria-live="polite" aria-atomic="true">[\s\S]*?GetStartIndex\(resultCount\)[\s\S]*?GetEndIndex\(resultCount\)/);
 });
+
+test('filter controls do not create duplicate column headers', () => {
+  const table = markup.match(/<table[^>]*id="log-entries-grid"[^>]*>([\s\S]*?)<\/table>/)?.[1];
+  const filterRow = table?.match(/<tr class="table-filter-row">([\s\S]*?)<\/tr>/)?.[1];
+  assert.ok(filterRow, 'filter row exists');
+  assert.equal([...filterRow.matchAll(/<td\b/g)].length, 8, 'filter controls use ordinary table cells');
+  assert.doesNotMatch(filterRow, /<th\b/, 'filter cells are not announced as additional column headers');
+  assert.equal([...filterRow.matchAll(/aria-label=/g)].length, 8, 'each filter retains its accessible name');
+});

@@ -33,7 +33,7 @@ app.MapPost("/auth/login", async (HttpRequest request, HttpContext context, Memb
     var userName = form["userName"].ToString();
     var password = form["password"].ToString();
     var rememberMe = form.ContainsKey("rememberMe");
-    var returnUrl = NormalizeReturnUrl(form["returnUrl"].ToString());
+    var returnUrl = ReturnUrlPolicy.Normalize(form["returnUrl"].ToString());
 
     if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(password))
     {
@@ -76,11 +76,11 @@ app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context,
 
     var form = await request.ReadFormAsync(ct);
     var code = form["code"].ToString();
-    var returnUrl = NormalizeReturnUrl(form["returnUrl"].ToString());
+    var returnUrl = ReturnUrlPolicy.Normalize(form["returnUrl"].ToString());
     var pendingMemberId = context.Session.GetString(PendingTwoFactorMemberIdKey);
     var pendingUserName = context.Session.GetString(PendingTwoFactorUserNameKey);
     var rememberMe = string.Equals(context.Session.GetString(PendingTwoFactorRememberMeKey), "true", StringComparison.OrdinalIgnoreCase);
-    var pendingReturnUrl = NormalizeReturnUrl(context.Session.GetString(PendingTwoFactorReturnUrlKey));
+    var pendingReturnUrl = ReturnUrlPolicy.Normalize(context.Session.GetString(PendingTwoFactorReturnUrlKey));
 
     if (string.IsNullOrWhiteSpace(pendingMemberId) || !long.TryParse(pendingMemberId, out var memberId))
     {
@@ -200,16 +200,6 @@ static async Task SignInMemberAsync(HttpContext context, MemberEntity member, bo
     await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, properties);
 }
 
-static string NormalizeReturnUrl(string? returnUrl)
-{
-    if (string.IsNullOrWhiteSpace(returnUrl))
-    {
-        return "/";
-    }
-
-    return returnUrl.StartsWith("/", StringComparison.Ordinal) ? returnUrl : "/";
-}
-
 static string returnUrlQuery(string returnUrl)
 {
     return string.IsNullOrWhiteSpace(returnUrl) || returnUrl == "/"
@@ -296,7 +286,7 @@ static async Task<IResult> ProcessRegisterAsync(
     var emailAddress = form["email"].ToString();
     var password = form["password"].ToString();
     var confirmPassword = form["confirmPassword"].ToString();
-    var returnUrl = NormalizeReturnUrl(form["returnUrl"].ToString());
+    var returnUrl = ReturnUrlPolicy.Normalize(form["returnUrl"].ToString());
     var isBootstrap = bootstrapOnly || string.Equals(form["isBootstrap"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
     var emailSettings = emailSender.GetSettings();
     var emailAddressRequired = emailSettings.Enabled && (emailSettings.VerificationEnabled || emailSettings.PasswordResetEnabled);

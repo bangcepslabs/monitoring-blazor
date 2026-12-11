@@ -3,6 +3,7 @@
 @layout LoginLayout
 @using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.AspNetCore.Http
+@using Monitoring.Blazor.Services
 @inject IHttpContextAccessor HttpContextAccessor
 @inject NavigationManager NavigationManager
 
@@ -72,7 +73,7 @@
     {
         if (!string.IsNullOrWhiteSpace(ReturnUrl))
         {
-            _returnUrl = ReturnUrl!;
+            _returnUrl = ReturnUrlPolicy.Normalize(ReturnUrl);
         }
 
         _pendingUserName = HttpContextAccessor.HttpContext?.Session.GetString("pending_2fa_user_name");

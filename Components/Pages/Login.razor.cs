@@ -19,7 +19,7 @@ public partial class Login
         var query = QueryHelpers.ParseQuery(uri.Query);
         if (query.TryGetValue("returnUrl", out var returnUrl) && !string.IsNullOrWhiteSpace(returnUrl))
         {
-            _returnUrl = returnUrl.ToString();
+            _returnUrl = ReturnUrlPolicy.Normalize(returnUrl.ToString());
         }
 
         if (query.TryGetValue("error", out var error) && !string.IsNullOrWhiteSpace(error))

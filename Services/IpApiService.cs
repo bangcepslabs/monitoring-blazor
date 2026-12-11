@@ -170,12 +170,12 @@ public sealed class IpApiService
     private static string? NormalizeIp(string? ip)
     {
         var value = ip?.Trim();
-        if (string.IsNullOrWhiteSpace(value))
+        if (string.IsNullOrWhiteSpace(value) || !IPAddress.TryParse(value, out var address))
         {
             return null;
         }
 
-        return value;
+        return address.ToString();
     }
 
     private static string BuildCacheKey(string ip)

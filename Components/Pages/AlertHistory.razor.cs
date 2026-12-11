@@ -164,10 +164,8 @@ public partial class AlertHistory : IDisposable
         if (_statusFilter == "acknowledged") query = query.Where(x => x.AcknowledgedUtc != null);
         if (_statusFilter == "open") query = query.Where(x => x.AcknowledgedUtc == null);
 
-        var totalAlertCount = await query.CountAsync(cancellationToken);
-        var thresholdCount = await query.CountAsync(x => x.Type == AlertType.Threshold, cancellationToken);
-        var recoveryCount = await query.CountAsync(x => x.Type == AlertType.Recovery, cancellationToken);
-        var anomalyCount = await query.CountAsync(x => x.Type == AlertType.Anomaly, cancellationToken);
+        var counts = await AlertHistoryStatistics.LoadAsync(query, cancellationToken);
+        var totalAlertCount = counts.Total;
         var totalPages = Math.Max(1, (int)Math.Ceiling(totalAlertCount / (double)pageSize));
         var currentPage = Math.Min(requestedPage, totalPages);
         var alerts = await db.AlertEvents
@@ -184,9 +182,9 @@ public partial class AlertHistory : IDisposable
         }
 
         _totalAlertCount = totalAlertCount;
-        _thresholdCount = thresholdCount;
-        _recoveryCount = recoveryCount;
-        _anomalyCount = anomalyCount;
+        _thresholdCount = counts.Threshold;
+        _recoveryCount = counts.Recovery;
+        _anomalyCount = counts.Anomaly;
         _currentPage = currentPage;
         _alerts.Clear();
         _alerts.AddRange(alerts);

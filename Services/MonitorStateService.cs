@@ -29,10 +29,11 @@ public sealed class MonitorStateService(AlertEvaluator alertEvaluator, Monitorin
     {
         var now = DateTime.UtcNow;
         return _hosts.Values
-            .Select(item =>
+            .Select(item => new HostState
             {
-                item.IsOnline = (now - item.LastUpdatedUtc) < offlineThreshold;
-                return item;
+                Info = item.Info,
+                LastUpdatedUtc = item.LastUpdatedUtc,
+                IsOnline = (now - item.LastUpdatedUtc) < offlineThreshold
             })
             .OrderBy(x => x.Info.Hostname, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -49,12 +50,11 @@ public sealed class MonitorStateService(AlertEvaluator alertEvaluator, Monitorin
                 LastUpdatedUtc = now,
                 IsOnline = true
             },
-            (_, existing) =>
+            (_, _) => new HostState
             {
-                existing.Info = info;
-                existing.LastUpdatedUtc = now;
-                existing.IsOnline = true;
-                return existing;
+                Info = info,
+                LastUpdatedUtc = now,
+                IsOnline = true
             });
 
         snapshotQueue.Enqueue(info);

@@ -33,8 +33,6 @@ public sealed class MemberAuthService(
     private static readonly TimeSpan PersistentSessionDuration = TimeSpan.FromDays(30);
     private static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan EmailVerificationTokenLifetime = TimeSpan.FromHours(24);
-    private const int TwoFactorStepSeconds = 30;
-    private const int TwoFactorDigits = 6;
     private readonly IDataProtector _twoFactorProtector = dataProtectionProvider.CreateProtector("Monitoring.Blazor.MemberAuthService.TwoFactorSecret");
 
     public async Task<bool> HasMembersAsync(CancellationToken ct = default)
@@ -805,7 +803,7 @@ public sealed class MemberAuthService(
 
     public string GenerateTwoFactorOtpUri(string userName, string secret, string issuer = "OpsEye")
     {
-        return $"otpauth://totp/{Uri.EscapeDataString(issuer)}:{Uri.EscapeDataString(userName)}?secret={secret}&issuer={Uri.EscapeDataString(issuer)}&digits={TwoFactorDigits}&period={TwoFactorStepSeconds}";
+        return $"otpauth://totp/{Uri.EscapeDataString(issuer)}:{Uri.EscapeDataString(userName)}?secret={secret}&issuer={Uri.EscapeDataString(issuer)}&digits={TimeBasedOtp.Digits}&period={TimeBasedOtp.PeriodSeconds}";
     }
 
     public string GenerateTwoFactorQrCodeDataUrl(string userName, string secret, string issuer = "OpsEye")
@@ -1009,11 +1007,7 @@ public sealed class MemberAuthService(
     }
 
     private static string GenerateTwoFactorSecret()
-    {
-        Span<byte> bytes = stackalloc byte[20];
-        RandomNumberGenerator.Fill(bytes);
-        return Base32Encode(bytes);
-    }
+        => TimeBasedOtp.GenerateSecret();
 
     private string ProtectTwoFactorSecret(string secret)
     {
@@ -1077,104 +1071,5 @@ public sealed class MemberAuthService(
     }
 
     private static bool VerifyTwoFactorCode(string secret, string code)
-    {
-        if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(code))
-        {
-            return false;
-        }
-
-        var normalizedCode = new string(code.Where(char.IsDigit).ToArray());
-        if (normalizedCode.Length != TwoFactorDigits)
-        {
-            return false;
-        }
-
-        var secretBytes = Base32Decode(secret);
-        var timeStep = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TwoFactorStepSeconds;
-        for (var offset = -1; offset <= 1; offset++)
-        {
-            if (GenerateTotp(secretBytes, timeStep + offset) == normalizedCode)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static string GenerateTotp(byte[] key, long timestep)
-    {
-        Span<byte> counter = stackalloc byte[8];
-        for (var i = 7; i >= 0; i--)
-        {
-            counter[i] = (byte)(timestep & 0xFF);
-            timestep >>= 8;
-        }
-
-        using var hmac = new HMACSHA1(key);
-        var hash = hmac.ComputeHash(counter.ToArray());
-        var offset = hash[^1] & 0x0F;
-        var binary =
-            ((hash[offset] & 0x7F) << 24) |
-            (hash[offset + 1] << 16) |
-            (hash[offset + 2] << 8) |
-            hash[offset + 3];
-
-        var otp = binary % (int)Math.Pow(10, TwoFactorDigits);
-        return otp.ToString(new string('0', TwoFactorDigits), CultureInfo.InvariantCulture);
-    }
-
-    private static string Base32Encode(ReadOnlySpan<byte> data)
-    {
-        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-        var output = new StringBuilder((data.Length + 4) / 5 * 8);
-        var buffer = 0;
-        var bitsLeft = 0;
-
-        foreach (var b in data)
-        {
-            buffer = (buffer << 8) | b;
-            bitsLeft += 8;
-            while (bitsLeft >= 5)
-            {
-                output.Append(alphabet[(buffer >> (bitsLeft - 5)) & 31]);
-                bitsLeft -= 5;
-            }
-        }
-
-        if (bitsLeft > 0)
-        {
-            output.Append(alphabet[(buffer << (5 - bitsLeft)) & 31]);
-        }
-
-        return output.ToString();
-    }
-
-    private static byte[] Base32Decode(string value)
-    {
-        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-        var normalized = value.Trim().Replace("=", string.Empty).Replace(" ", string.Empty).ToUpperInvariant();
-        var bytes = new List<byte>();
-        var buffer = 0;
-        var bitsLeft = 0;
-
-        foreach (var ch in normalized)
-        {
-            var index = alphabet.IndexOf(ch);
-            if (index < 0)
-            {
-                continue;
-            }
-
-            buffer = (buffer << 5) | index;
-            bitsLeft += 5;
-            if (bitsLeft >= 8)
-            {
-                bytes.Add((byte)((buffer >> (bitsLeft - 8)) & 0xFF));
-                bitsLeft -= 8;
-            }
-        }
-
-        return bytes.ToArray();
-    }
+        => TimeBasedOtp.Verify(secret, code);
 }

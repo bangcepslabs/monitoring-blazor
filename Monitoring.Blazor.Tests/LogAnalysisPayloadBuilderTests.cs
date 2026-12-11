@@ -126,4 +126,36 @@ public sealed class LogAnalysisPayloadBuilderTests
             Enumerable.Range(1, 14).Select(index => $"192.0.2.{index:D2}"),
             result.ScoredIps.Skip(1).Select(item => item.Ip));
     }
+
+    [Fact]
+    public void Build_KeepsHighestScoredUrlDetailsAndOrdersTiesByRequestCountThenUrl()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
+        var rows = Enumerable.Range(1, 31)
+            .Reverse()
+            .Select(index => new ParsedLogRow
+            {
+                Ip = "192.0.2.10",
+                Uri = $"/web.config/path-{index:D2}",
+                Status = "404",
+                Referrer = "-"
+            })
+            .Append(new ParsedLogRow
+            {
+                Ip = "192.0.2.10",
+                Uri = "/web.config/path-31",
+                Status = "404",
+                Referrer = "-"
+            })
+            .ToList();
+
+        var result = builder.Build(rows, CancellationToken.None);
+
+        Assert.Equal(30, result.UrlAttackDetails.Count);
+        Assert.Equal("/web.config/path-31", result.UrlAttackDetails[0].Url);
+        Assert.Equal(2, result.UrlAttackDetails[0].TotalRequests);
+        Assert.Equal(
+            Enumerable.Range(1, 29).Select(index => $"/web.config/path-{index:D2}"),
+            result.UrlAttackDetails.Skip(1).Select(item => item.Url));
+    }
 }

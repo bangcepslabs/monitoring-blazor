@@ -609,6 +609,34 @@ internal sealed class LogAnalysisPayloadBuilder
             ScoredIpBestFirstComparer.Instance.Compare(right, left);
     }
 
+    private sealed class UrlAttackDetailBestFirstComparer : IComparer<UrlAttackDetailItem>
+    {
+        public static UrlAttackDetailBestFirstComparer Instance { get; } = new();
+
+        public int Compare(UrlAttackDetailItem? left, UrlAttackDetailItem? right)
+        {
+            if (ReferenceEquals(left, right)) return 0;
+            if (left is null) return 1;
+            if (right is null) return -1;
+
+            var comparison = right.Score.CompareTo(left.Score);
+            if (comparison != 0) return comparison;
+
+            comparison = right.TotalRequests.CompareTo(left.TotalRequests);
+            return comparison != 0
+                ? comparison
+                : StringComparer.OrdinalIgnoreCase.Compare(left.Url, right.Url);
+        }
+    }
+
+    private sealed class UrlAttackDetailWorstFirstComparer : IComparer<UrlAttackDetailItem>
+    {
+        public static UrlAttackDetailWorstFirstComparer Instance { get; } = new();
+
+        public int Compare(UrlAttackDetailItem? left, UrlAttackDetailItem? right) =>
+            UrlAttackDetailBestFirstComparer.Instance.Compare(right, left);
+    }
+
     private static List<IpRepeatItem> BuildIpRepeats(List<ParsedLogRow> rows, Func<ParsedLogRow, string> selector, int take)
     {
         return rows
@@ -939,14 +967,31 @@ internal sealed class LogAnalysisPayloadBuilder
 
     private List<UrlAttackDetailItem> BuildUrlAttackDetails(List<ParsedLogRow> rows, int take)
     {
-        return rows
+        if (take <= 0)
+        {
+            return [];
+        }
+
+        var topDetails = new PriorityQueue<UrlAttackDetailItem, UrlAttackDetailItem>(UrlAttackDetailWorstFirstComparer.Instance);
+        foreach (var group in rows
             .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
-            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => BuildUrlAttackDetail(g.Key, g.ToList()))
-            .OrderByDescending(x => x.Score)
-            .ThenByDescending(x => x.TotalRequests)
-            .ThenBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
-            .Take(take)
+            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            var candidate = BuildUrlAttackDetail(group.Key, group.ToList());
+            if (topDetails.Count < take)
+            {
+                topDetails.Enqueue(candidate, candidate);
+            }
+            else if (UrlAttackDetailBestFirstComparer.Instance.Compare(candidate, topDetails.Peek()) < 0)
+            {
+                topDetails.Dequeue();
+                topDetails.Enqueue(candidate, candidate);
+            }
+        }
+
+        return topDetails.UnorderedItems
+            .Select(item => item.Element)
+            .OrderBy(item => item, UrlAttackDetailBestFirstComparer.Instance)
             .ToList();
     }
 

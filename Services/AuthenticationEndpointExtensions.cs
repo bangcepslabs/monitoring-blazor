@@ -16,9 +16,9 @@ public static class AuthenticationEndpointExtensions
 
     public static WebApplication MapAuthenticationEndpoints(this WebApplication app)
     {
-app.MapPost("/auth/bootstrap", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, CancellationToken ct) =>
+app.MapPost("/auth/bootstrap", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
 {
-    var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, ct, bootstrapOnly: true);
+    var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, environment, ct, bootstrapOnly: true);
     return result;
 }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
@@ -112,9 +112,9 @@ app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context,
     return Results.Redirect(string.IsNullOrWhiteSpace(pendingReturnUrl) ? returnUrl : pendingReturnUrl);
 }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("two-factor");
 
-app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, CancellationToken ct) =>
+app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
 {
-    var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, ct, bootstrapOnly: false);
+    var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, environment, ct, bootstrapOnly: false);
     return result;
 }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
@@ -123,6 +123,7 @@ app.MapPost("/auth/password-reset-request", async (
     HttpContext context,
     MemberAccountRecoveryService accountRecovery,
     IConfiguration configuration,
+    IHostEnvironment environment,
     EmailSettingsRepository emailSettingsRepository,
     ILoggerFactory loggerFactory,
     CancellationToken ct) =>
@@ -148,7 +149,7 @@ app.MapPost("/auth/password-reset-request", async (
 
     try
     {
-        await accountRecovery.CreatePasswordResetRequestByEmailAsync(email, PublicUrlBuilder.BuildPublicOrigin(context, configuration), ct);
+        await accountRecovery.CreatePasswordResetRequestByEmailAsync(email, PublicUrlBuilder.BuildPublicOrigin(context, configuration, environment), ct);
     }
     catch (InvalidOperationException exception) when (
         string.Equals(exception.Message, "Member not found.", StringComparison.OrdinalIgnoreCase) ||
@@ -268,6 +269,7 @@ static async Task<IResult> ProcessRegisterAsync(
     IDbContextFactory<MonitoringDbContext> dbFactory,
     EmailSenderService emailSender,
     IConfiguration configuration,
+    IHostEnvironment environment,
     CancellationToken ct,
     bool bootstrapOnly)
 {
@@ -314,7 +316,7 @@ static async Task<IResult> ProcessRegisterAsync(
         try
         {
             var verifyUrlBase = emailSettings.VerificationEnabled
-                ? PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration)
+                ? PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration, environment)
                 : null;
             var member = await memberAdministration.CreateBootstrapMemberAsync(userName, displayName, password, "Admin", emailAddress, ct);
             if (emailSettings.VerificationEnabled)
@@ -359,7 +361,7 @@ static async Task<IResult> ProcessRegisterAsync(
     {
         var needsVerification = emailAddressRequired && emailSettings.VerificationEnabled;
         var verifyUrlBase = needsVerification
-            ? PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration)
+            ? PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration, environment)
             : null;
         var member = await memberAdministration.RegisterMemberAsync(userName, displayName, password, emailAddress, ct);
         if (needsVerification)

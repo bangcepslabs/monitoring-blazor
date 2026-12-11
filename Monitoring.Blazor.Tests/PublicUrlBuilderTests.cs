@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Monitoring.Blazor.Services;
 using Xunit;
 
@@ -19,11 +20,12 @@ public sealed class PublicUrlBuilderTests
                 ["Monitoring:PublicBaseUrl"] = "https://ops.example.com"
             })
             .Build();
+        var environment = CreateEnvironment(Environments.Production);
 
-        var url = PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email?token=abc", configuration);
+        var url = PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email?token=abc", configuration, environment);
 
         Assert.Equal("https://ops.example.com/verify-email?token=abc", url);
-        Assert.Equal("https://ops.example.com", PublicUrlBuilder.BuildPublicOrigin(context, configuration));
+        Assert.Equal("https://ops.example.com", PublicUrlBuilder.BuildPublicOrigin(context, configuration, environment));
     }
 
     [Fact]
@@ -34,10 +36,27 @@ public sealed class PublicUrlBuilderTests
         context.Request.Host = new HostString("localhost", 8443);
         context.Request.PathBase = "/ops";
         var configuration = new ConfigurationBuilder().Build();
+        var environment = CreateEnvironment(Environments.Development);
 
-        var url = PublicUrlBuilder.BuildAbsoluteUrl(context, "verify-email?token=abc", configuration);
+        var url = PublicUrlBuilder.BuildAbsoluteUrl(context, "verify-email?token=abc", configuration, environment);
 
         Assert.Equal("https://localhost:8443/ops/verify-email?token=abc", url);
+    }
+
+    [Fact]
+    public void BuildAbsoluteUrl_RequiresConfiguredPublicOriginOutsideDevelopment()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Scheme = "https";
+        context.Request.Host = new HostString("attacker.example");
+        var configuration = new ConfigurationBuilder().Build();
+        var hostBuilder = Host.CreateApplicationBuilder();
+        hostBuilder.Environment.EnvironmentName = Environments.Production;
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration, hostBuilder.Environment));
+
+        Assert.Contains("Monitoring:PublicBaseUrl", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -57,8 +76,16 @@ public sealed class PublicUrlBuilderTests
                 ["Monitoring:PublicBaseUrl"] = configuredOrigin
             })
             .Build();
+        var environment = CreateEnvironment(Environments.Development);
 
         Assert.Throws<InvalidOperationException>(
-            () => PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration));
+            () => PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration, environment));
+    }
+
+    private static IHostEnvironment CreateEnvironment(string environmentName)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Environment.EnvironmentName = environmentName;
+        return builder.Environment;
     }
 }

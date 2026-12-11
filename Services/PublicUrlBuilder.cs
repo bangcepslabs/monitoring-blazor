@@ -1,14 +1,19 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace Monitoring.Blazor.Services;
 
 internal static class PublicUrlBuilder
 {
-    public static string BuildAbsoluteUrl(HttpContext context, string relativePath, IConfiguration configuration)
+    public static string BuildAbsoluteUrl(
+        HttpContext context,
+        string relativePath,
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         var path = relativePath.StartsWith("/", StringComparison.Ordinal) ? relativePath : "/" + relativePath;
-        var origin = GetConfiguredOrigin(configuration);
+        var origin = GetConfiguredOrigin(configuration, environment);
         if (origin is not null)
         {
             return origin + path;
@@ -17,17 +22,22 @@ internal static class PublicUrlBuilder
         return $"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}{path}";
     }
 
-    public static string BuildPublicOrigin(HttpContext context, IConfiguration configuration)
+    public static string BuildPublicOrigin(HttpContext context, IConfiguration configuration, IHostEnvironment environment)
     {
-        return GetConfiguredOrigin(configuration)
+        return GetConfiguredOrigin(configuration, environment)
             ?? $"{context.Request.Scheme}://{context.Request.Host}";
     }
 
-    private static string? GetConfiguredOrigin(IConfiguration configuration)
+    private static string? GetConfiguredOrigin(IConfiguration configuration, IHostEnvironment environment)
     {
         var configuredValue = configuration["Monitoring:PublicBaseUrl"];
         if (configuredValue is null || configuredValue.Length == 0)
         {
+            if (!environment.IsDevelopment())
+            {
+                throw new InvalidOperationException("Monitoring:PublicBaseUrl must be configured outside Development.");
+            }
+
             return null;
         }
 

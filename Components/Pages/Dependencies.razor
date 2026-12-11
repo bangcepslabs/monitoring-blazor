@@ -1,6 +1,7 @@
 @page "/dependencies"
 @using Monitoring.Blazor.Services
 @inject DependencyStatusService DependencyStatusService
+@inject ILogger<Dependencies> Logger
 @implements IDisposable
 
 <PageTitle>OpsEye | @Language.T("연결 서비스", "Dependencies")</PageTitle>
@@ -58,8 +59,17 @@
 
     private async Task ReloadAsync()
     {
-        _items = await DependencyStatusService.GetStatusesAsync();
-        await InvokeAsync(StateHasChanged);
+        await ReloadAsync(CancellationToken.None);
+    }
+
+    private async Task ReloadAsync(CancellationToken cancellationToken)
+    {
+        var items = await DependencyStatusService.GetStatusesAsync(cancellationToken);
+        await InvokeAsync(() =>
+        {
+            _items = items;
+            StateHasChanged();
+        });
     }
 
     private void StartRefreshLoop()
@@ -68,21 +78,31 @@
         _refreshCts?.Dispose();
         _refreshCts = new CancellationTokenSource();
         _refreshTimer?.Dispose();
-        _refreshTimer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        _refreshTimer = timer;
 
-        _ = Task.Run(async () =>
+        _ = RefreshLoopAsync(timer, _refreshCts.Token);
+    }
+
+    private async Task RefreshLoopAsync(PeriodicTimer timer, CancellationToken cancellationToken)
+    {
+        try
         {
-            try
+            while (_autoRefresh && await timer.WaitForNextTickAsync(cancellationToken))
             {
-                while (_autoRefresh && _refreshTimer is not null && await _refreshTimer.WaitForNextTickAsync(_refreshCts.Token))
+                try
                 {
-                    await ReloadAsync();
+                    await ReloadAsync(cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    Logger.LogWarning("Dependency status refresh failed ({ErrorType}).", ex.GetType().Name);
                 }
             }
-            catch (OperationCanceledException)
-            {
-            }
-        });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
     }
 
     public void Dispose()

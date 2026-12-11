@@ -33,7 +33,7 @@ public sealed class DependencyStatusService(
             var canConnect = await db.Database.CanConnectAsync(ct);
             return new DependencyStatusEntry("Database", canConnect ? "Healthy" : "Unavailable", canConnect ? "Connected to MonitoringDb." : "Cannot connect to MonitoringDb.", canConnect);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning("Database dependency check failed ({ErrorType}).", ex.GetType().Name);
             return new DependencyStatusEntry("Database", "Error", "Database check failed.", false);
@@ -56,7 +56,7 @@ public sealed class DependencyStatusService(
             using var response = await client.GetAsync("api/tags", ct);
             return new DependencyStatusEntry("Ollama", response.IsSuccessStatusCode ? "Healthy" : "Unavailable", $"HTTP {(int)response.StatusCode}", response.IsSuccessStatusCode);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning("Ollama dependency check failed ({ErrorType}).", ex.GetType().Name);
             return new DependencyStatusEntry("Ollama", "Error", "Ollama connection check failed.", false);

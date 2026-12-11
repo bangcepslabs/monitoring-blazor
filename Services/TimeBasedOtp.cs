@@ -30,10 +30,12 @@ internal static class TimeBasedOtp
         }
 
         var secretBytes = DecodeBase32(secret);
+        var normalizedCodeBytes = Encoding.ASCII.GetBytes(normalizedCode);
         var timeStep = (nowUtc ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds() / PeriodSeconds;
         for (var offset = -1; offset <= 1; offset++)
         {
-            if (GenerateCode(secretBytes, timeStep + offset) == normalizedCode)
+            var candidateCodeBytes = Encoding.ASCII.GetBytes(GenerateCode(secretBytes, timeStep + offset));
+            if (CryptographicOperations.FixedTimeEquals(candidateCodeBytes, normalizedCodeBytes))
             {
                 return true;
             }

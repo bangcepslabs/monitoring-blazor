@@ -93,7 +93,7 @@
                     </div>
 
                     <div class="table-responsive">
-                        <table class="table align-middle member-table">
+                        <table class="table align-middle member-table" aria-label="@Language.T("사용자 목록", "Users")">
                             <thead>
                                 <tr>
                                     <th><button type="button" class="sort-header" @onclick="() => SetMemberSort(nameof(AdminMemberSummary.UserName))">@Language.T("사용자", "User") <span>@GetSortGlyph(nameof(AdminMemberSummary.UserName))</span></button></th>
@@ -247,7 +247,7 @@
                             <div class="mt-3">
                                 <div class="fw-semibold mb-2">@Language.T("최근 로그인 시도", "Recent login attempts")</div>
                                 <div class="table-responsive">
-                                    <table class="table table-sm align-middle">
+                                    <table class="table table-sm align-middle" aria-label="@Language.T("최근 로그인 시도", "Recent login attempts")">
                                         <thead>
                                             <tr>
                                                 <th>@Language.T("시각", "When")</th>

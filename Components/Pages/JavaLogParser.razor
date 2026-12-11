@@ -91,7 +91,7 @@
                 <div class="card-header"><strong>@Language.T("레벨별 요약", "Level summary")</strong></div>
                 <div class="card-body">
                     <div class="table-responsive">
-                        <table class="table table-sm mb-0">
+                        <table class="table table-sm mb-0" aria-label="@Language.T("로그 레벨별 요약", "Log level summary")">
                             <thead><tr><th>@Language.T("레벨", "Level")</th><th class="text-end">@Language.T("건수", "Count")</th></tr></thead>
                             <tbody>
                             @foreach (var item in levelSummary)
@@ -112,7 +112,7 @@
                 <div class="card-header"><strong>@Language.T("상위 로거", "Top loggers")</strong></div>
                 <div class="card-body">
                     <div class="table-responsive">
-                        <table class="table table-sm mb-0">
+                        <table class="table table-sm mb-0" aria-label="@Language.T("상위 로그 발신자", "Top loggers")">
                             <thead><tr><th>@Language.T("로거", "Logger")</th><th class="text-end">@Language.T("건수", "Count")</th></tr></thead>
                             <tbody>
                             @foreach (var item in loggerSummary)
@@ -133,7 +133,7 @@
     <div class="card">
         <div class="card-header"><strong>@Language.T("로그 항목", "Log entries")</strong></div>
         <div class="table-responsive">
-            <table class="table table-sm table-striped mb-0">
+            <table class="table table-sm table-striped mb-0" aria-label="@Language.T("로그 항목", "Log entries")">
                 <thead>
                     <tr>
                         <th>@Language.T("시각", "Timestamp")</th>

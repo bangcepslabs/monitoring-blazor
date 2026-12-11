@@ -28,7 +28,7 @@
         else
         {
             <div class="table-responsive">
-                <table class="table table-sm detail-table">
+                <table class="table table-sm detail-table" aria-label="@Language.T("느린 쿼리", "Slow queries")">
                     <thead>
                         <tr>
                             <th>@Language.T("세션", "Session")</th><th>DB</th><th>@Language.T("상태", "Status")</th>
@@ -74,7 +74,7 @@
             else
             {
                 <div class="table-responsive">
-                    <table class="table table-sm detail-table">
+                    <table class="table table-sm detail-table" aria-label="@Language.T("블로킹 세션", "Blocking sessions")">
                         <thead>
                             <tr>
                                 <th>@Language.T("세션", "Session")</th>
@@ -123,7 +123,7 @@
             else
             {
                 <div class="table-responsive">
-                    <table class="table table-sm detail-table">
+                    <table class="table table-sm detail-table" aria-label="@Language.T("I/O 사용량이 많은 쿼리", "Top I/O queries")">
                         <thead>
                             <tr>
                                 <th>DB</th>

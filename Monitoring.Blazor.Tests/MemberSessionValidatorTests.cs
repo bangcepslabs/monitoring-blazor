@@ -18,7 +18,7 @@ public sealed class MemberSessionValidatorTests
             db.MemberSessions.Add(new MemberSessionEntity
             {
                 Id = 11,
-                SessionId = "valid-session",
+                SessionId = SessionTokenHash.Hash("valid-session"),
                 MemberId = 7,
                 CreatedUtc = now.AddHours(-1),
                 LastSeenUtc = now.AddMinutes(-1),
@@ -72,8 +72,36 @@ public sealed class MemberSessionValidatorTests
         Assert.False(await validator.IsValidAsync("revoked-session", 7));
 
         await using var verificationDb = factory.CreateDbContext();
-        Assert.True(await verificationDb.MemberSessions.Where(session => session.SessionId == "old-session")
-            .Select(session => session.LastSeenUtc).SingleAsync() > now.AddMinutes(-5));
+        var upgradedSession = await verificationDb.MemberSessions.SingleAsync(session => session.Id == 11);
+        Assert.Equal(SessionTokenHash.Hash("old-session"), upgradedSession.SessionId);
+        Assert.True(upgradedSession.LastSeenUtc > now.AddMinutes(-5));
+    }
+
+    [Fact]
+    public async Task IsValidAsync_ValidatesHashedSessionTokensWithoutStoringTheBearerToken()
+    {
+        var factory = new TestDbContextFactory();
+        var now = DateTime.UtcNow;
+        const string token = "a-raw-session-token";
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Members.Add(new MemberEntity { Id = 7, UserName = "operator", IsActive = true, CreatedUtc = now.AddDays(-1) });
+            db.MemberSessions.Add(new MemberSessionEntity
+            {
+                Id = 11,
+                SessionId = SessionTokenHash.Hash(token),
+                MemberId = 7,
+                CreatedUtc = now.AddHours(-1),
+                LastSeenUtc = now.AddMinutes(-1),
+                ExpiresUtc = now.AddHours(1)
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var validator = new MemberSessionValidator(factory);
+
+        Assert.True(await validator.IsValidAsync(token, 7));
+        Assert.False(await validator.IsValidAsync("some-other-token", 7));
     }
 
     private sealed class TestDbContextFactory : IDbContextFactory<MonitoringDbContext>

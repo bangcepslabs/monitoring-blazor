@@ -226,7 +226,7 @@
                                     <tbody>
                                         @foreach (var session in _sessions)
                                         {
-                                            <tr class="@(session.SessionId == _currentSessionId ? "table-active" : string.Empty)">
+                                            <tr class="@(session.IsCurrent ? "table-active" : string.Empty)">
                                                 <td>@session.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
                                                 <td>@session.LastSeenUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
                                                 <td>@(session.IpAddress ?? "-")</td>
@@ -241,9 +241,9 @@
                                                     }
                                                 </td>
                                                 <td class="text-end">
-                                                    @if (session.SessionId != _currentSessionId)
+                                                    @if (!session.IsCurrent)
                                                     {
-                                                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RevokeSessionAsync(session.SessionId)">
+                                                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RevokeSessionAsync(session.Id)">
                                                             @Language.T("해지", "Revoke")
                                                         </button>
                                                     }
@@ -258,7 +258,7 @@
                                 </table>
                             </div>
 
-                            <button type="button" class="btn btn-outline-danger" @onclick="RevokeOtherSessionsAsync" disabled="@(!_sessions.Any(x => x.SessionId != _currentSessionId))">
+                            <button type="button" class="btn btn-outline-danger" @onclick="RevokeOtherSessionsAsync" disabled="@(!_sessions.Any(x => !x.IsCurrent))">
                                 @Language.T("다른 세션 모두 해지", "Revoke all other sessions")
                             </button>
                         }

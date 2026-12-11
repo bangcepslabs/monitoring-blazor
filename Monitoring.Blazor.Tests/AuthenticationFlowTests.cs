@@ -74,6 +74,36 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CreateSessionAsync_StoresOnlyTheSessionTokenHash()
+    {
+        var member = await _auth.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");
+
+        var token = await _auth.CreateSessionAsync(member, rememberMe: false);
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var session = await db.MemberSessions.SingleAsync();
+        Assert.NotEqual(token, session.SessionId);
+        Assert.Equal(SessionTokenHash.Hash(token), session.SessionId);
+    }
+
+    [Fact]
+    public async Task RevokeOtherSessionsAsync_KeepsCurrentSessionActive()
+    {
+        var member = await _auth.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");
+        var currentToken = await _auth.CreateSessionAsync(member, rememberMe: false);
+        await _auth.CreateSessionAsync(member, rememberMe: false);
+        await _auth.CreateSessionAsync(member, rememberMe: false);
+
+        await _auth.RevokeOtherSessionsAsync(member.Id, currentToken);
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var sessions = await db.MemberSessions.OrderBy(session => session.Id).ToListAsync();
+        Assert.Equal(3, sessions.Count);
+        Assert.Null(sessions.Single(session => session.SessionId == SessionTokenHash.Hash(currentToken)).RevokedUtc);
+        Assert.All(sessions.Where(session => session.SessionId != SessionTokenHash.Hash(currentToken)), session => Assert.NotNull(session.RevokedUtc));
+    }
+
+    [Fact]
     public async Task PasswordResetRequest_PersistsTokenHashAndProtectedEmailPayloadTogether()
     {
         await _auth.RegisterMemberAsync("reset-user", "Reset User", "Strong!Password123", "reset-user@example.test");

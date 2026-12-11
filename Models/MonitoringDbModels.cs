@@ -158,6 +158,15 @@ public sealed class MemberSessionEntity
     public string? RevokeReason { get; set; }
 }
 
+public sealed record MemberSessionSummary(
+    long Id,
+    DateTime CreatedUtc,
+    DateTime LastSeenUtc,
+    DateTime ExpiresUtc,
+    string? IpAddress,
+    DateTime? RevokedUtc,
+    bool IsCurrent);
+
 public sealed class PasswordResetRequestEntity
 {
     public long Id { get; set; }

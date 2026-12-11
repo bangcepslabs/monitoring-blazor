@@ -27,6 +27,7 @@
 | 배포 설정 보호 | `appsettings.Development.json`, `appsettings.local.json`, `appsettings.private.json`은 publish 패키지에서 제외하고 배포 비밀값은 환경 변수·Secret 저장소로 주입 | 완료 |
 | 운영 DB 설정 | Production 설정에서 `REPLACE_ME` 연결 문자열 제거. 필수 연결 문자열은 `ConnectionStrings__MonitoringDb` 환경 변수로 주입하도록 문서화 | 완료 |
 | 전송 보안 | 운영·스테이징 인증 쿠키와 세션 쿠키에 Secure 플래그를 강제하고 개발 HTTP 실행은 유지 | 완료 |
+| 응답 보안 헤더 | 모든 응답에 `nosniff`, `SAMEORIGIN`, `strict-origin-when-cross-origin` 정책 적용 | 완료 |
 | 타임라인 렌더링 | 이벤트 필터·정렬·페이지 결과와 장애 집계 수치를 렌더마다 한 번 계산해 반복 LINQ와 목록 할당을 줄임 | 완료 |
 | 알림 전달 신뢰성 | 알림 이벤트와 채널별 발송 상태를 함께 저장하고, 채널별 재시도·최종 격리·보존 기간 정리 및 수신 측 중복 방지 키 제공 | 완료 |
 | 유지보수 | 주요 API 라우트를 별도 매핑 확장으로 분리하고, 로그 파서 집계 서비스와 홈 대시보드 호스트 카드·SQL 진단 영역을 컴포넌트로 분리. 홈·설정·관리자 사용자·계정·알림 이력·장애 보안 이력·IIS 대량 로그 파서·IP 분석·관리자 감사 로그·이벤트 타임라인 화면의 로직을 partial code-behind로 나누고 서비스 응답 모델을 재사용해 중복 DTO를 제거. Aspire AppHost의 절대 경로 참조를 제거하고 솔루션 빌드에 포함. 분석 설정은 인스턴스별로 보유 | 진행 중 |
@@ -59,4 +60,5 @@
 - 운영 설정 검증: Production 설정 파일에서 연결 문자열을 제거하고, README에 `ConnectionStrings__MonitoringDb` 환경 변수 사용을 명시했다.
 - 쿠키 보안: 운영·스테이징 쿠키는 `CookieSecurePolicy.Always`, 개발은 `SameAsRequest`로 구성했다.
 - 타임라인 계산 최적화: 두 Razor 화면에서 필터 결과가 렌더 진입부에서 한 번만 계산되고, 반복 계산 속성은 제거했음을 참조 검색과 전체 솔루션 빌드로 확인했다.
+- 응답 보안 헤더: Program 파이프라인에 세 정책을 기본값으로 추가하고 전체 솔루션 Release 빌드 성공(경고 0, 오류 0). 런타임 헤더 응답은 이번 단계에서 확인하지 않음.
 - 최신 검증: Release 테스트 126개 통과, 전체 솔루션 빌드 경고 0개. EF Core·SQLite 10.0.16 및 Aspire AppHost SDK 13.6.5 갱신 후 세 프로젝트 모두 취약 패키지 없음. Docker Compose 구문과 DB healthy 의존성을 검증했다. 설정·관리자 사용자·계정·알림 이력 화면 분리 전후 C# 본문 일치, 분류 버튼 선택 상태의 접근성 속성, 홈 화면 partial 분리 전후 C# 본문 일치, SQL 진단 UI 추출 전후 마크업 일치(공백 제외), CSS 격리를 확인했다. 마이그레이션 정리 예외 보존 회귀 테스트와 SQL Server `tempdb` 스키마 잠금·이력 DDL도 확인했다. 앱 전체의 실제 SQL Server 마이그레이션 러너와 운영 DB는 별도 검증 대상이다.

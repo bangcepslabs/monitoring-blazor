@@ -56,9 +56,12 @@ public sealed class MonitoringSqlServerIntegrationTests
             var factory = new SqlServerTestDbContextFactory(options);
             const string token = "sql-server-integration-session-token";
             const string resetSessionToken = "sql-server-integration-reset-session-token";
+            const string deactivatedSessionToken = "sql-server-integration-deactivated-session-token";
+            const string lockedSessionToken = "sql-server-integration-locked-session-token";
+            const string changedPasswordSessionToken = "sql-server-integration-changed-password-session-token";
             var passwordHasher = new PasswordHasher<MemberEntity>();
             const string concurrentLoginUserName = "concurrent-login-user";
-            long resetMemberId;
+            long resetMemberId, deactivatedMemberId, lockedMemberId, changedPasswordMemberId;
             await using (var db = await factory.CreateDbContextAsync())
             {
                 var nowUtc = DateTime.UtcNow;
@@ -83,6 +86,35 @@ public sealed class MonitoringSqlServerIntegrationTests
                 db.Members.Add(resetMember);
                 await db.SaveChangesAsync();
                 resetMemberId = resetMember.Id;
+                var deactivatedMember = new MemberEntity
+                {
+                    UserName = "deactivated-session-user",
+                    DisplayName = "Deactivated Session User",
+                    CreatedUtc = nowUtc,
+                    IsActive = true
+                };
+                deactivatedMember.PasswordHash = passwordHasher.HashPassword(deactivatedMember, "Strong!Password123");
+                var lockedMember = new MemberEntity
+                {
+                    UserName = "locked-session-user",
+                    DisplayName = "Locked Session User",
+                    CreatedUtc = nowUtc,
+                    IsActive = true
+                };
+                lockedMember.PasswordHash = passwordHasher.HashPassword(lockedMember, "Strong!Password123");
+                var changedPasswordMember = new MemberEntity
+                {
+                    UserName = "changed-password-session-user",
+                    DisplayName = "Changed Password Session User",
+                    CreatedUtc = nowUtc,
+                    IsActive = true
+                };
+                changedPasswordMember.PasswordHash = passwordHasher.HashPassword(changedPasswordMember, "Strong!Password123");
+                db.Members.AddRange(deactivatedMember, lockedMember, changedPasswordMember);
+                await db.SaveChangesAsync();
+                deactivatedMemberId = deactivatedMember.Id;
+                lockedMemberId = lockedMember.Id;
+                changedPasswordMemberId = changedPasswordMember.Id;
                 db.MemberSessions.Add(new MemberSessionEntity
                 {
                     SessionId = SessionTokenHash.Hash(token),
@@ -99,6 +131,10 @@ public sealed class MonitoringSqlServerIntegrationTests
                     LastSeenUtc = nowUtc,
                     ExpiresUtc = nowUtc.AddHours(1)
                 });
+                db.MemberSessions.AddRange(
+                    CreateSession(deactivatedSessionToken, deactivatedMember.Id, nowUtc),
+                    CreateSession(lockedSessionToken, lockedMember.Id, nowUtc),
+                    CreateSession(changedPasswordSessionToken, changedPasswordMember.Id, nowUtc));
                 db.PasswordResetRequests.Add(new PasswordResetRequestEntity
                 {
                     UserName = resetMember.UserName,
@@ -127,6 +163,16 @@ public sealed class MonitoringSqlServerIntegrationTests
                 new AuditLogService(factory, new HttpContextAccessor(), NullLogger<AuditLogService>.Instance));
             await memberAdministration.UpdateRoleAsync(1, "Admin");
             Assert.False(await validator.IsValidAsync(token, 1));
+
+            await memberAdministration.SetMemberActiveAsync(deactivatedMemberId, false);
+            await memberAdministration.SetMemberActiveAsync(deactivatedMemberId, true);
+            Assert.False(await validator.IsValidAsync(deactivatedSessionToken, deactivatedMemberId));
+
+            await memberAdministration.LockMemberAsync(lockedMemberId, "integration test");
+            Assert.False(await validator.IsValidAsync(lockedSessionToken, lockedMemberId));
+
+            await memberAdministration.ChangePasswordAsync(changedPasswordMemberId, "Changed!Password456");
+            Assert.False(await validator.IsValidAsync(changedPasswordSessionToken, changedPasswordMemberId));
 
             const string recoveryCode = "a1b2-c3d4-e5f6";
             var recoveryCodeHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("A1B2C3D4E5F6"))).ToLowerInvariant();
@@ -350,6 +396,15 @@ public sealed class MonitoringSqlServerIntegrationTests
                 $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
         }
     }
+
+    private static MemberSessionEntity CreateSession(string token, long memberId, DateTime nowUtc) => new()
+    {
+        SessionId = SessionTokenHash.Hash(token),
+        MemberId = memberId,
+        CreatedUtc = nowUtc,
+        LastSeenUtc = nowUtc,
+        ExpiresUtc = nowUtc.AddHours(1)
+    };
 
     private static string GetIsolatedMasterConnectionString()
     {

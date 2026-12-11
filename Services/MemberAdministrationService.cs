@@ -76,7 +76,21 @@ public sealed class MemberAdministrationService(
 
         var before = member.IsActive;
         member.IsActive = isActive;
+        var nowUtc = DateTime.UtcNow;
+        await using var transaction = !isActive && db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        if (!isActive)
+        {
+            await RevokeActiveSessionsAsync(db, memberId, "account deactivated", nowUtc, ct);
+        }
+
         await db.SaveChangesAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         await auditLogService.WriteChangeAsync(
             "member_active",
             member.UserName,
@@ -97,10 +111,20 @@ public sealed class MemberAdministrationService(
 
         var beforeLockout = member.LockoutUntilUtc;
         var beforeCount = member.FailedLoginCount;
+        var nowUtc = DateTime.UtcNow;
         member.LockoutUntilUtc = DateTime.UtcNow.AddYears(10);
         member.FailedLoginCount = MaxFailedLoginAttempts;
         member.LastFailedLoginReason = string.IsNullOrWhiteSpace(reason) ? "manual_lock" : reason.Trim();
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        await RevokeActiveSessionsAsync(db, memberId, "account locked", nowUtc, ct);
         await db.SaveChangesAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         await auditLogService.WriteChangeAsync(
             "member_lock",
             member.UserName,
@@ -165,9 +189,19 @@ public sealed class MemberAdministrationService(
         }
 
         member.PasswordHash = passwordHasher.HashPassword(member, newPassword);
-        member.PasswordChangedUtc = DateTime.UtcNow;
+        var nowUtc = DateTime.UtcNow;
+        member.PasswordChangedUtc = nowUtc;
         member.MustChangePassword = false;
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        await RevokeActiveSessionsAsync(db, member.Id, "password changed", nowUtc, ct);
         await db.SaveChangesAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         await auditLogService.WriteAsync("password_change_self", member.UserName, true, "self service password change", ct);
     }
 
@@ -221,11 +255,7 @@ public sealed class MemberAdministrationService(
             : null;
         if (roleChanged)
         {
-            await db.MemberSessions
-                .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(x => x.RevokedUtc, nowUtc)
-                    .SetProperty(x => x.RevokeReason, "role changed"), ct);
+            await RevokeActiveSessionsAsync(db, memberId, "role changed", nowUtc, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -310,9 +340,19 @@ public sealed class MemberAdministrationService(
 
         var before = member.PasswordChangedUtc;
         member.PasswordHash = passwordHasher.HashPassword(member, newPassword);
-        member.PasswordChangedUtc = DateTime.UtcNow;
+        var nowUtc = DateTime.UtcNow;
+        member.PasswordChangedUtc = nowUtc;
         member.MustChangePassword = false;
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        await RevokeActiveSessionsAsync(db, member.Id, "password changed", nowUtc, ct);
         await db.SaveChangesAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         if (writeAudit)
         {
             await auditLogService.WriteChangeAsync(
@@ -324,4 +364,15 @@ public sealed class MemberAdministrationService(
                 ct);
         }
     }
+
+    private static Task<int> RevokeActiveSessionsAsync(
+        MonitoringDbContext db,
+        long memberId,
+        string reason,
+        DateTime nowUtc,
+        CancellationToken ct) => db.MemberSessions
+        .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc)
+        .ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.RevokedUtc, nowUtc)
+            .SetProperty(x => x.RevokeReason, reason), ct);
 }

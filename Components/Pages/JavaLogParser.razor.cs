@@ -16,7 +16,15 @@ public partial class JavaLogParser
     private void HandleFiles(InputFileChangeEventArgs args)
     {
         SelectedFiles.Clear();
-        SelectedFiles.AddRange(args.GetMultipleFiles());
+        if (JavaLogUploadPolicy.ValidateFileCount(args.FileCount) == JavaLogUploadFailure.TooManyFiles)
+        {
+            StatusMessage = Language.T(
+                $"한 번에 최대 {JavaLogUploadPolicy.MaxFiles}개 파일까지 선택할 수 있습니다.",
+                $"Select no more than {JavaLogUploadPolicy.MaxFiles} files at a time.");
+            return;
+        }
+
+        SelectedFiles.AddRange(args.GetMultipleFiles(JavaLogUploadPolicy.MaxFiles));
         StatusMessage = SelectedFiles.Count == 0
             ? Language.T("Java 로그 파일을 하나 이상 선택하세요.", "Select one or more Java log files.")
             : Language.T($"파일 {SelectedFiles.Count}개를 선택했습니다.", $"{SelectedFiles.Count} file{(SelectedFiles.Count == 1 ? "" : "s")} selected.");
@@ -36,7 +44,7 @@ public partial class JavaLogParser
         {
             foreach (var file in SelectedFiles)
             {
-                await using var stream = file.OpenReadStream(maxAllowedSize: 250L * 1024 * 1024);
+                await using var stream = file.OpenReadStream(maxAllowedSize: JavaLogUploadPolicy.MaxFileBytes);
                 using var reader = new StreamReader(stream);
                 ParsedRows.AddRange(await JavaParser.ParseAsync(reader, file.Name));
             }

@@ -56,6 +56,7 @@
 - `LogParser.razor.cs`, `LogAnalysisPayloadBuilder.cs`, `MemberAuthService.cs`의 책임과 의존 관계를 먼저 문서화합니다.
 - 테스트가 보호하는 계산·정책 로직부터 별도 서비스로 이동하고, 사용자 인터페이스 동작은 그대로 유지합니다.
 - 파일 길이만 줄이기 위한 분할은 피하고, 각 추출의 독립 검증이 가능할 때 진행합니다.
+- 다음 성능 후보: `LogAnalysisPayloadBuilder.Build`가 분석 대상 목록을 만든 뒤 제외 IP 수·고유 IP 수·누락 Referer 비율을 별도 순회로 계산합니다. 샘플 결과를 보존하면서 이 기초 집계를 한 번의 순회로 합칠 수 있는지 테스트와 함께 확인합니다.
 - 진행: 기본 탐지 토큰 병합과 분석 제외 IP 판정을 `LogAnalysisDetectionRules`로, 비밀번호 정책 검증을 `PasswordPolicy`로, TOTP/Base32 처리를 `TimeBasedOtp`로 분리해 RFC 벡터 테스트와 고정 시간 코드를 비교하도록 했습니다. 로컬 집계 fallback 보고서 생성은 `FallbackAnalysisReportBuilder`로, 질문별 집계 재평가는 `LogQuestionAnswerBuilder`로 옮겼습니다. 질문 속 IP 행 검색은 1회 인덱싱으로 바꾸고, 작은 미리보기에서는 한도 초과 시점까지 SQLite 워크스페이스 생성을 미뤄 불필요한 디스크 쓰기를 줄였습니다. 전체 테스트로 확인했습니다.
 - 진행: `LogParser.razor.cs`의 필터링 결과 상태 코드·URL·IP 요약과 고유 IP/URL 집계를 `IisLogTableSummaryBuilder`로 분리하고 설정 기반 제외 IP 규칙을 보존했습니다. 모든 집계를 입력 행 한 번 순회로 만들고, 동률 URL 순서는 기존처럼 입력 순서를 유지합니다. 단위 테스트로 페이지 표시용 집계·제외 규칙·단일 순회를 고정했습니다. 비동기 SQLite 워크스페이스 조회를 감싸던 불필요한 `Task.Run`도 제거해 추가 스레드풀 예약 없이 비동기 I/O를 기다리도록 했습니다.
 - `MemberAuthService`의 복구 코드 검증은 조회 후 저장하던 경쟁 구간을 조건부 단일 UPDATE로 바꿨습니다. SQL Server 통합 테스트에서 동일 코드를 동시에 제출해도 한 요청만 성공하는지 확인합니다.

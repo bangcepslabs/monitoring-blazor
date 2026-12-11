@@ -22,3 +22,10 @@ test('log table sort controls expose sort direction and column semantics', () =>
   assert.match(filtering, /오름차순|ascending/);
   assert.match(filtering, /내림차순|descending/);
 });
+
+test('log table has a concise accessible caption for its contents and filter controls', () => {
+  const table = markup.match(/<table[^>]*id="log-entries-grid"[^>]*>([\s\S]*?)<\/table>/)?.[1];
+  assert.ok(table, 'log entries table exists');
+  assert.match(table, /<caption class="visually-hidden">@[\s\S]*?Language\.T\("로그 항목 표[\s\S]*?필터[\s\S]*?<\/caption>/);
+  assert.equal([...table.matchAll(/aria-label="@Language\.T\([^\n]+필터/g)].length, 8, 'each filter has a localized accessible name');
+});

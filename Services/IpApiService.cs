@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
@@ -15,6 +16,7 @@ public sealed class IpApiService
     private static readonly TimeSpan FailureCacheDuration = TimeSpan.FromMinutes(5);
     private static readonly SemaphoreSlim RateGate = new(1, 1);
     private static readonly Queue<DateTimeOffset> RequestWindow = new();
+    private static DateTimeOffset _providerRateLimitUntilUtc = DateTimeOffset.MinValue;
     private static readonly ConcurrentDictionary<string, Lazy<Task<IpApiResult>>> InFlight = new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -82,6 +84,7 @@ public sealed class IpApiService
             await WaitForRateSlotAsync();
 
             using var response = await _httpClient.GetAsync($"http://ip-api.com/json/{Uri.EscapeDataString(ip)}");
+            await UpdateProviderRateLimitAsync(response);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
                 var throttled = CreateResult(ip, "throttled");
@@ -138,21 +141,29 @@ public sealed class IpApiService
             try
             {
                 var now = DateTimeOffset.UtcNow;
-                while (RequestWindow.Count > 0 && now - RequestWindow.Peek() >= RateWindow)
+                if (_providerRateLimitUntilUtc > now)
                 {
-                    RequestWindow.Dequeue();
+                    delay = _providerRateLimitUntilUtc - now;
                 }
-
-                if (RequestWindow.Count < MaxRequestsPerMinute)
+                else
                 {
-                    RequestWindow.Enqueue(now);
-                    return;
-                }
+                    _providerRateLimitUntilUtc = DateTimeOffset.MinValue;
+                    while (RequestWindow.Count > 0 && now - RequestWindow.Peek() >= RateWindow)
+                    {
+                        RequestWindow.Dequeue();
+                    }
 
-                delay = RequestWindow.Peek() + RateWindow - now;
-                if (delay < TimeSpan.Zero)
-                {
-                    delay = TimeSpan.Zero;
+                    if (RequestWindow.Count < MaxRequestsPerMinute)
+                    {
+                        RequestWindow.Enqueue(now);
+                        return;
+                    }
+
+                    delay = RequestWindow.Peek() + RateWindow - now;
+                    if (delay < TimeSpan.Zero)
+                    {
+                        delay = TimeSpan.Zero;
+                    }
                 }
             }
             finally
@@ -165,6 +176,46 @@ public sealed class IpApiService
                 await Task.Delay(delay, cancellationToken);
             }
         }
+    }
+
+    private static async Task UpdateProviderRateLimitAsync(HttpResponseMessage response)
+    {
+        var isExhausted = response.StatusCode == HttpStatusCode.TooManyRequests ||
+            (TryGetHeaderInteger(response, "X-Rl", out var remaining) && remaining == 0);
+        if (!isExhausted)
+        {
+            return;
+        }
+
+        var delaySeconds = TryGetHeaderInteger(response, "X-Ttl", out var ttlSeconds) && ttlSeconds >= 0
+            ? Math.Min(ttlSeconds, (int)RateWindow.TotalSeconds)
+            : (int)RateWindow.TotalSeconds;
+        if (delaySeconds == 0)
+        {
+            return;
+        }
+
+        var pauseUntilUtc = DateTimeOffset.UtcNow.AddSeconds(delaySeconds);
+
+        await RateGate.WaitAsync();
+        try
+        {
+            if (pauseUntilUtc > _providerRateLimitUntilUtc)
+            {
+                _providerRateLimitUntilUtc = pauseUntilUtc;
+            }
+        }
+        finally
+        {
+            RateGate.Release();
+        }
+    }
+
+    private static bool TryGetHeaderInteger(HttpResponseMessage response, string name, out int value)
+    {
+        value = 0;
+        return response.Headers.TryGetValues(name, out var values) &&
+            int.TryParse(values.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
     }
 
     private static string? NormalizeIp(string? ip)

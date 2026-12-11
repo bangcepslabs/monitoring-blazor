@@ -54,6 +54,13 @@
 - 검증: 65,536개 IPv4 주소의 분산, IPv4-mapped 주소 일치, 버킷 충돌 시 실제 카운터 공유를 테스트했습니다. 주소 바이트 배열 할당을 제거해 IPv4·IPv4-mapped 주소 200회 호출에서 측정 할당량을 10,400바이트에서 0바이트로 낮췄습니다. 전체 Release 테스트 329/329, Release 빌드 경고·오류 0, C# 서식 검증을 통과했습니다. 운영 트래픽에서의 버킷 충돌 빈도는 관찰하지 않았습니다.
 - 근거: [ASP.NET Core rate-limiting partitions](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit?view=aspnetcore-10.0)
 
+### P1 — IP 위치 조회 provider의 전송·사용 조건
+
+- `IpApiService`는 조회 대상 IP를 URL 경로에 넣어 `http://ip-api.com`으로 전송합니다. provider의 무료 endpoint는 HTTPS를 제공하지 않고 상업적 사용을 금지하며, 분당 45회 한도와 `X-Rl`·`X-Ttl` 응답 헤더 준수를 명시합니다.
+- 진행: 응답 `X-Rl: 0`이면 `X-Ttl` 초까지 후속 조회를 멈추고, 429 또는 잘못된/누락된 TTL은 보수적으로 60초 대기하도록 했습니다. 회귀 테스트에서 기존 동작은 1초 제한을 무시해 실패했고, 수정 후 후속 요청이 대기하는 것을 확인했습니다. 전체 Release 테스트 330/330, 빌드 경고·오류 0, C# 서식 검증을 통과했습니다.
+- 남음: 운영 사용의 상업성·데이터 전송 조건에 맞는 provider를 선택해야 합니다. 무료 endpoint가 운영 용도에 적합한지 확인되지 않았으며, HTTPS·상업 이용이 필요하면 유료 provider, 다른 허용 provider, 또는 로컬 GeoIP 데이터베이스 중 하나를 결정해야 합니다.
+- 근거: [ip-api JSON endpoint limits and HTTPS](https://ip-api.com/docs/api:json), [ip-api terms of service](https://ip-api.com/docs/legal)
+
 ### P1 — 이메일 링크의 신뢰할 수 있는 공개 origin
 
 - 이메일 확인과 비밀번호 재설정 URL을 요청의 `Host` 헤더로 만들던 경로가 있었으며, 기본 `AllowedHosts`는 `*`입니다. 악의적인 Host 헤더가 이메일 링크에 반영될 수 있습니다.
@@ -188,3 +195,5 @@
 - rate limiter의 IP 버킷 계산에서 매 요청의 주소 배열과 IPv4-mapped 주소 변환 할당을 제거했습니다. IPv4·mapped IPv6 200회 호출 측정에서 할당량 10,400바이트가 0바이트가 되었고 전체 Release 테스트 329/329, 빌드 경고·오류 0, C# 서식 검증을 확인했습니다.
 
 - SQL Server 통합 테스트를 격리 컨테이너로 로컬 실행해 3/3 통과를 확인했습니다. 전용 테스트 컨테이너와 네트워크는 종료했습니다.
+
+- IP 조회가 provider의 rate-limit reset 헤더를 무시하던 경로를 수정했습니다. `X-Rl: 0`/`X-Ttl`에 따라 요청을 멈추고 429의 기본 대기 시간을 적용하는 회귀 테스트를 추가했습니다.

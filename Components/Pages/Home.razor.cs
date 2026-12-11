@@ -1017,10 +1017,8 @@ public partial class Home
             var response = await JS.InvokeAsync<BrowserApiResponse>("monitorSettings.getJson", url);
             if (!response.Ok)
             {
-                var message = string.IsNullOrWhiteSpace(response.Body)
-                    ? $"Request failed: {response.Status}"
-                    : response.Body;
-                return (null, message);
+                Logger.LogWarning("Dashboard data request returned HTTP {StatusCode}.", response.Status);
+                return (null, PageOperationFeedback.For(PageOperation.DashboardDataLoad, Language));
             }
 
             var data = string.IsNullOrWhiteSpace(response.Body)
@@ -1030,7 +1028,8 @@ public partial class Home
         }
         catch (Exception ex)
         {
-            return (null, ex.Message);
+            Logger.LogWarning("Dashboard data request failed ({ErrorType}).", ex.GetType().Name);
+            return (null, PageOperationFeedback.For(PageOperation.DashboardDataLoad, Language));
         }
     }
 

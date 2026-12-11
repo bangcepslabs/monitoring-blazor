@@ -106,7 +106,8 @@ public partial class IpAnalysis
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"IP 분석 중 오류가 발생했습니다: {ex.Message}";
+            Logger.LogWarning("IP lookup failed ({ErrorType}).", ex.GetType().Name);
+            ErrorMessage = PageOperationFeedback.For(PageOperation.IpLookup, Language);
             ipResult = null;
         }
         finally
@@ -232,7 +233,8 @@ public partial class IpAnalysis
         catch (Exception ex)
         {
             BatchResults = [];
-            BatchInfoMessage = $"다중 조회 중 오류가 발생했습니다: {ex.Message}";
+            Logger.LogWarning("Batch IP lookup failed ({ErrorType}).", ex.GetType().Name);
+            BatchInfoMessage = PageOperationFeedback.For(PageOperation.IpLookup, Language);
         }
         finally
         {

@@ -3,6 +3,7 @@
 @using Monitoring.Blazor.Models
 @using Monitoring.Blazor.Services
 @inject JavaLogParserService JavaParser
+@inject ILogger<JavaLogParser> Logger
 
 <PageTitle>@Language.T("Java 로그 파서", "Java Log Parser")</PageTitle>
 

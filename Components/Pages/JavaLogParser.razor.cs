@@ -47,7 +47,8 @@ public partial class JavaLogParser
         }
         catch (Exception ex)
         {
-            StatusMessage = Language.T($"Java 로그 파싱에 실패했습니다: {ex.Message}", $"Failed to parse the Java logs: {ex.Message}");
+            Logger.LogWarning("Java log read failed ({ErrorType}).", ex.GetType().Name);
+            StatusMessage = PageOperationFeedback.For(PageOperation.JavaLogRead, Language);
         }
         finally
         {

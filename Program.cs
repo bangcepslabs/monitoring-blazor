@@ -79,20 +79,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                     return;
                 }
 
-                var dbFactory = context.HttpContext.RequestServices.GetRequiredService<IDbContextFactory<MonitoringDbContext>>();
-                await using var db = await dbFactory.CreateDbContextAsync(context.HttpContext.RequestAborted);
-                var nowUtc = DateTime.UtcNow;
-                var session = await db.MemberSessions.FirstOrDefaultAsync(x => x.SessionId == sessionId, context.HttpContext.RequestAborted);
-                var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, context.HttpContext.RequestAborted);
-                if (session is null || member is null || !member.IsActive || session.MemberId != member.Id || session.RevokedUtc is not null || session.ExpiresUtc <= nowUtc)
+                var validator = context.HttpContext.RequestServices.GetRequiredService<MemberSessionValidator>();
+                if (!await validator.IsValidAsync(sessionId, memberId, context.HttpContext.RequestAborted))
                 {
                     context.RejectPrincipal();
                     await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                     return;
                 }
-
-                session.LastSeenUtc = nowUtc;
-                await db.SaveChangesAsync(context.HttpContext.RequestAborted);
             }
         };
     });
@@ -134,6 +127,7 @@ builder.Services.AddSingleton<EmailSenderService>();
 builder.Services.AddSingleton<SettingsBackupArchiveService>();
 builder.Services.AddSingleton<IPasswordHasher<MemberEntity>, PasswordHasher<MemberEntity>>();
 builder.Services.AddScoped<MemberAuthService>();
+builder.Services.AddScoped<MemberSessionValidator>();
 builder.Services.AddDbContextFactory<MonitoringDbContext>(options =>
 {
     var connString = builder.Configuration.GetConnectionString("MonitoringDb");

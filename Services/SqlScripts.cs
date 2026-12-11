@@ -75,12 +75,20 @@ BEGIN
         [AttemptCount] int NOT NULL,
         [NextAttemptUtc] datetime2 NOT NULL,
         [CreatedUtc] datetime2 NOT NULL,
+          [LeaseId] uniqueidentifier NULL,
+          [LockedUntilUtc] datetime2 NULL,
         [LastError] nvarchar(100) NULL,
         [CompletedUtc] datetime2 NULL,
         [DeadLetteredUtc] datetime2 NULL,
         CONSTRAINT [PK_AlertNotificationOutbox] PRIMARY KEY CLUSTERED ([Id] ASC)
     );
 END;
+
+  IF COL_LENGTH(N'dbo.AlertNotificationOutbox', N'LeaseId') IS NULL
+      ALTER TABLE [dbo].[AlertNotificationOutbox] ADD [LeaseId] uniqueidentifier NULL;
+
+  IF COL_LENGTH(N'dbo.AlertNotificationOutbox', N'LockedUntilUtc') IS NULL
+      ALTER TABLE [dbo].[AlertNotificationOutbox] ADD [LockedUntilUtc] datetime2 NULL;
 
 IF NOT EXISTS (
     SELECT 1
@@ -92,6 +100,18 @@ BEGIN
     CREATE UNIQUE INDEX [IX_AlertNotificationOutbox_AlertId_Channel]
         ON [dbo].[AlertNotificationOutbox] ([AlertId], [Channel]);
 END;
+
+  IF NOT EXISTS (
+      SELECT 1
+      FROM sys.indexes
+      WHERE name = N'IX_AlertNotificationOutbox_Lease'
+        AND object_id = OBJECT_ID(N'[dbo].[AlertNotificationOutbox]')
+  )
+  BEGIN
+      CREATE INDEX [IX_AlertNotificationOutbox_Lease]
+          ON [dbo].[AlertNotificationOutbox] ([NextAttemptUtc], [LockedUntilUtc])
+          WHERE [CompletedUtc] IS NULL AND [DeadLetteredUtc] IS NULL;
+  END;
 
 IF NOT EXISTS (
     SELECT 1

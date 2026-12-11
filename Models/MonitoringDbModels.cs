@@ -46,6 +46,8 @@ public sealed class AlertNotificationOutboxEntity
     public int AttemptCount { get; set; }
     public DateTime NextAttemptUtc { get; set; }
     public DateTime CreatedUtc { get; set; }
+    public Guid? LeaseId { get; set; }
+    public DateTime? LockedUntilUtc { get; set; }
     public string? LastError { get; set; }
     public DateTime? CompletedUtc { get; set; }
     public DateTime? DeadLetteredUtc { get; set; }

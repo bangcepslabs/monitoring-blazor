@@ -60,7 +60,7 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
         {
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.AlertId, x.Channel }).IsUnique();
-            entity.HasIndex(x => new { x.CompletedUtc, x.DeadLetteredUtc, x.NextAttemptUtc });
+            entity.HasIndex(x => new { x.CompletedUtc, x.DeadLetteredUtc, x.NextAttemptUtc, x.LockedUntilUtc });
             entity.Property(x => x.Channel).HasMaxLength(32);
             entity.Property(x => x.LastError).HasMaxLength(100);
         });

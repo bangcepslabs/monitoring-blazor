@@ -11,6 +11,7 @@ public sealed class AlertNotificationOutboxProcessor(
     MonitoringHealthState healthState)
 {
     public const int MaxAttempts = 5;
+    public static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan[] RetryDelays =
     [
         TimeSpan.FromSeconds(15),
@@ -24,15 +25,28 @@ public sealed class AlertNotificationOutboxProcessor(
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var nowUtc = DateTime.UtcNow;
         var due = await db.AlertNotificationOutbox
-            .Where(item => item.CompletedUtc == null && item.DeadLetteredUtc == null && item.NextAttemptUtc <= nowUtc)
+            .Where(item => item.CompletedUtc == null
+                && item.DeadLetteredUtc == null
+                && item.NextAttemptUtc <= nowUtc
+                && (item.LockedUntilUtc == null || item.LockedUntilUtc <= nowUtc))
             .OrderBy(item => item.NextAttemptUtc)
             .ThenBy(item => item.Id)
             .Take(50)
             .ToListAsync(ct);
 
+        var processedCount = 0;
         foreach (var item in due)
         {
             ct.ThrowIfCancellationRequested();
+            var leaseId = Guid.NewGuid();
+            var lockedUntilUtc = DateTime.UtcNow + LeaseDuration;
+            if (!await TryAcquireLeaseAsync(db, item, leaseId, lockedUntilUtc, ct))
+            {
+                db.Entry(item).State = EntityState.Detached;
+                continue;
+            }
+
+            processedCount++;
             try
             {
                 var message = JsonSerializer.Deserialize<AlertMessage>(item.PayloadJson)
@@ -74,11 +88,44 @@ public sealed class AlertNotificationOutboxProcessor(
                 }
                 healthState.MarkFailure("alert-delivery", new InvalidOperationException(item.LastError));
             }
+
+            item.LeaseId = null;
+            item.LockedUntilUtc = null;
         }
 
-        if (due.Count > 0)
+        if (processedCount > 0)
             await db.SaveChangesAsync(ct);
-        return due.Count;
+        return processedCount;
+    }
+
+    private static async Task<bool> TryAcquireLeaseAsync(
+        MonitoringDbContext db,
+        AlertNotificationOutboxEntity item,
+        Guid leaseId,
+        DateTime lockedUntilUtc,
+        CancellationToken ct)
+    {
+        var nowUtc = DateTime.UtcNow;
+        if (db.Database.IsSqlServer())
+        {
+            var updated = await db.AlertNotificationOutbox
+                .Where(candidate => candidate.Id == item.Id
+                    && candidate.CompletedUtc == null
+                    && candidate.DeadLetteredUtc == null
+                    && candidate.NextAttemptUtc <= nowUtc
+                    && (candidate.LockedUntilUtc == null || candidate.LockedUntilUtc <= nowUtc))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(candidate => candidate.LeaseId, (Guid?)leaseId)
+                    .SetProperty(candidate => candidate.LockedUntilUtc, (DateTime?)lockedUntilUtc), ct);
+            if (updated == 0)
+                return false;
+
+            await db.Entry(item).ReloadAsync(ct);
+        }
+
+        item.LeaseId = leaseId;
+        item.LockedUntilUtc = lockedUntilUtc;
+        return true;
     }
 }
 

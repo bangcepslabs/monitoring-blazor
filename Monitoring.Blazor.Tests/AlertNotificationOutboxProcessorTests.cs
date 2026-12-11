@@ -26,7 +26,29 @@ public sealed class AlertNotificationOutboxProcessorTests
         var item = await db.AlertNotificationOutbox.SingleAsync();
         Assert.NotNull(item.CompletedUtc);
         Assert.Null(item.DeadLetteredUtc);
+        Assert.Null(item.LeaseId);
+        Assert.Null(item.LockedUntilUtc);
         Assert.Equal(0, item.AttemptCount);
+    }
+
+    [Fact]
+    public async Task ProcessDueAsync_WhenAnotherInstanceHoldsLease_SkipsItem()
+    {
+        var factory = new OutboxDbContextFactory();
+        var alert = CreateAlert();
+        var item = CreateOutbox(alert);
+        item.LeaseId = Guid.NewGuid();
+        item.LockedUntilUtc = DateTime.UtcNow.AddMinutes(2);
+        await factory.SeedAsync(item);
+        var sender = new RecordingSender();
+        var processor = CreateProcessor(factory, sender);
+
+        var processed = await processor.ProcessDueAsync(CancellationToken.None);
+
+        Assert.Equal(0, processed);
+        Assert.Empty(sender.SentChannels);
+        await using var db = await factory.CreateDbContextAsync();
+        Assert.Equal(item.LeaseId, (await db.AlertNotificationOutbox.SingleAsync()).LeaseId);
     }
 
     [Fact]
@@ -47,6 +69,8 @@ public sealed class AlertNotificationOutboxProcessorTests
         Assert.DoesNotContain("hooks.example.test", item.LastError);
         Assert.Null(item.CompletedUtc);
         Assert.Null(item.DeadLetteredUtc);
+        Assert.Null(item.LeaseId);
+        Assert.Null(item.LockedUntilUtc);
     }
 
     [Fact]
@@ -66,6 +90,8 @@ public sealed class AlertNotificationOutboxProcessorTests
         Assert.Equal(AlertNotificationOutboxProcessor.MaxAttempts, dead.AttemptCount);
         Assert.NotNull(dead.DeadLetteredUtc);
         Assert.Null(dead.CompletedUtc);
+        Assert.Null(dead.LeaseId);
+        Assert.Null(dead.LockedUntilUtc);
     }
 
     private static AlertNotificationOutboxProcessor CreateProcessor(OutboxDbContextFactory factory, RecordingSender sender) =>

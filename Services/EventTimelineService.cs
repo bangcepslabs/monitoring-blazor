@@ -9,51 +9,63 @@ public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> 
         take = take <= 0 ? 100 : Math.Min(take, 500);
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var alerts = await db.AlertEvents
-            .OrderByDescending(x => x.TimestampUtc)
-            .Take(take)
-            .Select(x => new EventTimelineEntry(
-                x.TimestampUtc,
-                "Alert",
-                x.Hostname,
-                x.Metric,
-                x.Message,
-                x.Type.ToString(),
-                x.Value))
-            .ToListAsync(ct);
+        var alerts = db.AlertEvents
+            .AsNoTracking()
+            .Select(x => new
+            {
+                TimestampUtc = x.TimestampUtc,
+                Category = "Alert",
+                Subject = x.Hostname,
+                Title = x.Metric,
+                Message = x.Message,
+                Detail = string.Empty,
+                EventCode = (int)x.Type,
+                NumericValue = x.Value
+            });
 
-        var loginAttempts = await db.MemberLoginAttempts
-            .OrderByDescending(x => x.CreatedUtc)
-            .Take(take)
-            .Select(x => new EventTimelineEntry(
-                x.CreatedUtc,
-                "Login",
-                x.UserName,
-                x.Reason,
-                x.Success ? "Success" : "Failed",
-                x.IpAddress ?? string.Empty,
-                x.MemberId ?? 0))
-            .ToListAsync(ct);
+        var loginAttempts = db.MemberLoginAttempts
+            .AsNoTracking()
+            .Select(x => new
+            {
+                TimestampUtc = x.CreatedUtc,
+                Category = "Login",
+                Subject = x.UserName,
+                Title = x.Reason,
+                Message = string.Empty,
+                Detail = x.IpAddress ?? string.Empty,
+                EventCode = x.Success ? 1 : 0,
+                NumericValue = (double)(x.MemberId ?? 0)
+            });
 
-        var audits = await db.MemberAuditLogs
-            .OrderByDescending(x => x.CreatedUtc)
-            .Take(take)
-            .Select(x => new EventTimelineEntry(
-                x.CreatedUtc,
-                "Audit",
-                x.ActorUserName,
-                x.Action,
-                x.Details ?? string.Empty,
-                x.Success ? "Success" : "Failed",
-                0))
-            .ToListAsync(ct);
+        var audits = db.MemberAuditLogs
+            .AsNoTracking()
+            .Select(x => new
+            {
+                TimestampUtc = x.CreatedUtc,
+                Category = "Audit",
+                Subject = x.ActorUserName,
+                Title = x.Action,
+                Message = string.Empty,
+                Detail = x.Details ?? string.Empty,
+                EventCode = x.Success ? 1 : 0,
+                NumericValue = 0d
+            });
 
-        return alerts
+        var recentRows = await alerts
             .Concat(loginAttempts)
             .Concat(audits)
             .OrderByDescending(x => x.TimestampUtc)
             .Take(take)
-            .ToList();
+            .ToListAsync(ct);
+
+        return recentRows.Select(row => new EventTimelineEntry(
+            row.TimestampUtc,
+            row.Category,
+            row.Subject,
+            row.Title,
+            row.Category == "Alert" ? row.Message : row.EventCode == 1 ? "Success" : "Failed",
+            row.Category == "Alert" ? ((AlertType)row.EventCode).ToString() : row.Detail,
+            row.NumericValue)).ToList();
     }
 }
 

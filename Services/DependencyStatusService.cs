@@ -12,10 +12,14 @@ public sealed class DependencyStatusService(
 {
     public async Task<List<DependencyStatusEntry>> GetStatusesAsync(CancellationToken ct = default)
     {
+        var databaseCheck = CheckDatabaseAsync(ct);
+        var ollamaCheck = CheckOllamaAsync(ct);
+        await Task.WhenAll(databaseCheck, ollamaCheck);
+
         var items = new List<DependencyStatusEntry>
         {
-            await CheckDatabaseAsync(ct),
-            await CheckOllamaAsync(ct),
+            await databaseCheck,
+            await ollamaCheck,
             CheckEmailSettings(),
             CheckNotificationSettings(),
             CheckPaths(),

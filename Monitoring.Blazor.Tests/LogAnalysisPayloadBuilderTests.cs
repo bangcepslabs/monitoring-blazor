@@ -100,6 +100,32 @@ public sealed class LogAnalysisPayloadBuilderTests
     }
 
     [Fact]
+    public void BuildScoredIp_DoesNotEnumerateRowsSeparatelyJustToCountThem()
+    {
+        var enumerationCount = 0;
+        IEnumerable<ParsedLogRow> CreateRows()
+        {
+            enumerationCount++;
+            yield return new ParsedLogRow
+            {
+                Ip = "192.0.2.10",
+                Uri = "/home",
+                Date = "2026-10-01",
+                Time = "00:00:00",
+                Status = "200",
+                Referrer = "https://example.test/",
+                UserAgent = "agent-a"
+            };
+        }
+
+        var builder = new ScoredIpBuilder(new LogAnalysisDetectionRules(new LogAnalysisRuntimeSettings()));
+        var result = builder.Build("192.0.2.10", CreateRows(), 1);
+
+        Assert.Equal(1, result.RequestCount);
+        Assert.Equal(2, enumerationCount);
+    }
+
+    [Fact]
     public void Build_KeepsHighestScoredIpsAndOrdersTiesByAddress()
     {
         var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());

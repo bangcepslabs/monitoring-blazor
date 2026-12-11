@@ -14,7 +14,7 @@ internal sealed class ScoredIpBuilder
     }
     internal ScoredIpItem Build(string ip, IEnumerable<ParsedLogRow> rows, int totalCount)
     {
-        var requestCount = rows.Count();
+        var requestCount = 0;
         var refererMissingCount = 0;
         var errorCount = 0;
         var suspiciousQueryCount = 0;
@@ -38,6 +38,7 @@ internal sealed class ScoredIpBuilder
         var uaCounts = new Dictionary<string, MutableLogCount>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {
+            requestCount++;
             if (!string.IsNullOrWhiteSpace(row.Uri))
             {
                 IncrementCount(urlCounts, row.Uri.Trim(), ref nextUrlOrder);

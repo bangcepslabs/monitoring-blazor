@@ -12,6 +12,7 @@
 **/*.log
 **/*.lscache
 **/.dotnet/
+**/TestResults/
 .env
 appsettings.local.json
 appsettings.private.json

@@ -58,6 +58,25 @@ internal static class LogQuestionAnswerBuilder
         {
             lines.Add(T($"질문에서 추출한 IP {questionIps.Count:N0}개를 현재 필터의 원본 로그와 대조해 대응 수준을 다시 평가했습니다.", $"Rechecked {questionIps.Count:N0} IP(s) from your question against the filtered source logs and reassessed the recommended action."));
 
+            var requestedIps = questionIps.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var rowsByRequestedIp = new Dictionary<string, List<ParsedLogRow>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in rows)
+            {
+                var rowIp = row.Ip?.Trim();
+                if (string.IsNullOrEmpty(rowIp) || !requestedIps.Contains(rowIp))
+                {
+                    continue;
+                }
+
+                if (!rowsByRequestedIp.TryGetValue(rowIp, out var matchingRows))
+                {
+                    matchingRows = [];
+                    rowsByRequestedIp.Add(rowIp, matchingRows);
+                }
+
+                matchingRows.Add(row);
+            }
+
             var blockIps = new List<string>();
             var rateLimitIps = new List<string>();
             var monitorIps = new List<string>();
@@ -69,8 +88,7 @@ internal static class LogQuestionAnswerBuilder
 
             foreach (var ip in questionIps)
             {
-                var ipRows = rows.Where(x => string.Equals(x.Ip?.Trim(), ip, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (ipRows.Count == 0)
+                if (!rowsByRequestedIp.TryGetValue(ip, out var ipRows))
                 {
                     lines.Add(T($"- {ip}: 현재 분석 로그에서 확인되지 않습니다.", $"- {ip}: Not found in the logs currently being analyzed."));
                     continue;

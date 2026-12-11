@@ -63,7 +63,7 @@ public static class LogEndpointExtensions
             return Results.Ok(new { hostname, windowMinutes, bucketSeconds, data });
         }).RequireAuthorization();
 
-        app.MapGet("/api/logs/top-ip-access", async (string? date, int? take, IDbContextFactory<MonitoringDbContext> dbFactory) =>
+        app.MapGet("/api/logs/top-ip-access", async (string? date, int? take, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
         {
             var selectedDate = DateOnly.FromDateTime(DateTime.Now);
             if (!string.IsNullOrWhiteSpace(date) && DateOnly.TryParse(date, out var parsedDate))
@@ -73,10 +73,10 @@ public static class LogEndpointExtensions
 
             var limit = take is null or <= 0 ? 3 : Math.Min(take.Value, 10);
 
-            await using var db = await dbFactory.CreateDbContextAsync();
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
             var stats = await db.LogIpDailyStats
                 .Where(x => x.LogDate == selectedDate)
-                .ToListAsync();
+                .ToListAsync(ct);
 
             var rows = stats
                 .GroupBy(x => x.ServerName)
@@ -145,7 +145,7 @@ public static class LogEndpointExtensions
         var nowUtc = DateTime.UtcNow;
         var aggregateMap = new Dictionary<(DateOnly LogDate, string Ip), LogIpAggregate>();
 
-        await using var db = await dbFactory.CreateDbContextAsync();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
         foreach (var file in files)
         {
             await using var stream = file.OpenReadStream();

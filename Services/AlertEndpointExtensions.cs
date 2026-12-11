@@ -6,11 +6,11 @@ public static class AlertEndpointExtensions
 {
     public static WebApplication MapAlertEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/alerts/history", async (string? hostname, int? take, IDbContextFactory<MonitoringDbContext> dbFactory) =>
+        app.MapGet("/api/alerts/history", async (string? hostname, int? take, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
         {
             var limit = take is null or <= 0 ? 200 : Math.Min(take.Value, 1000);
 
-            await using var db = await dbFactory.CreateDbContextAsync();
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
             var query = db.AlertEvents.AsQueryable();
             if (!string.IsNullOrWhiteSpace(hostname))
             {
@@ -20,7 +20,7 @@ public static class AlertEndpointExtensions
             var data = await query
                 .OrderByDescending(x => x.TimestampUtc)
                 .Take(limit)
-                .ToListAsync();
+                .ToListAsync(ct);
 
             return Results.Ok(new { hostname, take = limit, data });
         });
@@ -30,9 +30,9 @@ public static class AlertEndpointExtensions
             return Results.Ok(suppressor.List());
         });
 
-        app.MapPost("/api/alerts/mute", async (HttpRequest request, AlertSuppressor suppressor) =>
+        app.MapPost("/api/alerts/mute", async (HttpRequest request, AlertSuppressor suppressor, CancellationToken ct) =>
         {
-            var payload = await request.ReadFromJsonAsync<SuppressionRequest>();
+            var payload = await request.ReadFromJsonAsync<SuppressionRequest>(ct);
             if (payload is null || string.IsNullOrWhiteSpace(payload.Hostname) || string.IsNullOrWhiteSpace(payload.Metric))
             {
                 return Results.BadRequest("hostname and metric required");
@@ -43,9 +43,9 @@ public static class AlertEndpointExtensions
             return Results.Ok();
         });
 
-        app.MapPost("/api/alerts/ack", async (HttpRequest request, AlertSuppressor suppressor) =>
+        app.MapPost("/api/alerts/ack", async (HttpRequest request, AlertSuppressor suppressor, CancellationToken ct) =>
         {
-            var payload = await request.ReadFromJsonAsync<SuppressionRequest>();
+            var payload = await request.ReadFromJsonAsync<SuppressionRequest>(ct);
             if (payload is null || string.IsNullOrWhiteSpace(payload.Hostname) || string.IsNullOrWhiteSpace(payload.Metric))
             {
                 return Results.BadRequest("hostname and metric required");
@@ -56,9 +56,9 @@ public static class AlertEndpointExtensions
             return Results.Ok();
         });
 
-        app.MapPost("/api/alerts/unmute", async (HttpRequest request, AlertSuppressor suppressor) =>
+        app.MapPost("/api/alerts/unmute", async (HttpRequest request, AlertSuppressor suppressor, CancellationToken ct) =>
         {
-            var payload = await request.ReadFromJsonAsync<SuppressionRequest>();
+            var payload = await request.ReadFromJsonAsync<SuppressionRequest>(ct);
             if (payload is null || string.IsNullOrWhiteSpace(payload.Hostname) || string.IsNullOrWhiteSpace(payload.Metric))
             {
                 return Results.BadRequest("hostname and metric required");

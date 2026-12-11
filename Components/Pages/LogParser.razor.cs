@@ -42,6 +42,7 @@ public partial class LogParser
     private IisLogFilterCriteria AppliedWorkspaceCriteria { get; set; } = new();
     private bool IsLoadingWorkspacePage { get; set; }
     private bool IsWorkspaceMode => IsPreviewTruncated && !string.IsNullOrWhiteSpace(WorkspaceId);
+    private readonly AsyncDebouncer _workspaceFilterDebouncer = new(TimeSpan.FromMilliseconds(350));
 
     private async Task EnsureWorkspaceOwnerAsync()
     {
@@ -77,7 +78,7 @@ public partial class LogParser
     ];
     private bool IsCustomPromptReport => LastAnalysisSourceLabel.StartsWith("manual-question", StringComparison.Ordinal);
     private bool CanRunAnalyze => UseOllama && !IsAnalyzing && !IsCancellingAnalysis
-        && (IsWorkspaceMode ? WorkspaceFilteredCount > 0 && !IsLoadingWorkspacePage && _workspaceFilterDebounceCts is null : FilteredRows.Count > 0);
+        && (IsWorkspaceMode ? WorkspaceFilteredCount > 0 && !IsLoadingWorkspacePage && !_workspaceFilterDebouncer.IsPending : FilteredRows.Count > 0);
     private string AnalyzeButtonHint => !UseOllama
             ? Language.T("Ollama 사용이 꺼져 있습니다. 위 Ollama 항목을 ‘사용’으로 바꾸세요.", "Ollama is turned off. Set the Ollama option above to Enabled.")
             : IsAnalyzing
@@ -106,8 +107,6 @@ public partial class LogParser
     private CancellationTokenSource? _analysisCts;
     private bool IsCancellingAnalysis;
     private string? _analysisRequestId;
-    private CancellationTokenSource? _workspaceFilterDebounceCts;
-    private const int WorkspaceFilterDebounceMilliseconds = 350;
     private LogAnalysisRuntimeSettings LogAnalysisSettings { get; set; } = new();
     private LogAnalysisPayloadBuilder? _analysisPayloadBuilder;
     private LogAnalysisPayloadBuilder AnalysisPayloadBuilder =>
@@ -775,44 +774,32 @@ public partial class LogParser
     {
         if (!IsWorkspaceMode || IsPreviewing || IsSaving) return;
 
-        CancelPendingWorkspaceFilterSearch();
-        var debounceCts = new CancellationTokenSource();
-        _workspaceFilterDebounceCts = debounceCts;
-        _ = ApplyWorkspaceFiltersAfterDebounceAsync(debounceCts);
+        _ = _workspaceFilterDebouncer.ScheduleAsync(ApplyWorkspaceFiltersAfterDebounceAsync);
     }
 
-    private async Task ApplyWorkspaceFiltersAfterDebounceAsync(CancellationTokenSource debounceCts)
+    private async Task ApplyWorkspaceFiltersAfterDebounceAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await Task.Delay(WorkspaceFilterDebounceMilliseconds, debounceCts.Token);
             while (IsLoadingWorkspacePage)
             {
-                await Task.Delay(50, debounceCts.Token);
+                await Task.Delay(50, cancellationToken);
             }
 
-            if (debounceCts.IsCancellationRequested || !ReferenceEquals(_workspaceFilterDebounceCts, debounceCts) || !IsWorkspaceMode) return;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsWorkspaceMode) return;
             ResetPage();
             await RefreshWorkspacePageAsync();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // A more recent edit replaced this pending search.
-        }
-        finally
-        {
-            if (ReferenceEquals(_workspaceFilterDebounceCts, debounceCts)) _workspaceFilterDebounceCts = null;
-            debounceCts.Dispose();
         }
     }
 
     private void CancelPendingWorkspaceFilterSearch()
     {
-        var pending = _workspaceFilterDebounceCts;
-        _workspaceFilterDebounceCts = null;
-        if (pending is null) return;
-        pending.Cancel();
-        pending.Dispose();
+        _workspaceFilterDebouncer.Cancel();
     }
 
     private async Task RefreshWorkspacePageAsync()
@@ -1466,6 +1453,7 @@ public partial class LogParser
     public void Dispose()
     {
         CancelPendingWorkspaceFilterSearch();
+        _workspaceFilterDebouncer.Dispose();
         try
         {
             _analysisCts?.Dispose();

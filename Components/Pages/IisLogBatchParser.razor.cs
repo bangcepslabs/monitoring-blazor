@@ -20,7 +20,7 @@ public partial class IisLogBatchParser
     private readonly CancellationTokenSource LifetimeCts = new();
     private CancellationTokenSource? UploadCts;
     private CancellationTokenSource? SaveCts;
-    private CancellationTokenSource? FilterDebounceCts;
+    private readonly AsyncDebouncer FilterDebouncer = new(TimeSpan.FromMilliseconds(FilterDebounceMilliseconds));
     private List<IBrowserFile> SelectedFiles = [];
     private List<ParsedLogRow> PageRows = [];
     private IisLogWorkspaceSummary Summary = new(0, 0, 0, [], [], []);
@@ -182,45 +182,33 @@ public partial class IisLogBatchParser
     {
         if (WorkspaceId is null || IsUploading || IsSaving) return;
 
-        CancelPendingFilterSearch();
-        var debounceCts = CancellationTokenSource.CreateLinkedTokenSource(LifetimeCts.Token);
-        FilterDebounceCts = debounceCts;
-        _ = ApplyFiltersAfterDebounceAsync(debounceCts);
+        _ = FilterDebouncer.ScheduleAsync(ApplyFiltersAfterDebounceAsync, LifetimeCts.Token);
     }
 
-    private async Task ApplyFiltersAfterDebounceAsync(CancellationTokenSource debounceCts)
+    private async Task ApplyFiltersAfterDebounceAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await Task.Delay(FilterDebounceMilliseconds, debounceCts.Token);
             while (IsLoadingQuery)
             {
-                await Task.Delay(50, debounceCts.Token);
+                await Task.Delay(50, cancellationToken);
             }
 
-            if (debounceCts.IsCancellationRequested || !ReferenceEquals(FilterDebounceCts, debounceCts) || WorkspaceId is null) return;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (WorkspaceId is null) return;
             CurrentPage = 1;
             AppliedCriteria = BuildCriteria();
             await LoadSummaryAndPageAsync(1);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // A newer keystroke replaced this pending search.
-        }
-        finally
-        {
-            if (ReferenceEquals(FilterDebounceCts, debounceCts)) FilterDebounceCts = null;
-            debounceCts.Dispose();
         }
     }
 
     private void CancelPendingFilterSearch()
     {
-        var pending = FilterDebounceCts;
-        FilterDebounceCts = null;
-        if (pending is null) return;
-        pending.Cancel();
-        pending.Dispose();
+        FilterDebouncer.Cancel();
     }
 
     private async Task LoadSummaryAndPageAsync(int page)
@@ -481,6 +469,7 @@ public partial class IisLogBatchParser
     public void Dispose()
     {
         CancelPendingFilterSearch();
+        FilterDebouncer.Dispose();
         LifetimeCts.Cancel();
         UploadCts?.Cancel();
         SaveCts?.Cancel();

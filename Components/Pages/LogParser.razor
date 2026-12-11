@@ -204,8 +204,8 @@
 
 @if (IsWorkspaceMode)
 {
-    <div class="alert @(IsLoadingWorkspacePage ? "alert-primary" : "alert-light") d-flex align-items-center gap-2 py-2 mb-3" role="status" aria-live="polite" aria-busy="@(IsLoadingWorkspacePage || _workspaceFilterDebounceCts is not null)">
-        @if (IsLoadingWorkspacePage || _workspaceFilterDebounceCts is not null)
+    <div class="alert @(IsLoadingWorkspacePage ? "alert-primary" : "alert-light") d-flex align-items-center gap-2 py-2 mb-3" role="status" aria-live="polite" aria-busy="@(IsLoadingWorkspacePage || _workspaceFilterDebouncer.IsPending)">
+        @if (IsLoadingWorkspacePage || _workspaceFilterDebouncer.IsPending)
         {
             <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
             @if (IsLoadingWorkspacePage)
@@ -320,7 +320,7 @@
                 @if (IsWorkspaceMode)
                 {
                     <button class="btn btn-sm btn-primary d-inline-flex align-items-center gap-2" @onclick="ApplyWorkspaceFiltersAsync" disabled="@IsLoadingWorkspacePage" aria-busy="@IsLoadingWorkspacePage">
-                        @if (IsLoadingWorkspacePage || _workspaceFilterDebounceCts is not null)
+                        @if (IsLoadingWorkspacePage || _workspaceFilterDebouncer.IsPending)
                         {
                             <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
                             @(IsLoadingWorkspacePage ? Language.T("전체 로그 검색 중...", "Searching all logs...") : Language.T("잠시 후 자동 검색...", "Auto-searching shortly..."))

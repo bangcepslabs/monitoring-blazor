@@ -20,6 +20,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     private MemberAuthService _auth = null!;
     private MemberSessionService _sessions = null!;
     private MemberTwoFactorService _twoFactor = null!;
+    private MemberAccountRecoveryService _recovery = null!;
     private string _dataDirectory = null!;
 
     public async Task InitializeAsync()
@@ -48,14 +49,19 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         var audit = new AuditLogService(_dbFactory, httpAccessor, NullLogger<AuditLogService>.Instance);
         _twoFactor = new MemberTwoFactorService(_dbFactory, dataProtectionProvider, audit);
         _sessions = new MemberSessionService(_dbFactory, httpAccessor, audit);
+        _recovery = new MemberAccountRecoveryService(
+            _dbFactory,
+            new PasswordHasher<MemberEntity>(),
+            httpAccessor,
+            audit,
+            passwordResetEmailOutboxService);
         _auth = new MemberAuthService(
             _dbFactory,
             new PasswordHasher<MemberEntity>(),
             httpAccessor,
             configuration,
             emailRepo,
-            audit,
-            passwordResetEmailOutboxService);
+            audit);
     }
 
     public Task DisposeAsync()
@@ -182,7 +188,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     {
         await _auth.RegisterMemberAsync("reset-user", "Reset User", "Strong!Password123", "reset-user@example.test");
 
-        await _auth.CreatePasswordResetRequestByEmailAsync("reset-user@example.test", "https://opseye.example");
+        await _recovery.CreatePasswordResetRequestByEmailAsync("reset-user@example.test", "https://opseye.example");
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var resetRequest = await db.PasswordResetRequests.SingleAsync();
@@ -192,6 +198,34 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         Assert.DoesNotContain("opseye.example", outboxItem.ProtectedPayload, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(0, outboxItem.AttemptCount);
         Assert.Null(outboxItem.CompletedUtc);
+    }
+
+    [Fact]
+    public async Task ResetPasswordWithTokenAsync_ChangesPasswordAndConsumesTheToken()
+    {
+        await _auth.RegisterMemberAsync("reset-token-user", "Reset Token User", "Strong!Password123");
+        var (token, _) = await _recovery.CreatePasswordResetRequestAsync("RESET-TOKEN-USER");
+
+        await _recovery.ResetPasswordWithTokenAsync(token, "Different!Password456");
+
+        Assert.Null(await _auth.ValidatePasswordAsync("reset-token-user", "Strong!Password123"));
+        Assert.NotNull(await _auth.ValidatePasswordAsync("reset-token-user", "Different!Password456"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _recovery.ResetPasswordWithTokenAsync(token, "Another!Password789"));
+    }
+
+    [Fact]
+    public async Task ConfirmEmailVerificationAsync_AcceptsTokenOnlyOnce()
+    {
+        var member = await _auth.RegisterMemberAsync("verify-token-user", "Verify Token User", "Strong!Password123");
+        var token = await _recovery.CreateEmailVerificationRequestAsync(member.Id, "verified@example.test");
+
+        Assert.True(await _recovery.ConfirmEmailVerificationAsync(token));
+        Assert.False(await _recovery.ConfirmEmailVerificationAsync(token));
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var savedMember = await db.Members.SingleAsync(x => x.Id == member.Id);
+        Assert.Equal("verified@example.test", savedMember.EmailAddress);
+        Assert.NotNull(savedMember.EmailConfirmedUtc);
     }
 
     [Fact]

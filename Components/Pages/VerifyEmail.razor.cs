@@ -25,7 +25,7 @@ public partial class VerifyEmail
 
         try
         {
-            var success = await MemberAuthService.ConfirmEmailVerificationAsync(token);
+            var success = await MemberAccountRecoveryService.ConfirmEmailVerificationAsync(token);
             _isError = !success;
             _message = success
                 ? Language.T("이메일 주소를 인증했습니다.", "Your email address has been verified.")

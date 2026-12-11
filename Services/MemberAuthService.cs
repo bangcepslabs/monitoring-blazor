@@ -2,9 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Monitoring.Blazor.Models;
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Security.Claims;
-using System.Text;
 
 namespace Monitoring.Blazor.Services;
 
@@ -21,13 +19,10 @@ public sealed class MemberAuthService(
     IHttpContextAccessor httpContextAccessor,
     IConfiguration configuration,
     EmailSettingsRepository emailSettingsRepository,
-    AuditLogService auditLogService,
-    PasswordResetEmailOutboxService passwordResetEmailOutboxService)
+    AuditLogService auditLogService)
 {
     private const int MaxFailedLoginAttempts = 5;
     private static readonly TimeSpan DefaultLockoutDuration = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan EmailVerificationTokenLifetime = TimeSpan.FromHours(24);
     public async Task<bool> HasMembersAsync(CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -176,195 +171,6 @@ public sealed class MemberAuthService(
         var normalized = NormalizeUserName(userName);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.Members.AnyAsync(x => x.UserName == normalized && x.IsActive && x.TwoFactorEnabled, ct);
-    }
-
-    public async Task<(string Token, DateTime ExpiresUtc)> CreatePasswordResetRequestAsync(string userName, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var normalizedUserName = NormalizeUserName(userName);
-        var memberExists = await db.Members.AnyAsync(x => x.UserName == normalizedUserName && x.IsActive, ct);
-        if (!memberExists)
-        {
-            throw new InvalidOperationException("Member not found.");
-        }
-
-        var token = GenerateResetToken();
-        var nowUtc = DateTime.UtcNow;
-        var expiresUtc = nowUtc.Add(PasswordResetTokenLifetime);
-
-        db.PasswordResetRequests.Add(new PasswordResetRequestEntity
-        {
-            UserName = normalizedUserName,
-            TokenHash = HashToken(token),
-            CreatedUtc = nowUtc,
-            ExpiresUtc = expiresUtc,
-            RequestedIp = ResolveRequestIpAddress(),
-            RequestedUserAgent = ResolveRequestUserAgent()
-        });
-        await db.SaveChangesAsync(ct);
-        await WriteAuditAsync("password_reset_request", normalizedUserName, true, "reset token generated", ct);
-        return (token, expiresUtc);
-    }
-
-    public async Task CreatePasswordResetRequestByEmailAsync(string emailAddress, string publicOrigin, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var normalizedEmail = NormalizeEmailAddress(emailAddress);
-        if (string.IsNullOrWhiteSpace(normalizedEmail))
-        {
-            throw new InvalidOperationException("Email address is required.");
-        }
-
-        var member = await db.Members.FirstOrDefaultAsync(x =>
-            x.IsActive &&
-            x.EmailAddress != null &&
-            x.EmailAddress == normalizedEmail, ct);
-
-        if (member is null)
-        {
-            throw new InvalidOperationException("Member not found.");
-        }
-
-        var recentRequestExists = await db.PasswordResetRequests.AnyAsync(x =>
-            x.UserName == member.UserName &&
-            x.UsedUtc == null &&
-            x.CreatedUtc > DateTime.UtcNow.AddMinutes(-5), ct);
-        if (recentRequestExists)
-        {
-            throw new InvalidOperationException("Please wait a few minutes before requesting another reset link.");
-        }
-
-        var token = GenerateResetToken();
-        var nowUtc = DateTime.UtcNow;
-        var expiresUtc = nowUtc.Add(PasswordResetTokenLifetime);
-        if (!Uri.TryCreate(publicOrigin, UriKind.Absolute, out var origin) ||
-            (origin.Scheme != Uri.UriSchemeHttp && origin.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new InvalidOperationException("A valid public origin is required to create a password reset link.");
-        }
-
-        var resetUrl = $"{origin.GetLeftPart(UriPartial.Authority)}/reset-password?token={Uri.EscapeDataString(token)}";
-
-        db.PasswordResetRequests.Add(new PasswordResetRequestEntity
-        {
-            UserName = member.UserName,
-            TokenHash = HashToken(token),
-            CreatedUtc = nowUtc,
-            ExpiresUtc = expiresUtc,
-            RequestedIp = ResolveRequestIpAddress(),
-            RequestedUserAgent = ResolveRequestUserAgent()
-        });
-        db.PasswordResetEmailOutbox.Add(passwordResetEmailOutboxService.Create(
-            normalizedEmail,
-            member.DisplayName,
-            resetUrl,
-            expiresUtc,
-            nowUtc));
-        await db.SaveChangesAsync(ct);
-        await WriteAuditAsync("password_reset_request", member.UserName, true, "reset token generated via email", ct);
-    }
-
-    public async Task<string> CreateEmailVerificationRequestAsync(long memberId, string emailAddress, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is null)
-        {
-            throw new InvalidOperationException("Member not found.");
-        }
-
-        var normalizedEmail = NormalizeEmailAddress(emailAddress);
-        if (string.IsNullOrWhiteSpace(normalizedEmail))
-        {
-            throw new InvalidOperationException("Email address is required.");
-        }
-
-        var token = GenerateResetToken();
-        var nowUtc = DateTime.UtcNow;
-        member.EmailAddress = normalizedEmail;
-        member.EmailConfirmedUtc = null;
-        db.EmailVerificationRequests.Add(new EmailVerificationRequestEntity
-        {
-            MemberId = member.Id,
-            EmailAddress = normalizedEmail,
-            TokenHash = HashToken(token),
-            CreatedUtc = nowUtc,
-            ExpiresUtc = nowUtc.Add(EmailVerificationTokenLifetime)
-        });
-
-        await db.SaveChangesAsync(ct);
-        await WriteAuditAsync("email_verification_request", member.UserName, true, "verification token generated", ct);
-        return token;
-    }
-
-    public async Task<bool> ConfirmEmailVerificationAsync(string token, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var normalizedToken = NormalizeVerificationToken(token);
-        if (string.IsNullOrWhiteSpace(normalizedToken))
-        {
-            return false;
-        }
-
-        var tokenHash = HashToken(normalizedToken);
-        var nowUtc = DateTime.UtcNow;
-        var request = await db.EmailVerificationRequests.FirstOrDefaultAsync(x =>
-            x.TokenHash == tokenHash && x.UsedUtc == null && x.ExpiresUtc > nowUtc, ct);
-        if (request is null)
-        {
-            return false;
-        }
-
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == request.MemberId, ct);
-        if (member is null || !member.IsActive)
-        {
-            return false;
-        }
-
-        request.UsedUtc = nowUtc;
-        member.EmailAddress = request.EmailAddress;
-        member.EmailConfirmedUtc = nowUtc;
-        await db.SaveChangesAsync(ct);
-        await WriteAuditAsync("email_verified", member.UserName, true, "email verified", ct);
-        return true;
-    }
-
-    public async Task ResetPasswordWithTokenAsync(string token, string newPassword, CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            throw new InvalidOperationException("Reset token is required.");
-        }
-
-        var passwordError = ValidatePasswordPolicy(string.Empty, newPassword);
-        if (passwordError is not null)
-        {
-            throw new InvalidOperationException(passwordError);
-        }
-
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var tokenHash = HashToken(token);
-        var nowUtc = DateTime.UtcNow;
-        var request = await db.PasswordResetRequests
-            .FirstOrDefaultAsync(x => x.TokenHash == tokenHash && x.UsedUtc == null && x.ExpiresUtc > nowUtc, ct);
-
-        if (request is null)
-        {
-            throw new InvalidOperationException("Reset token is invalid or expired.");
-        }
-
-        var member = await db.Members.FirstOrDefaultAsync(x => x.UserName == request.UserName, ct);
-        if (member is null)
-        {
-            throw new InvalidOperationException("Member not found.");
-        }
-
-        member.PasswordHash = passwordHasher.HashPassword(member, newPassword);
-        member.PasswordChangedUtc = nowUtc;
-        member.MustChangePassword = false;
-        request.UsedUtc = nowUtc;
-        await db.SaveChangesAsync(ct);
-        await WriteAuditAsync("password_reset_confirm", member.UserName, true, "password reset by token", ct);
     }
 
     public async Task<List<MemberEntity>> GetMembersAsync(CancellationToken ct = default)
@@ -722,16 +528,6 @@ public sealed class MemberAuthService(
         return string.IsNullOrWhiteSpace(userName) ? "system" : NormalizeUserName(userName);
     }
 
-    private static string GenerateResetToken()
-    {
-        Span<byte> bytes = stackalloc byte[24];
-        RandomNumberGenerator.Fill(bytes);
-        return Convert.ToBase64String(bytes)
-            .Replace("+", "-")
-            .Replace("/", "_")
-            .TrimEnd('=');
-    }
-
     private EmailSettings GetEmailSettings()
     {
         var baseSettings = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
@@ -741,17 +537,6 @@ public sealed class MemberAuthService(
     private static string NormalizeEmailAddress(string? emailAddress)
     {
         return string.IsNullOrWhiteSpace(emailAddress) ? string.Empty : emailAddress.Trim();
-    }
-
-    private static string NormalizeVerificationToken(string? token)
-    {
-        return string.IsNullOrWhiteSpace(token) ? string.Empty : token.Trim();
-    }
-
-    private static string HashToken(string token)
-    {
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(token));
-        return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 
 }

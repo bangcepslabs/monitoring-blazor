@@ -129,8 +129,7 @@ public sealed class MonitoringSqlServerIntegrationTests
                 httpContextAccessor,
                 authConfiguration,
                 emailSettings,
-                authAudit,
-                new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider()));
+                authAudit);
 
             var totpAudit = new AuditLogService(factory, httpContextAccessor, NullLogger<AuditLogService>.Instance);
             var totpService = new MemberTwoFactorService(factory, dataProtectionProvider, totpAudit);

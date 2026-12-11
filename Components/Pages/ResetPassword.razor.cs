@@ -46,7 +46,7 @@ public partial class ResetPassword
 
         try
         {
-            await MemberAuthService.ResetPasswordWithTokenAsync(_token, _newPassword);
+            await MemberAccountRecoveryService.ResetPasswordWithTokenAsync(_token, _newPassword);
             _token = string.Empty;
             _newPassword = string.Empty;
             _confirmPassword = string.Empty;

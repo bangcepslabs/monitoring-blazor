@@ -411,7 +411,7 @@
 
             @if (!string.IsNullOrWhiteSpace(StatusMessage))
             {
-                <div class="alert alert-secondary mb-0">@Language.Localize(StatusMessage)</div>
+                <div class="alert @(StatusMessageIsError ? "alert-danger" : "alert-secondary") mb-0" role="@(StatusMessageIsError ? "alert" : "status")" aria-live="@(StatusMessageIsError ? "assertive" : "polite")" aria-atomic="true">@Language.Localize(StatusMessage)</div>
             }
         </div>
 

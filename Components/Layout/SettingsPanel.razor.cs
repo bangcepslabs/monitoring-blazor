@@ -18,6 +18,7 @@ public partial class SettingsPanel
     private string? OllamaConnectionMessage { get; set; }
     private string ActiveSettingsTab { get; set; } = "basic";
     private string? StatusMessage { get; set; }
+    private bool StatusMessageIsError { get; set; }
     private EmailSettings EmailSettings { get; set; } = new();
     private NotificationSettings NotificationSettings { get; set; } = new();
     private OllamaRuntimeSettings OllamaSettings { get; set; } = new();
@@ -299,7 +300,7 @@ public partial class SettingsPanel
         SettingsLoaded = false;
         try
         {
-            StatusMessage = null;
+            SetStatusMessage(null);
             var settings = await ReadJsonAsync<AlertSettings>("api/alerts/settings");
             if (settings is not null)
             {
@@ -351,7 +352,7 @@ public partial class SettingsPanel
         }
         catch (Exception ex)
         {
-            StatusMessage = FailureMessage(ex, SettingsPanelOperation.LoadSettings);
+            SetStatusFailure(ex, SettingsPanelOperation.LoadSettings);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -365,7 +366,7 @@ public partial class SettingsPanel
         }
 
         IsSaving = true;
-        StatusMessage = null;
+        SetStatusMessage(null);
         try
         {
             await SaveJsonAsync("api/alerts/settings", AlertSettings);
@@ -384,12 +385,12 @@ public partial class SettingsPanel
 
             await SaveJsonAsync("api/runtime/log-analysis-rules", LogAnalysisSettings);
 
-            StatusMessage = Language.T("설정을 저장했습니다.", "Settings saved.");
+            SetStatusMessage(Language.T("설정을 저장했습니다.", "Settings saved."));
             await JS.InvokeVoidAsync("monitorSettings.showToast", StatusMessage, "success");
         }
         catch (Exception ex)
         {
-            StatusMessage = FailureMessage(ex, SettingsPanelOperation.SaveSettings);
+            SetStatusFailure(ex, SettingsPanelOperation.SaveSettings);
             await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("설정 저장에 실패했습니다.", "Settings could not be saved."), "danger");
         }
         finally
@@ -405,11 +406,11 @@ public partial class SettingsPanel
         {
             var backup = await ReadJsonAsync<JsonElement>("api/settings/backup");
             _backupJson = backup.GetRawText();
-            StatusMessage = Language.T("백업 JSON을 생성했습니다.", "Backup JSON generated.");
+            SetStatusMessage(Language.T("백업 JSON을 생성했습니다.", "Backup JSON generated."));
         }
         catch (Exception ex)
         {
-            StatusMessage = FailureMessage(ex, SettingsPanelOperation.CreateBackup);
+            SetStatusFailure(ex, SettingsPanelOperation.CreateBackup);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -425,13 +426,13 @@ public partial class SettingsPanel
                 ? string.Empty
                 : JsonSerializer.Serialize(latest, new JsonSerializerOptions { WriteIndented = true });
             ShowIisReportJson = false;
-            StatusMessage = latest is null
+            SetStatusMessage(latest is null
                 ? Language.T("저장된 IIS 분석 결과가 없습니다.", "No IIS analysis found.")
-                : Language.T("최근 IIS 분석 결과를 불러왔습니다.", "Latest IIS analysis loaded.");
+                : Language.T("최근 IIS 분석 결과를 불러왔습니다.", "Latest IIS analysis loaded."));
         }
         catch (Exception ex)
         {
-            StatusMessage = FailureMessage(ex, SettingsPanelOperation.LoadReport);
+            SetStatusFailure(ex, SettingsPanelOperation.LoadReport);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -441,14 +442,14 @@ public partial class SettingsPanel
     {
         if (string.IsNullOrWhiteSpace(_iisReportRawJson))
         {
-            StatusMessage = Language.T("내려받을 IIS 보고서가 없습니다.", "No IIS report is available to download.");
+            SetStatusMessage(Language.T("내려받을 IIS 보고서가 없습니다.", "No IIS report is available to download."));
             await InvokeAsync(StateHasChanged);
             return;
         }
 
         var fileName = $"iis-report-{DateTime.Now:yyyyMMdd-HHmmss}.json";
         await JS.InvokeVoidAsync("monitorSettings.downloadText", fileName, _iisReportRawJson, "application/json");
-        StatusMessage = Language.T($"다운로드를 시작했습니다: {fileName}", $"Download started: {fileName}.");
+        SetStatusMessage(Language.T($"다운로드를 시작했습니다: {fileName}", $"Download started: {fileName}."));
         await InvokeAsync(StateHasChanged);
     }
 
@@ -463,11 +464,11 @@ public partial class SettingsPanel
         try
         {
             await SaveJsonAsync("api/log-export/run", new { });
-            StatusMessage = Language.T("로그 내보내기를 완료했습니다.", "Log export completed.");
+            SetStatusMessage(Language.T("로그 내보내기를 완료했습니다.", "Log export completed."));
         }
         catch (Exception ex)
         {
-            StatusMessage = FailureMessage(ex, SettingsPanelOperation.LogExport);
+            SetStatusFailure(ex, SettingsPanelOperation.LogExport);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -477,14 +478,14 @@ public partial class SettingsPanel
     {
         if (string.IsNullOrWhiteSpace(_backupJson))
         {
-            StatusMessage = Language.T("백업 JSON을 먼저 생성하거나 파일을 선택하세요.", "Generate backup JSON or choose a file first.");
+            SetStatusMessage(Language.T("백업 JSON을 먼저 생성하거나 파일을 선택하세요.", "Generate backup JSON or choose a file first."));
             await InvokeAsync(StateHasChanged);
             return;
         }
 
         var fileName = $"settings-backup-{DateTime.Now:yyyyMMdd-HHmmss}.json";
         await JS.InvokeVoidAsync("monitorSettings.downloadText", fileName, _backupJson, "application/json");
-        StatusMessage = Language.T($"다운로드를 시작했습니다: {fileName}", $"Download started: {fileName}.");
+        SetStatusMessage(Language.T($"다운로드를 시작했습니다: {fileName}", $"Download started: {fileName}."));
         await InvokeAsync(StateHasChanged);
     }
 
@@ -492,7 +493,7 @@ public partial class SettingsPanel
     {
         if (string.IsNullOrWhiteSpace(_backupJson))
         {
-            StatusMessage = Language.T("백업 JSON을 먼저 생성하거나 파일을 선택하세요.", "Generate backup JSON or choose a file first.");
+            SetStatusMessage(Language.T("백업 JSON을 먼저 생성하거나 파일을 선택하세요.", "Generate backup JSON or choose a file first."));
             await InvokeAsync(StateHasChanged);
             return;
         }
@@ -506,25 +507,25 @@ public partial class SettingsPanel
             }
             catch (JsonException)
             {
-                StatusMessage = SettingsPanelFeedback.InvalidBackupJson(Language);
+                SetStatusMessage(SettingsPanelFeedback.InvalidBackupJson(Language), isError: true);
                 await InvokeAsync(StateHasChanged);
                 return;
             }
 
             if (payload is null)
             {
-                StatusMessage = SettingsPanelFeedback.InvalidBackupJson(Language);
+                SetStatusMessage(SettingsPanelFeedback.InvalidBackupJson(Language), isError: true);
                 await InvokeAsync(StateHasChanged);
                 return;
             }
 
             await SaveJsonAsync("api/settings/restore", payload);
             await LoadAsync();
-            StatusMessage = Language.T("백업을 복원했습니다.", "Backup restored.");
+            SetStatusMessage(Language.T("백업을 복원했습니다.", "Backup restored."));
         }
         catch (Exception ex)
         {
-            StatusMessage = FailureMessage(ex, SettingsPanelOperation.RestoreBackup);
+            SetStatusFailure(ex, SettingsPanelOperation.RestoreBackup);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -543,11 +544,11 @@ public partial class SettingsPanel
             await using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
             using var reader = new StreamReader(stream);
             _backupJson = await reader.ReadToEndAsync();
-            StatusMessage = Language.T($"백업 파일을 불러왔습니다: {file.Name}", $"Loaded backup file: {file.Name}.");
+            SetStatusMessage(Language.T($"백업 파일을 불러왔습니다: {file.Name}", $"Loaded backup file: {file.Name}."));
         }
         catch (Exception ex)
         {
-            StatusMessage = FailureMessage(ex, SettingsPanelOperation.ReadBackupFile);
+            SetStatusFailure(ex, SettingsPanelOperation.ReadBackupFile);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -556,7 +557,7 @@ public partial class SettingsPanel
     private Task ClearBackupAsync()
     {
         _backupJson = string.Empty;
-        StatusMessage = Language.T("백업 JSON 입력을 비웠습니다.", "Backup JSON cleared.");
+        SetStatusMessage(Language.T("백업 JSON 입력을 비웠습니다.", "Backup JSON cleared."));
         return InvokeAsync(StateHasChanged);
     }
 
@@ -574,6 +575,17 @@ public partial class SettingsPanel
     {
         Logger.LogWarning("Settings panel operation {Operation} failed ({ErrorType}).", operation, exception.GetType().Name);
         return SettingsPanelFeedback.Failure(operation, Language);
+    }
+
+    private void SetStatusMessage(string? message, bool isError = false)
+    {
+        StatusMessage = message;
+        StatusMessageIsError = isError;
+    }
+
+    private void SetStatusFailure(Exception exception, SettingsPanelOperation operation)
+    {
+        SetStatusMessage(FailureMessage(exception, operation), isError: true);
     }
 
     private sealed record BrowserApiResponse(bool Ok, int Status, string? Body);

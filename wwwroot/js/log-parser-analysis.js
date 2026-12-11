@@ -19,7 +19,8 @@
   }
 
   window.logParserAnalysis = {
-    initTopIpChart: function (canvasId, items) {
+    initTopIpChart: async function (canvasId, items) {
+      await window.chartLoader.load();
       const canvas = document.getElementById(canvasId);
       if (!canvas || typeof Chart === "undefined") return false;
 

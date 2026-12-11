@@ -350,7 +350,8 @@ window.monitorCharts = (function () {
 
   // ── public API ───────────────────────────────────────────────
   return {
-    init: function () {
+    init: async function () {
+      await window.chartLoader.load({ zoom: true });
       const zp = window.ChartZoom || window.chartjsPluginZoom;
       if (zp && typeof Chart?.register === "function") { try { Chart.register(zp); } catch {} }
 

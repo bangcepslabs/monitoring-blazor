@@ -6,7 +6,7 @@ public static class OllamaAnalysisEndpointExtensions
     {
         app.MapPost("/api/ollama/analyze", async (HttpRequest request, OllamaClient client, OllamaAnalysisStore store, CancellationToken ct) =>
         {
-            var payload = await request.ReadFromJsonAsync<OllamaAnalyzeRequest>(cancellationToken: ct);
+            var payload = await request.ReadJsonOrNullAsync<OllamaAnalyzeRequest>();
             if (payload is null || string.IsNullOrWhiteSpace(payload.Prompt))
             {
                 return Results.BadRequest("prompt required");
@@ -39,7 +39,7 @@ public static class OllamaAnalysisEndpointExtensions
 
         app.MapPost("/api/ollama/analyze-async", async (HttpRequest request, OllamaAnalysisQueue queue, CancellationToken ct) =>
         {
-            var payload = await request.ReadFromJsonAsync<OllamaAnalyzeRequest>(cancellationToken: ct);
+            var payload = await request.ReadJsonOrNullAsync<OllamaAnalyzeRequest>();
             if (payload is null || string.IsNullOrWhiteSpace(payload.Prompt))
             {
                 return Results.BadRequest("prompt required");
@@ -55,7 +55,7 @@ public static class OllamaAnalysisEndpointExtensions
 
         app.MapPost("/api/ollama/stream", async (HttpRequest request, OllamaClient client, OllamaAnalysisStore store, CancellationToken ct) =>
         {
-            var payload = await request.ReadFromJsonAsync<OllamaAnalyzeRequest>(cancellationToken: ct);
+            var payload = await request.ReadJsonOrNullAsync<OllamaAnalyzeRequest>();
             if (payload is null || string.IsNullOrWhiteSpace(payload.Prompt))
             {
                 return Results.BadRequest("prompt required");

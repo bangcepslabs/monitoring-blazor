@@ -17,7 +17,7 @@ public static class RuntimeSettingsEndpointExtensions
 
         app.MapPost("/api/runtime/ollama", async (HttpRequest request, HttpContext context, RuntimeSettingsRepository repo, AuditLogService auditLogService) =>
         {
-            var settings = await request.ReadFromJsonAsync<OllamaRuntimeSettings>();
+            var settings = await request.ReadJsonOrNullAsync<OllamaRuntimeSettings>();
             if (settings is null)
             {
                 return Results.BadRequest("Invalid settings");
@@ -52,7 +52,7 @@ public static class RuntimeSettingsEndpointExtensions
 
         app.MapPost("/api/runtime/log-export", async (HttpRequest request, HttpContext context, RuntimeSettingsRepository repo, AuditLogService auditLogService) =>
         {
-            var settings = await request.ReadFromJsonAsync<LogExportRuntimeSettings>();
+            var settings = await request.ReadJsonOrNullAsync<LogExportRuntimeSettings>();
             if (settings is null)
             {
                 return Results.BadRequest("Invalid settings");
@@ -86,7 +86,7 @@ public static class RuntimeSettingsEndpointExtensions
 
         app.MapPost("/api/runtime/log-import", async (HttpRequest request, HttpContext context, RuntimeSettingsRepository repo, AuditLogService auditLogService) =>
         {
-            var settings = await request.ReadFromJsonAsync<LogImportRuntimeSettings>();
+            var settings = await request.ReadJsonOrNullAsync<LogImportRuntimeSettings>();
             if (settings is null)
             {
                 return Results.BadRequest("Invalid settings");
@@ -120,7 +120,7 @@ public static class RuntimeSettingsEndpointExtensions
 
         app.MapPost("/api/runtime/log-analysis-rules", async (HttpRequest request, HttpContext context, RuntimeSettingsRepository repo, AuditLogService auditLogService) =>
         {
-            var settings = await request.ReadFromJsonAsync<LogAnalysisRuntimeSettings>();
+            var settings = await request.ReadJsonOrNullAsync<LogAnalysisRuntimeSettings>();
             if (settings is null)
             {
                 return Results.BadRequest("Invalid settings");
@@ -153,7 +153,7 @@ public static class RuntimeSettingsEndpointExtensions
 
         app.MapPost("/api/security/settings", async (HttpRequest request, HttpContext context, SecuritySettingsRepository repo, AuditLogService auditLogService) =>
         {
-            var settings = await request.ReadFromJsonAsync<SecuritySettings>();
+            var settings = await request.ReadJsonOrNullAsync<SecuritySettings>();
             if (settings is null)
             {
                 return Results.BadRequest("Invalid settings");

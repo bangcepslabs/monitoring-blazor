@@ -15,7 +15,7 @@ public static class NotificationSettingsEndpointExtensions
 
         app.MapPost("/api/alerts/settings", async (HttpRequest request, HttpContext context, AlertSettingsRepository repo, AuditLogService auditLogService) =>
         {
-            var settings = await request.ReadFromJsonAsync<AlertSettings>();
+            var settings = await request.ReadJsonOrNullAsync<AlertSettings>();
             if (settings is null)
             {
                 return Results.BadRequest("Invalid settings");
@@ -51,7 +51,7 @@ public static class NotificationSettingsEndpointExtensions
 
         app.MapPost("/api/email/settings", async (HttpRequest request, HttpContext context, EmailSettingsRepository repo, AuditLogService auditLogService) =>
         {
-            var settings = await request.ReadFromJsonAsync<EmailSettings>();
+            var settings = await request.ReadJsonOrNullAsync<EmailSettings>();
             if (settings is null)
             {
                 return Results.BadRequest("Invalid settings");
@@ -88,7 +88,7 @@ public static class NotificationSettingsEndpointExtensions
 
         app.MapPost("/api/notification/settings", async (HttpRequest request, HttpContext context, NotificationSettingsRepository repo, AuditLogService auditLogService) =>
         {
-            var settings = await request.ReadFromJsonAsync<NotificationSettings>();
+            var settings = await request.ReadJsonOrNullAsync<NotificationSettings>();
             if (settings is null)
             {
                 return Results.BadRequest("Invalid settings");

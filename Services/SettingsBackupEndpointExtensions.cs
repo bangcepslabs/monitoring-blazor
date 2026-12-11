@@ -24,7 +24,7 @@ public static class SettingsBackupEndpointExtensions
             SettingsBackupService backupService,
             AuditLogService auditLogService) =>
         {
-            var payload = await request.ReadFromJsonAsync<SettingsBackupPayload>(request.HttpContext.RequestAborted);
+            var payload = await request.ReadJsonOrNullAsync<SettingsBackupPayload>();
             if (payload is null)
             {
                 return Results.BadRequest("Invalid backup payload.");

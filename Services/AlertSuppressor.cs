@@ -61,10 +61,19 @@ public sealed class AlertSuppressor(IDbContextFactory<MonitoringDbContext> dbFac
         await db.SaveChangesAsync(ct);
     }
 
-    public bool Clear(string host, string metric)
+    public async Task<bool> ClearAsync(string host, string metric, CancellationToken ct = default)
     {
-        var key = BuildKey(host, metric);
-        return _entries.TryRemove(key, out _);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var persisted = await db.AlertSuppressions
+            .SingleOrDefaultAsync(x => x.Hostname == host && x.Metric == metric, ct);
+        if (persisted is not null)
+        {
+            db.AlertSuppressions.Remove(persisted);
+            await db.SaveChangesAsync(ct);
+        }
+
+        var removedFromMemory = _entries.TryRemove(BuildKey(host, metric), out _);
+        return persisted is not null || removedFromMemory;
     }
 
     public IReadOnlyCollection<SuppressionEntry> List() => _entries.Values.ToList();

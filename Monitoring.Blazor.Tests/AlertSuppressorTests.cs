@@ -1,0 +1,55 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Monitoring.Blazor.Models;
+using Monitoring.Blazor.Services;
+using Xunit;
+
+namespace Monitoring.Blazor.Tests;
+
+public sealed class AlertSuppressorTests
+{
+    [Fact]
+    public async Task Clear_RemovesPersistedSuppressionForNextProcess()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MonitoringDbContext>().UseSqlite(connection).Options;
+        var factory = new TestDbContextFactory(options);
+        await using (var db = factory.CreateDbContext())
+        {
+            await db.Database.EnsureCreatedAsync();
+            db.AlertSuppressions.Add(new AlertSuppressionEntity
+            {
+                Hostname = "node-1",
+                Metric = "AGENT",
+                UntilUtc = DateTime.UtcNow.AddMinutes(30),
+                Reason = "Agent connectivity alert cooldown",
+                Kind = "agent-offline",
+                CreatedUtc = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var currentProcess = new AlertSuppressor(factory);
+        await currentProcess.LoadAsync();
+        Assert.True(currentProcess.IsSuppressed("node-1", "AGENT", DateTime.UtcNow, out _));
+
+        Assert.True(await currentProcess.ClearAsync("node-1", "AGENT"));
+
+        var nextProcess = new AlertSuppressor(factory);
+        await nextProcess.LoadAsync();
+        Assert.False(nextProcess.IsSuppressed("node-1", "AGENT", DateTime.UtcNow, out _));
+    }
+
+    private sealed class TestDbContextFactory(DbContextOptions<MonitoringDbContext> options)
+        : IDbContextFactory<MonitoringDbContext>
+    {
+        public MonitoringDbContext CreateDbContext() => new(options);
+
+        public Task<MonitoringDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(CreateDbContext());
+        }
+    }
+}

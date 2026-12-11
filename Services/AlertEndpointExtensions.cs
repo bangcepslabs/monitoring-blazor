@@ -64,7 +64,7 @@ public static class AlertEndpointExtensions
                 return Results.BadRequest("hostname and metric required");
             }
 
-            return suppressor.Clear(payload.Hostname, payload.Metric) ? Results.Ok() : Results.NotFound();
+            return await suppressor.ClearAsync(payload.Hostname, payload.Metric, ct) ? Results.Ok() : Results.NotFound();
         });
 
         app.MapNotificationSettingsEndpoints();

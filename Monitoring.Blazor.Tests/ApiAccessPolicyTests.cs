@@ -10,6 +10,7 @@ public sealed class ApiAccessPolicyTests
     [InlineData("/api/settings/backup")]
     [InlineData("/api/sql/slow-queries")]
     [InlineData("/api/runtime/ollama")]
+    [InlineData("/api/admin/data-health/cleanup")]
     public void RequiresAdmin_ProtectsSensitiveRoutes(string path)
     {
         Assert.True(ApiAccessPolicy.RequiresAdmin(new PathString(path)));

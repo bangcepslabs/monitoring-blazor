@@ -135,6 +135,7 @@ builder.Services.AddSingleton<AuditLogService>();
 builder.Services.AddSingleton<SlowQueryService>();
 builder.Services.AddSingleton<EmailSenderService>();
 builder.Services.AddSingleton<SettingsBackupArchiveService>();
+builder.Services.AddScoped<DataHealthCleanupService>();
 builder.Services.AddSingleton<IPasswordHasher<MemberEntity>, PasswordHasher<MemberEntity>>();
 builder.Services.AddScoped<MemberAuthService>();
 builder.Services.AddScoped<MemberSessionValidator>();

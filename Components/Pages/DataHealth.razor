@@ -5,7 +5,7 @@
 @using Monitoring.Blazor.Services
 @inject IDbContextFactory<MonitoringDbContext> DbFactory
 @inject IConfiguration Configuration
-@inject NavigationManager NavigationManager
+@inject DataHealthCleanupService CleanupService
 @inject ApiMetricsState ApiMetricsState
 @inject MonitoringHealthState MonitoringHealthState
 @inject MonitorStateService MonitorState
@@ -177,9 +177,7 @@ GROUP BY t.name ORDER BY SizeMb DESC
         CleanupMessage = null;
         try
         {
-            using var client = new HttpClient { BaseAddress = new Uri(NavigationManager.BaseUri) };
-            var response = await client.PostAsync("api/admin/data-health/cleanup", null);
-            response.EnsureSuccessStatusCode();
+            await CleanupService.CleanupAsync();
             CleanupMessage = Language.T("정리가 완료되었습니다.", "Cleanup completed.");
             await LoadAsync();
         }

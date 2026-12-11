@@ -5,6 +5,7 @@ namespace Monitoring.Blazor.Services;
 
 internal sealed class LogAnalysisPayloadBuilder
 {
+    private static readonly string[] LogTimestampFormats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.FFFFFFF"];
     private readonly LogAnalysisDetectionRules _detectionRules;
 
     public LogAnalysisPayloadBuilder(LogAnalysisRuntimeSettings settings)
@@ -327,8 +328,8 @@ internal sealed class LogAnalysisPayloadBuilder
         var dominantUrlRows = string.IsNullOrWhiteSpace(topUrlValue)
             ? []
             : rows.Where(x => string.Equals(x.Uri?.Trim(), topUrlValue, StringComparison.OrdinalIgnoreCase)).ToList();
-        var peakSameUrlRequestsPerFiveMinutes = GetPeakRequestCountWithinWindow(dominantUrlRows, TimeSpan.FromMinutes(5));
-        var peakSameUrlRequestsPerFifteenMinutes = GetPeakRequestCountWithinWindow(dominantUrlRows, TimeSpan.FromMinutes(15));
+        var (peakSameUrlRequestsPerFiveMinutes, peakSameUrlRequestsPerFifteenMinutes) =
+            GetPeakRequestCountsWithinWindows(dominantUrlRows);
         var userAgentRotationCount = dominantUrlRows
             .Where(x => !string.IsNullOrWhiteSpace(x.UserAgent) && !string.Equals(x.UserAgent.Trim(), "-", StringComparison.Ordinal))
             .Select(x => x.UserAgent.Trim())
@@ -525,7 +526,7 @@ internal sealed class LogAnalysisPayloadBuilder
         };
     }
 
-    private static int GetPeakRequestCountWithinWindow(IEnumerable<ParsedLogRow> rows, TimeSpan window)
+    private static (int FiveMinutes, int FifteenMinutes) GetPeakRequestCountsWithinWindows(IEnumerable<ParsedLogRow> rows)
     {
         var timestamps = rows
             .Select(TryGetLogTimestamp)
@@ -534,26 +535,35 @@ internal sealed class LogAnalysisPayloadBuilder
             .OrderBy(x => x)
             .ToList();
 
-        var start = 0;
-        var peak = 0;
+        var startFiveMinutes = 0;
+        var startFifteenMinutes = 0;
+        var peakFiveMinutes = 0;
+        var peakFifteenMinutes = 0;
+        var fiveMinuteWindow = TimeSpan.FromMinutes(5);
+        var fifteenMinuteWindow = TimeSpan.FromMinutes(15);
         for (var end = 0; end < timestamps.Count; end++)
         {
-            while (timestamps[end] - timestamps[start] > window)
+            while (timestamps[end] - timestamps[startFiveMinutes] > fiveMinuteWindow)
             {
-                start++;
+                startFiveMinutes++;
             }
 
-            peak = Math.Max(peak, end - start + 1);
+            while (timestamps[end] - timestamps[startFifteenMinutes] > fifteenMinuteWindow)
+            {
+                startFifteenMinutes++;
+            }
+
+            peakFiveMinutes = Math.Max(peakFiveMinutes, end - startFiveMinutes + 1);
+            peakFifteenMinutes = Math.Max(peakFifteenMinutes, end - startFifteenMinutes + 1);
         }
 
-        return peak;
+        return (peakFiveMinutes, peakFifteenMinutes);
     }
 
     private static DateTime? TryGetLogTimestamp(ParsedLogRow row)
     {
         var value = $"{row.Date?.Trim()} {row.Time?.Trim()}";
-        var formats = new[] { "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.FFFFFFF" };
-        return DateTime.TryParseExact(value, formats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var timestamp)
+        return DateTime.TryParseExact(value, LogTimestampFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var timestamp)
             ? timestamp
             : null;
     }

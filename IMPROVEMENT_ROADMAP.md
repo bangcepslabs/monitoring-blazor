@@ -25,7 +25,7 @@
 | 프레임워크 지원성 | .NET 10 대상에 EF Core·SQL Server·SQLite 공급자와 테스트 InMemory를 10.0.16으로 정렬. 지원이 끝난 EF Core 9 참조를 LTS 버전으로 갱신 | 완료 |
 | 공급망 보안 | Aspire AppHost SDK를 취약한 13.1.0에서 수정 버전 13.6.5로 갱신하고, 취약점 검사에 AppHost도 포함 | 완료 |
 | 알림 전달 신뢰성 | 알림 이벤트와 채널별 발송 상태를 함께 저장하고, 채널별 재시도·최종 격리·보존 기간 정리 및 수신 측 중복 방지 키 제공 | 완료 |
-| 유지보수 | 주요 API 라우트를 별도 매핑 확장으로 분리하고, 로그 파서 집계 서비스와 홈 대시보드 호스트 카드·SQL 진단 영역을 컴포넌트로 분리. 홈·설정·관리자 사용자·계정·알림 이력·장애 보안 이력·IIS 대량 로그 파서·IP 분석·관리자 감사 로그 화면의 로직을 partial code-behind로 나누고 서비스 응답 모델을 재사용해 중복 DTO를 제거. Aspire AppHost의 절대 경로 참조를 제거하고 솔루션 빌드에 포함. 분석 설정은 인스턴스별로 보유 | 진행 중 |
+| 유지보수 | 주요 API 라우트를 별도 매핑 확장으로 분리하고, 로그 파서 집계 서비스와 홈 대시보드 호스트 카드·SQL 진단 영역을 컴포넌트로 분리. 홈·설정·관리자 사용자·계정·알림 이력·장애 보안 이력·IIS 대량 로그 파서·IP 분석·관리자 감사 로그·이벤트 타임라인 화면의 로직을 partial code-behind로 나누고 서비스 응답 모델을 재사용해 중복 DTO를 제거. Aspire AppHost의 절대 경로 참조를 제거하고 솔루션 빌드에 포함. 분석 설정은 인스턴스별로 보유 | 진행 중 |
 | 스키마 변경 | 현행 멱등 DDL을 기준 버전으로 기록하고, SQL Server 앱 잠금과 버전별 트랜잭션을 적용해 동시 시작 시 중복 DDL을 방지. 정리 실패가 원래 초기화 예외를 덮지 않게 둘 다 보존 | 진행 중 |
 
 ## 다음 우선순위
@@ -48,4 +48,5 @@
 - 이번 단계 검증: `IisLogBatchParser`의 C# 블록을 Git 기준 원본과 문자 단위로 대조해 일치 확인, `dotnet build Monitoring.Blazor.csproj -c Release --no-restore` 성공(경고 0, 오류 0). 테스트는 실행하지 않음.
 - 이번 단계 검증: `IpAnalysis`의 C# 블록을 Git 기준 원본과 문자 단위로 대조해 일치 확인, `dotnet build Monitoring.Blazor.csproj -c Release --no-restore` 성공(경고 0, 오류 0). 테스트는 실행하지 않음.
 - 이번 단계 검증: `AdminAudit`의 C# 블록을 Git 기준 원본과 문자 단위로 대조해 일치 확인, `dotnet build Monitoring.Blazor.csproj -c Release --no-restore` 성공(경고 0, 오류 0). 테스트는 실행하지 않음.
+- 이번 단계 검증: `EventsTimeline`의 C# 블록을 Git 기준 원본과 문자 단위로 대조해 일치 확인, `dotnet build Monitoring.Blazor.csproj -c Release --no-restore` 성공(경고 0, 오류 0). 테스트는 실행하지 않음.
 - 최신 검증: Release 테스트 126개 통과, 전체 솔루션 빌드 경고 0개. EF Core·SQLite 10.0.16 및 Aspire AppHost SDK 13.6.5 갱신 후 세 프로젝트 모두 취약 패키지 없음. Docker Compose 구문과 DB healthy 의존성을 검증했다. 설정·관리자 사용자·계정·알림 이력 화면 분리 전후 C# 본문 일치, 분류 버튼 선택 상태의 접근성 속성, 홈 화면 partial 분리 전후 C# 본문 일치, SQL 진단 UI 추출 전후 마크업 일치(공백 제외), CSS 격리를 확인했다. 마이그레이션 정리 예외 보존 회귀 테스트와 SQL Server `tempdb` 스키마 잠금·이력 DDL도 확인했다. 앱 전체의 실제 SQL Server 마이그레이션 러너와 운영 DB는 별도 검증 대상이다.

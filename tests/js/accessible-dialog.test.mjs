@@ -45,6 +45,16 @@ test('Escape requests a state change so Blazor can close the dialog', () => {
   assert.deepEqual(closeRequests, ['OnQuestionTemplateDialogClosedAsync']);
 });
 
+test('dialog bindings can call a page-specific close callback', () => {
+  const { dialog, window, dotNet, closeRequests } = createDialogHarness();
+  assert.ok(window.accessibleDialog, 'dialog accessibility behavior is installed');
+  window.accessibleDialog.bind(dialog, dotNet, 'OnSqlAccessDialogClosedAsync');
+
+  dialog.dispatch('cancel', {});
+
+  assert.deepEqual(closeRequests, ['OnSqlAccessDialogClosedAsync']);
+});
+
 test('backdrop clicks close the dialog but clicks inside the content do not', () => {
   const { dialog, window, dotNet, closeRequests } = createDialogHarness();
   assert.ok(window.accessibleDialog, 'dialog accessibility behavior is installed');

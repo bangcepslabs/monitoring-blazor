@@ -67,7 +67,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
                             <button type="button" class="dashboard-menu-item" @onclick="ToggleAlertPanel">
                                 <i class="bi bi-bell me-2"></i>@Language.T("알림 규칙", "Alert rules")
                             </button>
-                            <button type="button" class="dashboard-menu-item" @onclick="ToggleSqlAccessPanel">
+                            <button type="button" class="dashboard-menu-item" @onclick="ToggleSqlAccessPanel" aria-expanded="@ShowSqlAccessPanel" aria-controls="sql-access-dialog">
                                 <i class="bi bi-database-lock me-2"></i>@Language.T("SQL 접근", "SQL access")
                             </button>
                             <a class="dashboard-menu-item" href="/admin/data-health" @onclick="CloseManageMenu">
@@ -594,109 +594,104 @@ else
     <p>@Language.T("호스트 데이터를 찾을 수 없습니다.", "Host data not found.")</p>
 }
 
-@if (ShowSqlAccessPanel)
-{
-    <div class="sql-modal-backdrop" @onclick="CloseSqlAccessPanel">
-        <div class="sql-modal" role="dialog" aria-modal="true" aria-labelledby="sql-access-title" @onclick:stopPropagation="true">
-            <div class="sql-modal-header">
-                <div>
-                    <div class="settings-kicker">@Language.T("설정", "Configuration")</div>
-                    <h2 id="sql-access-title">@Language.T("DB 연결 설정", "Database access")</h2>
-                    <div class="text-muted small">@Language.T("서버별 SQL 연결 정보를 한곳에서 관리합니다.", "Manage SQL connection settings for each server in one place.")</div>
+<dialog class="sql-modal" id="sql-access-dialog" aria-labelledby="sql-access-title" @ref="_sqlAccessDialog">
+    <div class="sql-modal-header">
+        <div>
+            <div class="settings-kicker">@Language.T("설정", "Configuration")</div>
+            <h2 id="sql-access-title">@Language.T("DB 연결 설정", "Database access")</h2>
+            <div class="text-muted small">@Language.T("서버별 SQL 연결 정보를 한곳에서 관리합니다.", "Manage SQL connection settings for each server in one place.")</div>
+        </div>
+        <button type="button" class="modal-close-button" aria-label="@Language.T("닫기", "Close")" autofocus @onclick="CloseSqlAccessPanel">&times;</button>
+    </div>
+    <div class="sql-modal-body">
+        <div class="row g-3">
+            <div class="col-12 col-xl-4">
+                <div class="list-group sql-host-list">
+                    @foreach (var host in OrderedHosts)
+                    {
+                        <button type="button"
+                                class="list-group-item list-group-item-action d-flex justify-content-between align-items-center @(string.Equals(SelectedSqlHost, host.Info.Hostname, StringComparison.OrdinalIgnoreCase) ? "active" : "")"
+                                @onclick="() => SelectSqlHost(host.Info.Hostname)">
+                            <span class="text-start">
+                                <span class="d-block">@host.Info.Hostname</span>
+                                <small class="opacity-75">@host.Info.Ip</small>
+                            </span>
+                            <span class="badge sql-status-badge @(host.IsOnline ? "sql-status-online" : "sql-status-offline")">
+                                @(host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline"))
+                            </span>
+                        </button>
+                    }
                 </div>
-                                    <button type="button" class="modal-close-button" aria-label="@Language.T("닫기", "Close")" @onclick="CloseSqlAccessPanel">&times;</button>
             </div>
-            <div class="sql-modal-body">
-                <div class="row g-3">
-                    <div class="col-12 col-xl-4">
-                        <div class="list-group sql-host-list">
-                            @foreach (var host in OrderedHosts)
-                            {
-                                <button type="button"
-                                        class="list-group-item list-group-item-action d-flex justify-content-between align-items-center @(string.Equals(SelectedSqlHost, host.Info.Hostname, StringComparison.OrdinalIgnoreCase) ? "active" : "")"
-                                        @onclick="() => SelectSqlHost(host.Info.Hostname)">
-                                    <span class="text-start">
-                                        <span class="d-block">@host.Info.Hostname</span>
-                                        <small class="opacity-75">@host.Info.Ip</small>
-                                    </span>
-                                    <span class="badge sql-status-badge @(host.IsOnline ? "sql-status-online" : "sql-status-offline")">
-                                        @(host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline"))
-                                    </span>
-                                </button>
-                            }
+            <div class="col-12 col-xl-8">
+                @if (SelectedSqlHost is null)
+                {
+                    <div class="text-muted">@Language.T("왼쪽 목록에서 서버를 선택하세요.", "Select a server from the list on the left.")</div>
+                }
+                else
+                {
+                    <div class="row g-2">
+                        <div class="col-12">
+                            <label class="form-label" for="sql-server-address">@Language.T("서버 주소", "Server address")</label>
+                            <input id="sql-server-address" class="form-control" @bind="SqlTargetSettings.Server" placeholder="127.0.0.1" />
                         </div>
-                    </div>
-                    <div class="col-12 col-xl-8">
-                        @if (SelectedSqlHost is null)
+                        <div class="col-6">
+                            <label class="form-label" for="sql-server-port">@Language.T("포트", "Port")</label>
+                            <input id="sql-server-port" class="form-control" type="number" @bind="SqlTargetSettings.Port" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label" for="sql-server-database">@Language.T("데이터베이스", "Database")</label>
+                            <input id="sql-server-database" class="form-control" @bind="SqlTargetSettings.Database" placeholder="master" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="sql-authentication">@Language.T("인증 방식", "Authentication")</label>
+                            <select id="sql-authentication" class="form-select" @bind="SqlIntegratedSecurityChoice">
+                                <option value="N">@Language.T("SQL 인증", "SQL authentication")</option>
+                                <option value="Y">@Language.T("Windows 통합 인증", "Windows integrated authentication")</option>
+                            </select>
+                        </div>
+                        @if (!SqlTargetSettings.IntegratedSecurity)
                         {
-                            <div class="text-muted">@Language.T("왼쪽 목록에서 서버를 선택하세요.", "Select a server from the list on the left.")</div>
-                        }
-                        else
-                        {
-                            <div class="row g-2">
-                                <div class="col-12">
-                                    <label class="form-label" for="sql-server-address">@Language.T("서버 주소", "Server address")</label>
-                                    <input id="sql-server-address" class="form-control" @bind="SqlTargetSettings.Server" placeholder="127.0.0.1" />
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label" for="sql-server-port">@Language.T("포트", "Port")</label>
-                                    <input id="sql-server-port" class="form-control" type="number" @bind="SqlTargetSettings.Port" />
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label" for="sql-server-database">@Language.T("데이터베이스", "Database")</label>
-                                    <input id="sql-server-database" class="form-control" @bind="SqlTargetSettings.Database" placeholder="master" />
-                                </div>
-                                <div class="col-12">
-                                    <label class="form-label" for="sql-authentication">@Language.T("인증 방식", "Authentication")</label>
-                                    <select id="sql-authentication" class="form-select" @bind="SqlIntegratedSecurityChoice">
-                                        <option value="N">@Language.T("SQL 인증", "SQL authentication")</option>
-                                        <option value="Y">@Language.T("Windows 통합 인증", "Windows integrated authentication")</option>
-                                    </select>
-                                </div>
-                                @if (!SqlTargetSettings.IntegratedSecurity)
-                                {
-                                    <div class="col-12">
-                                        <label class="form-label" for="sql-username">@Language.T("사용자 이름", "Username")</label>
-                                        <input id="sql-username" class="form-control" @bind="SqlTargetSettings.Username" autocomplete="off" />
-                                    </div>
-                                    <div class="col-12">
-                                        <label class="form-label" for="sql-password">@Language.T("비밀번호", "Password")</label>
-                                        <input id="sql-password" class="form-control" type="password" @bind="SqlTargetSettings.Password" autocomplete="new-password" />
-                                    </div>
-                                }
-                                <div class="col-6">
-                                    <label class="form-label" for="sql-encrypt">@Language.T("암호화", "Encrypt connection")</label>
-                                    <select id="sql-encrypt" class="form-select" @bind="SqlEncryptChoice">
-                                        <option value="Y">@Language.T("사용", "Enabled")</option>
-                                        <option value="N">@Language.T("사용 안 함", "Disabled")</option>
-                                    </select>
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label" for="sql-trust-certificate">@Language.T("서버 인증서 신뢰", "Trust server certificate")</label>
-                                    <select id="sql-trust-certificate" class="form-select" @bind="SqlTrustCertificateChoice">
-                                        <option value="Y">@Language.T("사용", "Enabled")</option>
-                                        <option value="N">@Language.T("사용 안 함", "Disabled")</option>
-                                    </select>
-                                </div>
-                                <div class="col-12">
-                                    <div class="text-muted small">@Language.T("이 서버의 SQL 연결 설정은 느린 쿼리, 블로킹 및 상위 I/O 조회에 사용됩니다.", "This server's SQL settings are used for slow-query, blocking, and top-I/O checks.")</div>
-                                </div>
-                                @if (!string.IsNullOrWhiteSpace(SqlTargetStatusMessage))
-                                {
-                                    <div class="col-12">
-                                        <div class="alert alert-secondary mb-0" role="status" aria-live="polite">@Language.Localize(SqlTargetStatusMessage)</div>
-                                    </div>
-                                }
+                            <div class="col-12">
+                                <label class="form-label" for="sql-username">@Language.T("사용자 이름", "Username")</label>
+                                <input id="sql-username" class="form-control" @bind="SqlTargetSettings.Username" autocomplete="off" />
                             </div>
-                            <div class="mt-3 d-flex gap-2 flex-wrap">
-                                <button class="btn btn-outline-secondary" @onclick="LoadSqlTargetSettingsAsync">@Language.T("다시 불러오기", "Reload")</button>
-                                <button class="btn btn-outline-warning" @onclick="ResetSqlTargetSettingsAsync">@Language.T("기본값으로 재설정", "Reset to defaults")</button>
-                                <button class="btn btn-primary" @onclick="SaveSqlTargetSettingsAsync" disabled="@IsSavingSqlTarget">@Language.T("저장", "Save")</button>
+                            <div class="col-12">
+                                <label class="form-label" for="sql-password">@Language.T("비밀번호", "Password")</label>
+                                <input id="sql-password" class="form-control" type="password" @bind="SqlTargetSettings.Password" autocomplete="new-password" />
+                            </div>
+                        }
+                        <div class="col-6">
+                            <label class="form-label" for="sql-encrypt">@Language.T("암호화", "Encrypt connection")</label>
+                            <select id="sql-encrypt" class="form-select" @bind="SqlEncryptChoice">
+                                <option value="Y">@Language.T("사용", "Enabled")</option>
+                                <option value="N">@Language.T("사용 안 함", "Disabled")</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label" for="sql-trust-certificate">@Language.T("서버 인증서 신뢰", "Trust server certificate")</label>
+                            <select id="sql-trust-certificate" class="form-select" @bind="SqlTrustCertificateChoice">
+                                <option value="Y">@Language.T("사용", "Enabled")</option>
+                                <option value="N">@Language.T("사용 안 함", "Disabled")</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <div class="text-muted small">@Language.T("이 서버의 SQL 연결 설정은 느린 쿼리, 블로킹 및 상위 I/O 조회에 사용됩니다.", "This server's SQL settings are used for slow-query, blocking, and top-I/O checks.")</div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(SqlTargetStatusMessage))
+                        {
+                            <div class="col-12">
+                                <div class="alert alert-secondary mb-0" role="status" aria-live="polite">@Language.Localize(SqlTargetStatusMessage)</div>
                             </div>
                         }
                     </div>
-                </div>
+                    <div class="mt-3 d-flex gap-2 flex-wrap">
+                        <button class="btn btn-outline-secondary" @onclick="LoadSqlTargetSettingsAsync">@Language.T("다시 불러오기", "Reload")</button>
+                        <button class="btn btn-outline-warning" @onclick="ResetSqlTargetSettingsAsync">@Language.T("기본값으로 재설정", "Reset to defaults")</button>
+                        <button class="btn btn-primary" @onclick="SaveSqlTargetSettingsAsync" disabled="@IsSavingSqlTarget">@Language.T("저장", "Save")</button>
+                    </div>
+                }
             </div>
         </div>
     </div>
-}
+</dialog>

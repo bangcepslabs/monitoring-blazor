@@ -34,6 +34,8 @@ public partial class Home
     private DateTime LastRefreshLocal { get; set; } = DateTime.Now;
     private bool ShowAlertPanel { get; set; } = false;
     private bool ShowSqlAccessPanel { get; set; } = false;
+    private ElementReference _sqlAccessDialog;
+    private DotNetObjectReference<Home>? _sqlDialogRef;
     private bool ShowManageMenu { get; set; } = false;
     private bool IsLoadingSlowQueries { get; set; }
     private bool IsLoadingBlockingQueries { get; set; }
@@ -214,6 +216,14 @@ public partial class Home
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            _sqlDialogRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("accessibleDialog.bind", _sqlAccessDialog, _sqlDialogRef, nameof(OnSqlAccessDialogClosedAsync));
+        }
+
+        await JS.InvokeVoidAsync("accessibleDialog.sync", _sqlAccessDialog, ShowSqlAccessPanel);
+
         if (!_settingsLoaded)
         {
             try
@@ -597,6 +607,18 @@ public partial class Home
     {
         ShowSqlAccessPanel = false;
     }
+
+    [JSInvokable]
+    public Task OnSqlAccessDialogClosedAsync() => InvokeAsync(() =>
+    {
+        if (!ShowSqlAccessPanel)
+        {
+            return;
+        }
+
+        ShowSqlAccessPanel = false;
+        StateHasChanged();
+    });
 
     private void ToggleManageMenu()
     {
@@ -1204,6 +1226,7 @@ public partial class Home
         _timerCts?.Cancel();
         _refreshTimer?.Dispose();
         _timerCts?.Dispose();
+        _sqlDialogRef?.Dispose();
     }
 
     private sealed class HistorySeries

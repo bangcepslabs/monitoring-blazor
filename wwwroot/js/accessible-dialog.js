@@ -2,14 +2,14 @@
   const boundDialogs = new WeakSet();
   const closeCallback = "OnQuestionTemplateDialogClosedAsync";
 
-  function bind(dialog, dotNetReference) {
+  function bind(dialog, dotNetReference, callbackName = closeCallback) {
     if (!dialog || boundDialogs.has(dialog)) {
       return;
     }
 
     boundDialogs.add(dialog);
     dialog.addEventListener("cancel", () => {
-      void dotNetReference.invokeMethodAsync(closeCallback);
+      void dotNetReference.invokeMethodAsync(callbackName);
     });
     dialog.addEventListener("click", (event) => {
       if (event.target !== dialog || !dialog.open) {
@@ -17,7 +17,7 @@
       }
 
       dialog.close();
-      void dotNetReference.invokeMethodAsync(closeCallback);
+      void dotNetReference.invokeMethodAsync(callbackName);
     });
   }
 

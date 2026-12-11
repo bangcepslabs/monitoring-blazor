@@ -31,6 +31,7 @@ public partial class LogParser
     private long AnalysisScopeRowCount { get; set; }
     private List<LogCountItem> CachedTopIpAccess { get; set; } = [];
     private object? _renderedTopIpChartSource;
+    private string? _renderedTopIpChartCanvasId;
     private long CachedUniqueIpCount { get; set; }
     private long CachedUniqueUrlCount { get; set; }
     private string? WorkspaceId { get; set; }
@@ -267,10 +268,12 @@ public partial class LogParser
         if (IsAnalysisReportCollapsed || !hasTopIps || string.IsNullOrWhiteSpace(AnalyzeMessage))
         {
             _renderedTopIpChartSource = null;
+            _renderedTopIpChartCanvasId = null;
             return;
         }
 
-        if (ReferenceEquals(_renderedTopIpChartSource, topIpSource))
+        var canvasId = IsCustomPromptReport ? "logParserTopIpChartCustom" : "logParserTopIpChart";
+        if (ReferenceEquals(_renderedTopIpChartSource, topIpSource) && _renderedTopIpChartCanvasId == canvasId)
             return;
 
         try
@@ -278,8 +281,11 @@ public partial class LogParser
             var topIps = IsWorkspaceMode
                 ? WorkspaceSummary!.TopIps.Select(item => new LogCountItem(item.Key, (int)Math.Min(item.Value, int.MaxValue))).ToList()
                 : CachedTopIpAccess;
-            if (await JS.InvokeAsync<bool>("logParserAnalysis.initTopIpChart", "logParserTopIpChart", topIps))
+            if (await JS.InvokeAsync<bool>("logParserAnalysis.initTopIpChart", canvasId, topIps))
+            {
                 _renderedTopIpChartSource = topIpSource;
+                _renderedTopIpChartCanvasId = canvasId;
+            }
         }
         catch
         {
@@ -1154,6 +1160,7 @@ public partial class LogParser
         var hasCustomQuestion = !string.IsNullOrWhiteSpace(AnalysisQuestion);
         var question = AnalysisQuestion.Trim();
         _renderedTopIpChartSource = null;
+        _renderedTopIpChartCanvasId = null;
         IsAnalyzing = true;
         IsCancellingAnalysis = false;
         AnalysisTrafficPaths = [];

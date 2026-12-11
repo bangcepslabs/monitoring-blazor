@@ -560,7 +560,7 @@
                                 <span class="analysis-ip-chart-card__badge">@Language.T("요청 수", "Requests")</span>
                             </div>
                             <div class="analysis-ip-chart-card__canvas-wrap">
-                                <canvas id="logParserTopIpChart" role="img" aria-label="@Language.T("IP 요청 상위 5개 차트", "Top 5 IP request chart")" aria-describedby="logParserTopIpChartDataCustom"></canvas>
+                                <canvas id="logParserTopIpChartCustom" role="img" aria-label="@Language.T("IP 요청 상위 5개 차트", "Top 5 IP request chart")" aria-describedby="logParserTopIpChartDataCustom"></canvas>
                             </div>
                             <ul id="logParserTopIpChartDataCustom" class="visually-hidden" aria-label="@Language.T("차트 데이터", "Chart data")">
                                 @foreach (var item in topIpAccess.Take(5))

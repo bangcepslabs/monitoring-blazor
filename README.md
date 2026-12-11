@@ -36,16 +36,9 @@ Health endpoints:
 설정 파일은 `appsettings.json`/`appsettings.Development.json`에 있습니다. `appsettings.private.json`은 Git에서 제외되지만 값 자체는 평문이므로 운영 비밀값은 환경 변수나 플랫폼 Secret 저장소로 주입하세요.
 
 필수 설정:
-- `ConnectionStrings:MonitoringDb`
+- `ConnectionStrings:MonitoringDb` — 배포에서는 `ConnectionStrings__MonitoringDb` 환경 변수나 플랫폼 Secret으로 주입합니다.
 
-예시:
-```json
-{
-  "ConnectionStrings": {
-    "MonitoringDb": "Server=localhost\\SQLEXPRESS;Database=MonitoringDb;User Id=appUser;Password=REPLACE_ME;TrustServerCertificate=True"
-  }
-}
-```
+Production 설정 파일에는 연결 문자열을 두지 않습니다. 값이 주입되지 않으면 앱은 DB 기능 없이 실행되며 `/health/ready`가 HTTP 503을 반환합니다.
 
 로컬 개발에서는 `appsettings.private.json`을 사용할 수 있습니다. 이 파일은 Git에 올라가지 않으며, `appsettings.private.example.json`을 복사해서 사용하면 됩니다.
 

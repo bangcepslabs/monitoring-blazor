@@ -684,7 +684,7 @@ else
                                 @if (!string.IsNullOrWhiteSpace(SqlTargetStatusMessage))
                                 {
                                     <div class="col-12">
-                                        <div class="alert alert-secondary mb-0">@Language.Localize(SqlTargetStatusMessage)</div>
+                                        <div class="alert alert-secondary mb-0" role="status" aria-live="polite">@Language.Localize(SqlTargetStatusMessage)</div>
                                     </div>
                                 }
                             </div>

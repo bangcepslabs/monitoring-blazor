@@ -337,7 +337,7 @@ static async Task<IResult> ProcessRegisterAsync(
                 catch (Exception sendEx)
                 {
                     await DeleteMemberAsync(dbFactory, member.Id, ct);
-                    await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "email_verification_send", false, sendEx.Message, ct);
+                    await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "email_verification_send", false, $"Email delivery failed ({sendEx.GetType().Name}).", ct);
                     return Results.Redirect($"/register?error=email_send_failed{returnUrlQuery(returnUrl)}");
                 }
             }
@@ -378,7 +378,7 @@ static async Task<IResult> ProcessRegisterAsync(
             catch (Exception sendEx)
             {
                 await DeleteMemberAsync(dbFactory, member.Id, ct);
-                await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "email_verification_send", false, sendEx.Message, ct);
+                await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "email_verification_send", false, $"Email delivery failed ({sendEx.GetType().Name}).", ct);
                 return Results.Redirect($"/register?error=email_send_failed{returnUrlQuery(returnUrl)}");
             }
         }

@@ -31,4 +31,10 @@ public sealed class MonitoringHealthState
         _workers.TryGetValue(workerName, out var snapshot)
             ? snapshot
             : new WorkerHealthSnapshot(null, null, null);
+
+    public bool IsReady(string workerName, TimeSpan maximumSuccessAge)
+    {
+        var lastSuccessUtc = Get(workerName).LastSuccessUtc;
+        return lastSuccessUtc is not null && DateTime.UtcNow - lastSuccessUtc.Value < maximumSuccessAge;
+    }
 }

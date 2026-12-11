@@ -30,4 +30,18 @@ public sealed class MonitoringHealthStateTests
         Assert.NotNull(snapshot.LastFailureUtc);
         Assert.Equal("collector unavailable", snapshot.LastError);
     }
+
+    [Fact]
+    public void IsReady_ReturnsOnlyFreshSuccessState()
+    {
+        var state = new MonitoringHealthState();
+
+        Assert.False(state.IsReady("server-monitor", TimeSpan.FromMinutes(1)));
+
+        state.MarkSuccess("server-monitor");
+        Assert.True(state.IsReady("server-monitor", TimeSpan.FromMinutes(1)));
+
+        state.MarkFailure("server-monitor", new InvalidOperationException("private connection details"));
+        Assert.True(state.IsReady("server-monitor", TimeSpan.FromMinutes(1)));
+    }
 }

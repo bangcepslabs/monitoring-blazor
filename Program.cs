@@ -215,9 +215,7 @@ app.MapGet("/health/ready", async (IDbContextFactory<MonitoringDbContext> dbFact
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var databaseReady = await db.Database.CanConnectAsync(ct);
         var hostCount = monitorState.GetSnapshot(TimeSpan.FromSeconds(15)).Count;
-        var serverMonitor = healthState.Get("server-monitor");
-        var serverMonitorReady = serverMonitor.LastSuccessUtc is not null &&
-            DateTime.UtcNow - serverMonitor.LastSuccessUtc.Value < TimeSpan.FromMinutes(1);
+        var serverMonitorReady = healthState.IsReady("server-monitor", TimeSpan.FromMinutes(1));
         var agentKeyConfigured = !string.IsNullOrWhiteSpace(configuration["Monitoring:Ingest:ApiKey"]);
         var ready = databaseReady && serverMonitorReady && agentKeyConfigured;
         if (!ready)
@@ -228,7 +226,7 @@ app.MapGet("/health/ready", async (IDbContextFactory<MonitoringDbContext> dbFact
                 database = databaseReady,
                 agentKeyConfigured,
                 hosts = hostCount,
-                workers = new { serverMonitor }
+                workers = new { serverMonitorReady }
             }, statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
@@ -238,7 +236,7 @@ app.MapGet("/health/ready", async (IDbContextFactory<MonitoringDbContext> dbFact
             database = true,
             agentKeyConfigured,
             hosts = hostCount,
-            workers = new { serverMonitor }
+            workers = new { serverMonitorReady }
         });
     }
     catch (Exception exception)

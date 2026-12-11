@@ -186,15 +186,15 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             else
             {
                 <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
+                    <table class="table table-sm align-middle mb-0" aria-label="@Language.T("최근 알림", "Recent Alerts")">
                         <thead>
                             <tr>
-                                <th>@Language.T("시간", "Time")</th>
-                                <th>@Language.T("호스트", "Host")</th>
-                                <th>@Language.T("항목", "Metric")</th>
-                                <th>@Language.T("값", "Value")</th>
-                                <th>@Language.T("메시지", "Message")</th>
-                                <th>@Language.T("상태", "Status")</th>
+                                <th scope="col">@Language.T("시간", "Time")</th>
+                                <th scope="col">@Language.T("호스트", "Host")</th>
+                                <th scope="col">@Language.T("항목", "Metric")</th>
+                                <th scope="col">@Language.T("값", "Value")</th>
+                                <th scope="col">@Language.T("메시지", "Message")</th>
+                                <th scope="col">@Language.T("상태", "Status")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -238,13 +238,13 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             else
             {
                 <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
+                    <table class="table table-sm align-middle mb-0" aria-label="@Language.T("최근 로그인 실패", "Recent Login Failures")">
                         <thead>
                             <tr>
-                                <th>@Language.T("시간", "Time")</th>
-                                <th>@Language.T("사용자", "User")</th>
-                                <th>@Language.T("사유", "Reason")</th>
-                                <th>IP</th>
+                                <th scope="col">@Language.T("시간", "Time")</th>
+                                <th scope="col">@Language.T("사용자", "User")</th>
+                                <th scope="col">@Language.T("사유", "Reason")</th>
+                                <th scope="col">IP</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -279,68 +279,68 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
                 <div class="alert-modal-body">
                     <div class="row g-2">
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("사용", "Enabled")</label>
-                            <input type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.Enabled" />
+                            <label class="form-label" for="alert-enabled">@Language.T("사용", "Enabled")</label>
+                            <input id="alert-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.Enabled" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">CPU %</label>
-                            <input class="form-control" type="number" @bind="AlertSettings.CpuThreshold" />
+                            <label class="form-label" for="cpu-threshold">CPU %</label>
+                            <input id="cpu-threshold" class="form-control" type="number" @bind="AlertSettings.CpuThreshold" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("CPU 임계값 유지 시간(분)", "CPU duration (min)")</label>
-                            <input class="form-control" type="number" @bind="AlertSettings.CpuDurationMinutes" />
+                            <label class="form-label" for="cpu-duration-minutes">@Language.T("CPU 임계값 유지 시간(분)", "CPU duration (min)")</label>
+                            <input id="cpu-duration-minutes" class="form-control" type="number" @bind="AlertSettings.CpuDurationMinutes" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("메모리 %", "Memory %")</label>
-                            <input class="form-control" type="number" @bind="AlertSettings.RamThreshold" />
+                            <label class="form-label" for="memory-threshold">@Language.T("메모리 %", "Memory %")</label>
+                            <input id="memory-threshold" class="form-control" type="number" @bind="AlertSettings.RamThreshold" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("디스크 %", "Disk %")</label>
-                            <input class="form-control" type="number" @bind="AlertSettings.DiskThreshold" />
+                            <label class="form-label" for="disk-threshold">@Language.T("디스크 %", "Disk %")</label>
+                            <input id="disk-threshold" class="form-control" type="number" @bind="AlertSettings.DiskThreshold" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("재알림 대기(분)", "Alert cooldown (min)")</label>
-                            <input class="form-control" type="number" @bind="AlertSettings.CooldownMinutes" />
+                            <label class="form-label" for="alert-cooldown-minutes">@Language.T("재알림 대기(분)", "Alert cooldown (min)")</label>
+                            <input id="alert-cooldown-minutes" class="form-control" type="number" @bind="AlertSettings.CooldownMinutes" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("복구 알림", "Recovery alerts")</label>
-                            <input type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.RecoveryEnabled" />
+                            <label class="form-label" for="recovery-enabled">@Language.T("복구 알림", "Recovery alerts")</label>
+                            <input id="recovery-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.RecoveryEnabled" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("복구 알림 대기(분)", "Recovery cooldown (min)")</label>
-                            <input class="form-control" type="number" @bind="AlertSettings.RecoveryCooldownMinutes" />
+                            <label class="form-label" for="recovery-cooldown-minutes">@Language.T("복구 알림 대기(분)", "Recovery cooldown (min)")</label>
+                            <input id="recovery-cooldown-minutes" class="form-control" type="number" @bind="AlertSettings.RecoveryCooldownMinutes" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("이상 징후 감지", "Anomaly detection")</label>
-                            <input type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.AnomalyEnabled" />
+                            <label class="form-label" for="anomaly-enabled">@Language.T("이상 징후 감지", "Anomaly detection")</label>
+                            <input id="anomaly-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.AnomalyEnabled" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("분석 구간", "Analysis window")</label>
-                            <input class="form-control" type="number" @bind="AlertSettings.AnomalyWindow" />
+                            <label class="form-label" for="anomaly-window">@Language.T("분석 구간", "Analysis window")</label>
+                            <input id="anomaly-window" class="form-control" type="number" @bind="AlertSettings.AnomalyWindow" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("표준편차", "Std. deviation")</label>
-                            <input class="form-control" type="number" step="0.1" @bind="AlertSettings.AnomalyStdDev" />
+                            <label class="form-label" for="anomaly-std-dev">@Language.T("표준편차", "Std. deviation")</label>
+                            <input id="anomaly-std-dev" class="form-control" type="number" step="0.1" @bind="AlertSettings.AnomalyStdDev" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("최소 변화량", "Minimum change")</label>
-                            <input class="form-control" type="number" step="0.1" @bind="AlertSettings.AnomalyMinDelta" />
+                            <label class="form-label" for="anomaly-min-delta">@Language.T("최소 변화량", "Minimum change")</label>
+                            <input id="anomaly-min-delta" class="form-control" type="number" step="0.1" @bind="AlertSettings.AnomalyMinDelta" />
                         </div>
                         <div class="col-12 col-md-2">
-                            <label class="form-label">@Language.T("이상 징후 알림 대기(분)", "Anomaly cooldown (min)")</label>
-                            <input class="form-control" type="number" @bind="AlertSettings.AnomalyCooldownMinutes" />
+                            <label class="form-label" for="anomaly-cooldown-minutes">@Language.T("이상 징후 알림 대기(분)", "Anomaly cooldown (min)")</label>
+                            <input id="anomaly-cooldown-minutes" class="form-control" type="number" @bind="AlertSettings.AnomalyCooldownMinutes" />
                         </div>
                         <div class="col-12 col-md-3">
-                            <label class="form-label">@Language.T("점검 시간", "Maintenance window")</label>
-                            <input type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.MaintenanceWindowEnabled" />
+                            <label class="form-label" for="maintenance-window-enabled">@Language.T("점검 시간", "Maintenance window")</label>
+                            <input id="maintenance-window-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.MaintenanceWindowEnabled" />
                         </div>
                         <div class="col-12 col-md-3">
-                            <label class="form-label">@Language.T("시작", "Start")</label>
-                            <input class="form-control" type="time" @bind="MaintenanceWindowStartValue" />
+                            <label class="form-label" for="maintenance-window-start">@Language.T("시작", "Start")</label>
+                            <input id="maintenance-window-start" class="form-control" type="time" @bind="MaintenanceWindowStartValue" />
                         </div>
                         <div class="col-12 col-md-3">
-                            <label class="form-label">@Language.T("종료", "End")</label>
-                            <input class="form-control" type="time" @bind="MaintenanceWindowEndValue" />
+                            <label class="form-label" for="maintenance-window-end">@Language.T("종료", "End")</label>
+                            <input id="maintenance-window-end" class="form-control" type="time" @bind="MaintenanceWindowEndValue" />
                         </div>
                     </div>
                     <div class="mt-3 d-flex gap-2">
@@ -536,8 +536,8 @@ else if (SelectedHost is not null)
                         </div>
                         <div class="dashboard-chart-toolbar">
                             <div>
-                                <label class="form-label mb-1">@Language.T("조회 기간", "Time range")</label>
-                                <select class="form-select" @bind="NetworkRangePreset" @bind:after="ApplyNetworkPresetAsync">
+                                <label class="form-label mb-1" for="network-range-preset">@Language.T("조회 기간", "Time range")</label>
+                                <select id="network-range-preset" class="form-select" @bind="NetworkRangePreset" @bind:after="ApplyNetworkPresetAsync">
                                     <option value="realtime">@Language.T("실시간", "Real time")</option>
                                     <option value="day">@Language.T("최근 24시간", "Last 24 hours")</option>
                                     <option value="week">@Language.T("최근 7일", "Last 7 days")</option>
@@ -567,8 +567,8 @@ else if (SelectedHost is not null)
                         </div>
                         <div class="dashboard-chart-toolbar">
                             <div>
-                                <label class="form-label mb-1">@Language.T("조회 기간", "Time range")</label>
-                                <select class="form-select" @bind="ResourceRangePreset" @bind:after="ApplyResourcePresetAsync">
+                                <label class="form-label mb-1" for="resource-range-preset">@Language.T("조회 기간", "Time range")</label>
+                                <select id="resource-range-preset" class="form-select" @bind="ResourceRangePreset" @bind:after="ApplyResourcePresetAsync">
                                     <option value="realtime">@Language.T("실시간", "Real time")</option>
                                     <option value="day">@Language.T("최근 24시간", "Last 24 hours")</option>
                                     <option value="week">@Language.T("최근 7일", "Last 7 days")</option>
@@ -635,20 +635,20 @@ else
                         {
                             <div class="row g-2">
                                 <div class="col-12">
-                                    <label class="form-label">@Language.T("서버 주소", "Server address")</label>
-                                    <input class="form-control" @bind="SqlTargetSettings.Server" placeholder="127.0.0.1" />
+                                    <label class="form-label" for="sql-server-address">@Language.T("서버 주소", "Server address")</label>
+                                    <input id="sql-server-address" class="form-control" @bind="SqlTargetSettings.Server" placeholder="127.0.0.1" />
                                 </div>
                                 <div class="col-6">
-                                    <label class="form-label">@Language.T("포트", "Port")</label>
-                                    <input class="form-control" type="number" @bind="SqlTargetSettings.Port" />
+                                    <label class="form-label" for="sql-server-port">@Language.T("포트", "Port")</label>
+                                    <input id="sql-server-port" class="form-control" type="number" @bind="SqlTargetSettings.Port" />
                                 </div>
                                 <div class="col-6">
-                                    <label class="form-label">@Language.T("데이터베이스", "Database")</label>
-                                    <input class="form-control" @bind="SqlTargetSettings.Database" placeholder="master" />
+                                    <label class="form-label" for="sql-server-database">@Language.T("데이터베이스", "Database")</label>
+                                    <input id="sql-server-database" class="form-control" @bind="SqlTargetSettings.Database" placeholder="master" />
                                 </div>
                                 <div class="col-12">
-                                    <label class="form-label">@Language.T("인증 방식", "Authentication")</label>
-                                    <select class="form-select" @bind="SqlIntegratedSecurityChoice">
+                                    <label class="form-label" for="sql-authentication">@Language.T("인증 방식", "Authentication")</label>
+                                    <select id="sql-authentication" class="form-select" @bind="SqlIntegratedSecurityChoice">
                                         <option value="N">@Language.T("SQL 인증", "SQL authentication")</option>
                                         <option value="Y">@Language.T("Windows 통합 인증", "Windows integrated authentication")</option>
                                     </select>
@@ -656,24 +656,24 @@ else
                                 @if (!SqlTargetSettings.IntegratedSecurity)
                                 {
                                     <div class="col-12">
-                                        <label class="form-label">@Language.T("사용자 이름", "Username")</label>
-                                        <input class="form-control" @bind="SqlTargetSettings.Username" autocomplete="off" />
+                                        <label class="form-label" for="sql-username">@Language.T("사용자 이름", "Username")</label>
+                                        <input id="sql-username" class="form-control" @bind="SqlTargetSettings.Username" autocomplete="off" />
                                     </div>
                                     <div class="col-12">
-                                        <label class="form-label">@Language.T("비밀번호", "Password")</label>
-                                        <input class="form-control" type="password" @bind="SqlTargetSettings.Password" autocomplete="new-password" />
+                                        <label class="form-label" for="sql-password">@Language.T("비밀번호", "Password")</label>
+                                        <input id="sql-password" class="form-control" type="password" @bind="SqlTargetSettings.Password" autocomplete="new-password" />
                                     </div>
                                 }
                                 <div class="col-6">
-                                    <label class="form-label">@Language.T("암호화", "Encrypt connection")</label>
-                                    <select class="form-select" @bind="SqlEncryptChoice">
+                                    <label class="form-label" for="sql-encrypt">@Language.T("암호화", "Encrypt connection")</label>
+                                    <select id="sql-encrypt" class="form-select" @bind="SqlEncryptChoice">
                                         <option value="Y">@Language.T("사용", "Enabled")</option>
                                         <option value="N">@Language.T("사용 안 함", "Disabled")</option>
                                     </select>
                                 </div>
                                 <div class="col-6">
-                                    <label class="form-label">@Language.T("서버 인증서 신뢰", "Trust server certificate")</label>
-                                    <select class="form-select" @bind="SqlTrustCertificateChoice">
+                                    <label class="form-label" for="sql-trust-certificate">@Language.T("서버 인증서 신뢰", "Trust server certificate")</label>
+                                    <select id="sql-trust-certificate" class="form-select" @bind="SqlTrustCertificateChoice">
                                         <option value="Y">@Language.T("사용", "Enabled")</option>
                                         <option value="N">@Language.T("사용 안 함", "Disabled")</option>
                                     </select>

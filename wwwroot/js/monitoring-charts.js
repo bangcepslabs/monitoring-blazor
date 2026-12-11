@@ -269,7 +269,6 @@ window.monitorCharts = (function () {
         hover: { mode: "index", intersect: false },
         plugins: {
           legend: { labels: { color: palette.text } },
-          zoom: { pan: { enabled: false }, zoom: { drag: { enabled: false }, wheel: { enabled: false } } },
           tooltip: {
             titleColor: palette.tooltipText, bodyColor: palette.tooltipText,
             backgroundColor: palette.tooltipBg,
@@ -351,9 +350,7 @@ window.monitorCharts = (function () {
   // ── public API ───────────────────────────────────────────────
   return {
     init: async function () {
-      await window.chartLoader.load({ zoom: true });
-      const zp = window.ChartZoom || window.chartjsPluginZoom;
-      if (zp && typeof Chart?.register === "function") { try { Chart.register(zp); } catch {} }
+      await window.chartLoader.load();
 
       const nc = document.getElementById("networkChart");
       const rc = document.getElementById("resourceChart");

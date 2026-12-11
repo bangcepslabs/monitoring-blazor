@@ -98,6 +98,7 @@ builder.Services.AddHttpClient(nameof(OllamaClient), client =>
 builder.Services.AddSingleton<SystemInfoCollector>();
 builder.Services.AddSingleton<AlertEvaluator>();
 builder.Services.AddSingleton<AlertDispatcher>();
+builder.Services.AddSingleton<AlertNotificationSender>();
 builder.Services.AddSingleton<AlertSuppressor>();
 builder.Services.AddSingleton<AlertSettingsRepository>();
 builder.Services.AddSingleton<SecuritySettingsRepository>();

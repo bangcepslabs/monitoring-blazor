@@ -40,6 +40,8 @@ Health endpoints:
 
 Production 설정 파일에는 연결 문자열을 두지 않습니다. 값이 주입되지 않으면 앱은 DB 기능 없이 실행되며 `/health/ready`가 HTTP 503을 반환합니다.
 
+운영 및 스테이징에서는 인증·세션 쿠키에 `Secure` 플래그를 강제하므로 HTTPS로 서비스해야 합니다. 개발 환경의 HTTP 실행은 기존 동작을 유지합니다.
+
 로컬 개발에서는 `appsettings.private.json`을 사용할 수 있습니다. 이 파일은 Git에 올라가지 않으며, `appsettings.private.example.json`을 복사해서 사용하면 됩니다.
 
 `appsettings.Development.json`, `appsettings.local.json`, `appsettings.private.json`은 publish 패키지에서 제외됩니다. 배포 설정과 비밀값은 환경 변수나 플랫폼 Secret 저장소로 주입하세요.

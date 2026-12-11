@@ -33,7 +33,14 @@ public sealed class AlertEvaluator(
         }
 
         var state = _states.GetOrAdd(info.Hostname, _ => new AlertState());
+        lock (state)
+        {
+            EvaluateState(info, settings, state, now);
+        }
+    }
 
+    private void EvaluateState(MonitoringInfo info, AlertSettings settings, AlertState state, DateTime now)
+    {
         var cpu = info.Dynamic.CpuInfo.Usage;
         var mem = info.Dynamic.MemoryInfo.Usage;
         var disk = info.Dynamic.DiskInfo.Percent;

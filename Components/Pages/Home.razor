@@ -20,6 +20,10 @@
 
 <PageTitle>OpsEye | @Language.T("대시보드", "Dashboard")</PageTitle>
 
+@{
+    var overviewCounts = CurrentHost == DashboardView ? GetDashboardOverviewCounts() : default;
+}
+
 <div class="dashboard-page-heading">
     <div>
         <div class="page-eyebrow">@Language.T("개요", "Overview")</div>
@@ -104,7 +108,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             <div class="card h-100 metric-card metric-card-compact">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("온라인 호스트", "Hosts Online")</div>
-                    <div class="metric-value">@Hosts.Count(x => x.IsOnline).ToString("N0")</div>
+                    <div class="metric-value">@overviewCounts.OnlineHosts.ToString("N0")</div>
                 </div>
             </div>
         </div>
@@ -112,7 +116,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             <div class="card h-100 metric-card metric-card-compact">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("오프라인 호스트", "Hosts Offline")</div>
-                    <div class="metric-value">@Hosts.Count(x => !x.IsOnline).ToString("N0")</div>
+                    <div class="metric-value">@overviewCounts.OfflineHosts.ToString("N0")</div>
                 </div>
             </div>
         </div>
@@ -120,7 +124,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             <div class="card h-100 metric-card metric-card-compact" title="@Language.T("주의: CPU 60% 이상, 메모리 75% 이상 또는 디스크 85% 이상", "Warning: CPU ≥60%, memory ≥75%, or disk usage ≥85%")" aria-label="@Language.T("주의 호스트: CPU 60% 이상, 메모리 75% 이상 또는 디스크 85% 이상", "Hosts warning: CPU ≥60%, memory ≥75%, or disk usage ≥85%")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("주의 호스트", "Hosts Warning")</div>
-                    <div class="metric-value">@Hosts.Count(x => IsWarning(x.Info)).ToString("N0")</div>
+                    <div class="metric-value">@overviewCounts.WarningHosts.ToString("N0")</div>
                 </div>
             </div>
         </div>
@@ -128,7 +132,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             <div class="card h-100 metric-card metric-card-compact" title="@Language.T("위험: CPU 85% 이상, 메모리 90% 이상 또는 디스크 95% 이상", "Critical: CPU ≥85%, memory ≥90%, or disk usage ≥95%")" aria-label="@Language.T("위험 호스트: CPU 85% 이상, 메모리 90% 이상 또는 디스크 95% 이상", "Hosts critical: CPU ≥85%, memory ≥90%, or disk usage ≥95%")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("위험 호스트", "Hosts Critical")</div>
-                    <div class="metric-value">@Hosts.Count(x => IsCritical(x.Info)).ToString("N0")</div>
+                    <div class="metric-value">@overviewCounts.CriticalHosts.ToString("N0")</div>
                 </div>
             </div>
         </div>
@@ -147,7 +151,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             <div class="card h-100 metric-card metric-link-card" role="button" tabindex="0" title="@Language.T("임계값 알림 이력 보기", "View threshold alert history")" @onclick="OpenAlertHistory" @onkeydown="HandleMetricCardKeyDown">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("임계값 알림", "Threshold Alerts")</div>
-                    <div class="metric-value">@RecentAlerts.Count(x => x.Type == AlertType.Threshold).ToString("N0")</div>
+                    <div class="metric-value">@overviewCounts.ThresholdAlerts.ToString("N0")</div>
                 </div>
             </div>
         </div>
@@ -155,7 +159,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             <div class="card h-100 metric-card metric-link-card" role="button" tabindex="0" title="@Language.T("복구 알림 이력 보기", "View recovery alert history")" @onclick="OpenAlertHistory" @onkeydown="HandleMetricCardKeyDown">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("복구 알림", "Recovery Alerts")</div>
-                    <div class="metric-value">@RecentAlerts.Count(x => x.Type == AlertType.Recovery).ToString("N0")</div>
+                    <div class="metric-value">@overviewCounts.RecoveryAlerts.ToString("N0")</div>
                 </div>
             </div>
         </div>
@@ -163,7 +167,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             <div class="card h-100 metric-card metric-link-card" role="button" tabindex="0" title="@Language.T("이상 징후 알림 이력 보기", "View anomaly alert history")" @onclick="OpenAlertHistory" @onkeydown="HandleMetricCardKeyDown">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("이상 징후 알림", "Anomaly Alerts")</div>
-                    <div class="metric-value">@RecentAlerts.Count(x => x.Type == AlertType.Anomaly).ToString("N0")</div>
+                    <div class="metric-value">@overviewCounts.AnomalyAlerts.ToString("N0")</div>
                 </div>
             </div>
         </div>

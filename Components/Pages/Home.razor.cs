@@ -69,6 +69,63 @@ public partial class Home
     private bool _pendingResourceChartUpdate;
     private bool IsChartLoading { get; set; }
     private ChartPanel SelectedChartPanel { get; set; } = ChartPanel.Network;
+    private readonly record struct DashboardOverviewCounts(
+        int OnlineHosts,
+        int OfflineHosts,
+        int WarningHosts,
+        int CriticalHosts,
+        int ThresholdAlerts,
+        int RecoveryAlerts,
+        int AnomalyAlerts);
+
+    private DashboardOverviewCounts GetDashboardOverviewCounts()
+    {
+        var onlineHosts = 0;
+        var offlineHosts = 0;
+        var warningHosts = 0;
+        var criticalHosts = 0;
+        foreach (var host in Hosts)
+        {
+            if (host.IsOnline)
+                onlineHosts++;
+            else
+                offlineHosts++;
+
+            if (IsWarning(host.Info))
+                warningHosts++;
+            if (IsCritical(host.Info))
+                criticalHosts++;
+        }
+
+        var thresholdAlerts = 0;
+        var recoveryAlerts = 0;
+        var anomalyAlerts = 0;
+        foreach (var alert in RecentAlerts)
+        {
+            switch (alert.Type)
+            {
+                case AlertType.Threshold:
+                    thresholdAlerts++;
+                    break;
+                case AlertType.Recovery:
+                    recoveryAlerts++;
+                    break;
+                case AlertType.Anomaly:
+                    anomalyAlerts++;
+                    break;
+            }
+        }
+
+        return new DashboardOverviewCounts(
+            onlineHosts,
+            offlineHosts,
+            warningHosts,
+            criticalHosts,
+            thresholdAlerts,
+            recoveryAlerts,
+            anomalyAlerts);
+    }
+
     private HostState? SelectedHost =>
         Hosts.FirstOrDefault(x => string.Equals(x.Info.Hostname, CurrentHost, StringComparison.OrdinalIgnoreCase));
     private IEnumerable<HostState> OrderedHosts => Hosts

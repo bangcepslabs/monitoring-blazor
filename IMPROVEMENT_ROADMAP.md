@@ -50,4 +50,5 @@
 - 이번 단계 검증: `IpAnalysis`의 C# 블록을 Git 기준 원본과 문자 단위로 대조해 일치 확인, `dotnet build Monitoring.Blazor.csproj -c Release --no-restore` 성공(경고 0, 오류 0). 테스트는 실행하지 않음.
 - 이번 단계 검증: `AdminAudit`의 C# 블록을 Git 기준 원본과 문자 단위로 대조해 일치 확인, `dotnet build Monitoring.Blazor.csproj -c Release --no-restore` 성공(경고 0, 오류 0). 테스트는 실행하지 않음.
 - 이번 단계 검증: `EventsTimeline`의 C# 블록을 Git 기준 원본과 문자 단위로 대조해 일치 확인, `dotnet build Monitoring.Blazor.csproj -c Release --no-restore` 성공(경고 0, 오류 0). 테스트는 실행하지 않음.
+- 통합 검증: `dotnet build monitoring-blazor.sln -c Release --no-restore` 성공(Blazor·Tests·AppHost 빌드, 경고 0, 오류 0). 두 타임라인은 심각도 정렬/필터와 사용자별 필터 저장 기능이 달라 병합 전 추가 설계가 필요하다.
 - 최신 검증: Release 테스트 126개 통과, 전체 솔루션 빌드 경고 0개. EF Core·SQLite 10.0.16 및 Aspire AppHost SDK 13.6.5 갱신 후 세 프로젝트 모두 취약 패키지 없음. Docker Compose 구문과 DB healthy 의존성을 검증했다. 설정·관리자 사용자·계정·알림 이력 화면 분리 전후 C# 본문 일치, 분류 버튼 선택 상태의 접근성 속성, 홈 화면 partial 분리 전후 C# 본문 일치, SQL 진단 UI 추출 전후 마크업 일치(공백 제외), CSS 격리를 확인했다. 마이그레이션 정리 예외 보존 회귀 테스트와 SQL Server `tempdb` 스키마 잠금·이력 DDL도 확인했다. 앱 전체의 실제 SQL Server 마이그레이션 러너와 운영 DB는 별도 검증 대상이다.

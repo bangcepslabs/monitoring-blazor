@@ -5,6 +5,7 @@ using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using System.Text.Json;
 
 namespace Monitoring.Blazor.Components.Pages;
 
@@ -62,7 +63,6 @@ public partial class Home
     private List<AlertEventEntity> RecentAlerts { get; set; } = [];
     private HashSet<string> AcknowledgedAlerts { get; } = new(StringComparer.OrdinalIgnoreCase);
     private List<MemberLoginAttemptEntity> RecentLoginFailures { get; set; } = [];
-    private HttpClient? _http;
     private bool _settingsLoaded;
     private bool _uiPreferencesLoaded;
     private bool _pendingNetworkChartUpdate;
@@ -124,7 +124,6 @@ public partial class Home
     protected override async Task OnInitializedAsync()
     {
         MonitorState.Changed += OnStateChanged;
-        _http = new HttpClient { BaseAddress = new Uri(NavigationManager.BaseUri) };
         await InitializeDashboardAsync();
         StartRefreshLoop();
     }
@@ -669,11 +668,6 @@ public partial class Home
 
     private async Task LoadHistoryAsync(string host, int? windowMinutesOverride = null)
     {
-        if (_http is null)
-        {
-            return;
-        }
-
         var windowMinutes = windowMinutesOverride ?? Configuration.GetValue<int?>("Monitoring:History:WindowMinutes") ?? DefaultHistoryWindowMinutes;
         if (windowMinutes <= 0)
         {
@@ -683,7 +677,7 @@ public partial class Home
         try
         {
             var url = $"api/monitor/history?hostname={Uri.EscapeDataString(host)}&minutes={windowMinutes}";
-            var response = await _http.GetFromJsonAsync<HistoryResponse>(url);
+            var response = await GetJsonFromBrowserAsync<HistoryResponse>(url);
             if (response?.Data is null)
             {
                 return;
@@ -811,11 +805,6 @@ public partial class Home
 
     private async Task SaveAlertSettings()
     {
-        if (_http is null)
-        {
-            return;
-        }
-
         try
         {
             AlertSettingsRepository.Save(AlertSettings);
@@ -936,7 +925,7 @@ public partial class Home
 
     private async Task LoadSlowQueries()
     {
-        if (_http is null || SelectedHost is null)
+        if (SelectedHost is null)
         {
             return;
         }
@@ -965,7 +954,7 @@ public partial class Home
 
     private async Task LoadBlockingQueries()
     {
-        if (_http is null || SelectedHost is null)
+        if (SelectedHost is null)
         {
             return;
         }
@@ -994,7 +983,7 @@ public partial class Home
 
     private async Task LoadTopIoQueries()
     {
-        if (_http is null || SelectedHost is null)
+        if (SelectedHost is null)
         {
             return;
         }
@@ -1023,30 +1012,41 @@ public partial class Home
 
     private async Task<(List<T>? Data, string? Error)> FetchListAsync<T>(string url)
     {
-        if (_http is null)
-        {
-            return (null, "HTTP client not ready.");
-        }
-
         try
         {
-            using var response = await _http.GetAsync(url);
-            if (!response.IsSuccessStatusCode)
+            var response = await JS.InvokeAsync<BrowserApiResponse>("monitorSettings.getJson", url);
+            if (!response.Ok)
             {
-                var body = await response.Content.ReadAsStringAsync();
-                var message = string.IsNullOrWhiteSpace(body)
-                    ? $"Request failed: {(int)response.StatusCode}"
-                    : body;
+                var message = string.IsNullOrWhiteSpace(response.Body)
+                    ? $"Request failed: {response.Status}"
+                    : response.Body;
                 return (null, message);
             }
 
-            var data = await response.Content.ReadFromJsonAsync<List<T>>();
+            var data = string.IsNullOrWhiteSpace(response.Body)
+                ? null
+                : JsonSerializer.Deserialize<List<T>>(response.Body, JsonSerializerOptions.Web);
             return (data ?? [], null);
         }
         catch (Exception ex)
         {
             return (null, ex.Message);
         }
+    }
+
+    private async Task<T?> GetJsonFromBrowserAsync<T>(string url)
+    {
+        var response = await JS.InvokeAsync<BrowserApiResponse>("monitorSettings.getJson", url);
+        if (!response.Ok)
+        {
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(response.Body)
+                ? $"Request failed: {response.Status}"
+                : response.Body);
+        }
+
+        return string.IsNullOrWhiteSpace(response.Body)
+            ? default
+            : JsonSerializer.Deserialize<T>(response.Body, JsonSerializerOptions.Web);
     }
 
     private static bool IsWarning(MonitoringInfo info)
@@ -1153,6 +1153,8 @@ public partial class Home
         public int WindowMinutes { get; set; }
         public List<HistoryRow> Data { get; set; } = [];
     }
+
+    private sealed record BrowserApiResponse(bool Ok, int Status, string? Body);
 
     private sealed class HistoryRow
     {

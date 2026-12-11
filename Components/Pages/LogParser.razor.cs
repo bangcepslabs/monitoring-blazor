@@ -1,8 +1,6 @@
 using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
 using Microsoft.EntityFrameworkCore;
-using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
@@ -13,7 +11,6 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class LogParser
 {
-private HttpClient? _http;
     private bool IsRunningExport { get; set; }
     private string? ExportMessage { get; set; }
     private bool IsAnalyzing { get; set; }
@@ -311,8 +308,7 @@ private HttpClient? _http;
     {
         try
         {
-            using var client = CreateAnalysisClient();
-            var settings = await client.GetFromJsonAsync<LogAnalysisRuntimeSettings>("api/runtime/log-analysis-rules");
+            var settings = await GetJsonFromBrowserAsync<LogAnalysisRuntimeSettings>("api/runtime/log-analysis-rules");
             LogAnalysisSettings = settings ?? new LogAnalysisRuntimeSettings();
             _analysisPayloadBuilder = null;
         }
@@ -327,8 +323,7 @@ private HttpClient? _http;
     {
         try
         {
-            using var client = CreateAnalysisClient();
-            var items = await client.GetFromJsonAsync<List<OllamaAnalysisEntry>>("api/ollama/history?take=8");
+            var items = await GetJsonFromBrowserAsync<List<OllamaAnalysisEntry>>("api/ollama/history?take=8");
             RecentAnalysisEntries = items ?? [];
         }
         catch
@@ -1117,9 +1112,19 @@ private HttpClient? _http;
         ExportMessage = null;
         try
         {
-            _http ??= new HttpClient { BaseAddress = new Uri(NavigationManager.BaseUri) };
-            var response = await _http.PostAsync("api/log-export/run", null);
-            var payload = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>();
+            var response = await JS.InvokeAsync<BrowserApiResponse>(
+                "monitorSettings.postJson", "api/log-export/run", new { }, null);
+            if (!response.Ok)
+            {
+                ExportMessage = string.IsNullOrWhiteSpace(response.Body)
+                    ? $"Request failed: {response.Status}"
+                    : response.Body;
+                return;
+            }
+
+            var payload = string.IsNullOrWhiteSpace(response.Body)
+                ? null
+                : JsonSerializer.Deserialize<Dictionary<string, string>>(response.Body, JsonSerializerOptions.Web);
             ExportMessage = payload?.GetValueOrDefault("message");
         }
         catch (Exception ex)
@@ -1339,15 +1344,19 @@ private HttpClient? _http;
         }
     }
 
-    private HttpClient CreateAnalysisClient()
+    private async Task<T?> GetJsonFromBrowserAsync<T>(string endpoint)
     {
-        var timeoutSeconds = Configuration.GetValue("Monitoring:Ollama:TimeoutSeconds", 300);
-        var timeout = TimeSpan.FromSeconds(Math.Max(timeoutSeconds + 120, 600));
-        return new HttpClient
+        var response = await JS.InvokeAsync<BrowserApiResponse>("monitorSettings.getJson", endpoint);
+        if (!response.Ok)
         {
-            BaseAddress = new Uri(NavigationManager.BaseUri),
-            Timeout = timeout
-        };
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(response.Body)
+                ? $"Request failed: {response.Status}"
+                : response.Body);
+        }
+
+        return string.IsNullOrWhiteSpace(response.Body)
+            ? default
+            : JsonSerializer.Deserialize<T>(response.Body, JsonSerializerOptions.Web);
     }
 
     private async Task SaveOllamaPreferenceAsync()

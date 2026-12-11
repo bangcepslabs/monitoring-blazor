@@ -37,8 +37,8 @@
                 <form method="post" action="/auth/two-factor" class="d-grid gap-3">
                     <input type="hidden" name="returnUrl" value="@_returnUrl" />
                     <div>
-                        <label class="form-label">@Language.T("계정", "Account")</label>
-                        <input class="form-control" value="@(_pendingUserName ?? "-")" disabled />
+                        <label class="form-label" for="two-factor-account">@Language.T("계정", "Account")</label>
+                        <input id="two-factor-account" class="form-control" value="@(_pendingUserName ?? "-")" disabled />
                     </div>
                     <div>
                         <label class="form-label" for="two-factor-code">@Language.T("인증 코드", "Verification code")</label>

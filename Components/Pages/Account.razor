@@ -58,12 +58,12 @@
                             <input id="profile-display-name" class="form-control" @bind="_currentDisplayName" />
                         </div>
                         <div class="col-12 col-md-6">
-                            <label class="form-label">@Language.T("가입일", "Created")</label>
-                            <input class="form-control" value="@(_currentMember?.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")" disabled />
+                            <label class="form-label" for="profile-created">@Language.T("가입일", "Created")</label>
+                            <input id="profile-created" class="form-control" value="@(_currentMember?.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")" disabled />
                         </div>
                         <div class="col-12 col-md-6">
-                            <label class="form-label">@Language.T("최근 로그인", "Last login")</label>
-                            <input class="form-control" value="@(_currentMember?.LastLoginUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")" disabled />
+                            <label class="form-label" for="profile-last-login">@Language.T("최근 로그인", "Last login")</label>
+                            <input id="profile-last-login" class="form-control" value="@(_currentMember?.LastLoginUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")" disabled />
                         </div>
                     </div>
 

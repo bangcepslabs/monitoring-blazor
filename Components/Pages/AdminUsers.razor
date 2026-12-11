@@ -181,27 +181,27 @@
 
                         <div class="row g-3">
                             <div class="col-12 col-md-4">
-                                <label class="form-label">@Language.T("로그인 실패 횟수", "Failed logins")</label>
-                                <input class="form-control" value="@_selectedMember.FailedLoginCount" disabled />
+                                <label class="form-label" for="selected-failed-login-count">@Language.T("로그인 실패 횟수", "Failed logins")</label>
+                                <input id="selected-failed-login-count" class="form-control" value="@_selectedMember.FailedLoginCount" disabled />
                             </div>
                             <div class="col-12 col-md-4">
-                                <label class="form-label">@Language.T("최근 로그인 실패", "Last failed login")</label>
-                                <input class="form-control" value="@(_selectedMember.LastFailedLoginUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")" disabled />
+                                <label class="form-label" for="selected-last-failed-login">@Language.T("최근 로그인 실패", "Last failed login")</label>
+                                <input id="selected-last-failed-login" class="form-control" value="@(_selectedMember.LastFailedLoginUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")" disabled />
                             </div>
                             <div class="col-12 col-md-4">
-                                <label class="form-label">@Language.T("잠금 해제 시각", "Locked until")</label>
-                                <input class="form-control" value="@(_selectedMember.LockoutUntilUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")" disabled />
+                                <label class="form-label" for="selected-lockout-until">@Language.T("잠금 해제 시각", "Locked until")</label>
+                                <input id="selected-lockout-until" class="form-control" value="@(_selectedMember.LockoutUntilUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")" disabled />
                             </div>
                         </div>
 
                         <div class="row g-3">
                             <div class="col-12 col-md-6">
-                                <label class="form-label">@Language.T("2차 인증", "Two-factor authentication")</label>
-                                <input class="form-control" value="@(_selectedMember.TwoFactorEnabled ? Language.T("사용", "Enabled") : Language.T("사용 안 함", "Disabled"))" disabled />
+                                <label class="form-label" for="selected-two-factor-enabled">@Language.T("2차 인증", "Two-factor authentication")</label>
+                                <input id="selected-two-factor-enabled" class="form-control" value="@(_selectedMember.TwoFactorEnabled ? Language.T("사용", "Enabled") : Language.T("사용 안 함", "Disabled"))" disabled />
                             </div>
                             <div class="col-12 col-md-6">
-                                <label class="form-label">@Language.T("활성화 시각", "Enabled at")</label>
-                                <input class="form-control" value="@(_selectedMember.TwoFactorEnabledUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")" disabled />
+                                <label class="form-label" for="selected-two-factor-enabled-at">@Language.T("활성화 시각", "Enabled at")</label>
+                                <input id="selected-two-factor-enabled-at" class="form-control" value="@(_selectedMember.TwoFactorEnabledUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")" disabled />
                             </div>
                         </div>
 

@@ -56,14 +56,27 @@ internal sealed class LogAnalysisPayloadBuilder
         var analyzedCount = analyzedRows.Count;
         var excludedPatterns = _detectionRules.AnalysisExcludedIpPatterns.ToArray();
 
-        var ipStats = analyzedRows
+        var topIpStats = new PriorityQueue<ScoredIpItem, ScoredIpItem>(ScoredIpWorstFirstComparer.Instance);
+        foreach (var group in analyzedRows
             .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
-            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => { cancellationToken.ThrowIfCancellationRequested(); return BuildScoredIp(g.Key, g.ToList(), analyzedCount); })
-            .OrderByDescending(x => x.Score)
-            .ThenByDescending(x => x.RequestCount)
-            .ThenBy(x => x.Ip, StringComparer.OrdinalIgnoreCase)
-            .Take(50)
+            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var candidate = BuildScoredIp(group.Key, group.ToList(), analyzedCount);
+            if (topIpStats.Count < 50)
+            {
+                topIpStats.Enqueue(candidate, candidate);
+            }
+            else if (ScoredIpBestFirstComparer.Instance.Compare(candidate, topIpStats.Peek()) < 0)
+            {
+                topIpStats.Dequeue();
+                topIpStats.Enqueue(candidate, candidate);
+            }
+        }
+
+        var ipStats = topIpStats.UnorderedItems
+            .Select(item => item.Element)
+            .OrderBy(item => item, ScoredIpBestFirstComparer.Instance)
             .ToList();
 
         var urlAttackDetails = BuildUrlAttackDetails(analyzedRows, 30);
@@ -566,6 +579,34 @@ internal sealed class LogAnalysisPayloadBuilder
         return DateTime.TryParseExact(value, LogTimestampFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var timestamp)
             ? timestamp
             : null;
+    }
+
+    private sealed class ScoredIpBestFirstComparer : IComparer<ScoredIpItem>
+    {
+        public static ScoredIpBestFirstComparer Instance { get; } = new();
+
+        public int Compare(ScoredIpItem? left, ScoredIpItem? right)
+        {
+            if (ReferenceEquals(left, right)) return 0;
+            if (left is null) return 1;
+            if (right is null) return -1;
+
+            var comparison = right.Score.CompareTo(left.Score);
+            if (comparison != 0) return comparison;
+
+            comparison = right.RequestCount.CompareTo(left.RequestCount);
+            return comparison != 0
+                ? comparison
+                : StringComparer.OrdinalIgnoreCase.Compare(left.Ip, right.Ip);
+        }
+    }
+
+    private sealed class ScoredIpWorstFirstComparer : IComparer<ScoredIpItem>
+    {
+        public static ScoredIpWorstFirstComparer Instance { get; } = new();
+
+        public int Compare(ScoredIpItem? left, ScoredIpItem? right) =>
+            ScoredIpBestFirstComparer.Instance.Compare(right, left);
     }
 
     private static List<IpRepeatItem> BuildIpRepeats(List<ParsedLogRow> rows, Func<ParsedLogRow, string> selector, int take)

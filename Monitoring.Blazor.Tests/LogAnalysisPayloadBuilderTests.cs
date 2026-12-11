@@ -96,4 +96,34 @@ public sealed class LogAnalysisPayloadBuilderTests
         Assert.Equal(2, result.PeakSameUrlRequestsPerFiveMinutes);
         Assert.Equal(4, result.PeakSameUrlRequestsPerFifteenMinutes);
     }
+
+    [Fact]
+    public void Build_KeepsHighestScoredIpsAndOrdersTiesByAddress()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
+        var rows = Enumerable.Range(1, 50)
+            .Reverse()
+            .Select(index => new ParsedLogRow
+            {
+                Ip = $"192.0.2.{index:D2}",
+                Uri = "/wp-admin/login",
+                Status = "404",
+                Referrer = "-"
+            })
+            .Append(new ParsedLogRow
+            {
+                Ip = "192.0.2.51",
+                Uri = "/web.config",
+                Status = "404",
+                Referrer = "-"
+            })
+            .ToList();
+
+        var result = builder.Build(rows, CancellationToken.None);
+
+        Assert.Equal("192.0.2.51", result.ScoredIps[0].Ip);
+        Assert.Equal(
+            Enumerable.Range(1, 14).Select(index => $"192.0.2.{index:D2}"),
+            result.ScoredIps.Skip(1).Select(item => item.Ip));
+    }
 }

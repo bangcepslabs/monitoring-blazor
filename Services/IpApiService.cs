@@ -12,6 +12,7 @@ public sealed class IpApiService
 {
     private const int MaxRequestsPerMinute = 40;
     private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MaxProviderRateLimitDelay = TimeSpan.FromHours(1);
     private static readonly TimeSpan SuccessCacheDuration = TimeSpan.FromHours(24);
     private static readonly TimeSpan FailureCacheDuration = TimeSpan.FromMinutes(5);
     private static readonly SemaphoreSlim RateGate = new(1, 1);
@@ -180,22 +181,13 @@ public sealed class IpApiService
 
     private static async Task UpdateProviderRateLimitAsync(HttpResponseMessage response)
     {
-        var isExhausted = response.StatusCode == HttpStatusCode.TooManyRequests ||
-            (TryGetHeaderInteger(response, "X-Rl", out var remaining) && remaining == 0);
-        if (!isExhausted)
+        var delay = GetProviderRateLimitDelay(response);
+        if (delay == TimeSpan.Zero)
         {
             return;
         }
 
-        var delaySeconds = TryGetHeaderInteger(response, "X-Ttl", out var ttlSeconds) && ttlSeconds >= 0
-            ? Math.Min(ttlSeconds, (int)RateWindow.TotalSeconds)
-            : (int)RateWindow.TotalSeconds;
-        if (delaySeconds == 0)
-        {
-            return;
-        }
-
-        var pauseUntilUtc = DateTimeOffset.UtcNow.AddSeconds(delaySeconds);
+        var pauseUntilUtc = DateTimeOffset.UtcNow.Add(delay);
 
         await RateGate.WaitAsync();
         try
@@ -209,6 +201,23 @@ public sealed class IpApiService
         {
             RateGate.Release();
         }
+    }
+
+    internal static TimeSpan GetProviderRateLimitDelay(HttpResponseMessage response)
+    {
+        var isExhausted = response.StatusCode == HttpStatusCode.TooManyRequests ||
+            (TryGetHeaderInteger(response, "X-Rl", out var remaining) && remaining == 0);
+        if (!isExhausted)
+        {
+            return TimeSpan.Zero;
+        }
+
+        if (!TryGetHeaderInteger(response, "X-Ttl", out var ttlSeconds) || ttlSeconds < 0)
+        {
+            return RateWindow;
+        }
+
+        return TimeSpan.FromSeconds(Math.Min(ttlSeconds, MaxProviderRateLimitDelay.TotalSeconds));
     }
 
     private static bool TryGetHeaderInteger(HttpResponseMessage response, string name, out int value)

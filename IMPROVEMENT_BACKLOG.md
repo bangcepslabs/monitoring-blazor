@@ -59,6 +59,7 @@
 
 - `IpApiService`는 조회 대상 IP를 URL 경로에 넣어 `http://ip-api.com`으로 전송합니다. provider의 무료 endpoint는 HTTPS를 제공하지 않고 상업적 사용을 금지하며, 분당 45회 한도와 `X-Rl`·`X-Ttl` 응답 헤더 준수를 명시합니다.
 - 진행: 응답 `X-Rl: 0`이면 `X-Ttl` 초까지 후속 조회를 멈추고, 429 또는 잘못된/누락된 TTL은 보수적으로 60초 대기하도록 했습니다. 회귀 테스트에서 기존 동작은 1초 제한을 무시해 실패했고, 수정 후 후속 요청이 대기하는 것을 확인했습니다. 전체 Release 테스트 330/330, 빌드 경고·오류 0, C# 서식 검증을 통과했습니다.
+- 진행: `X-Ttl`이 60초보다 길 때 이를 임의로 줄이지 않도록 수정했습니다. provider 문서에 반복 초과 차단이 최대 1시간이라고 명시되어 있어, 유효 TTL은 최대 1시간까지 반영하고 잘못되거나 누락된 TTL은 60초 fallback을 유지합니다. TTL 61초·1시간·2시간(상한), fallback, 제한 미소진 동작의 단위 테스트를 추가했습니다.
 - 남음: 운영 사용의 상업성·데이터 전송 조건에 맞는 provider를 선택해야 합니다. 무료 endpoint가 운영 용도에 적합한지 확인되지 않았으며, HTTPS·상업 이용이 필요하면 유료 provider, 다른 허용 provider, 또는 로컬 GeoIP 데이터베이스 중 하나를 결정해야 합니다.
 - 근거: [ip-api JSON endpoint limits and HTTPS](https://ip-api.com/docs/api:json), [ip-api terms of service](https://ip-api.com/docs/legal)
 

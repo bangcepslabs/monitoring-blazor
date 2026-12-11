@@ -54,6 +54,40 @@ public sealed class IpApiServiceTests
         Assert.True(requestTimes[1] - requestTimes[0] >= TimeSpan.FromMilliseconds(800));
     }
 
+    [Theory]
+    [InlineData("61", 61)]
+    [InlineData("3600", 3600)]
+    [InlineData("7200", 3600)]
+    public void GetProviderRateLimitDelay_UsesProviderTtlUpToOneHour(string ttl, int expectedSeconds)
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        response.Headers.TryAddWithoutValidation("X-Ttl", ttl);
+
+        var delay = IpApiService.GetProviderRateLimitDelay(response);
+
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), delay);
+    }
+
+    [Fact]
+    public void GetProviderRateLimitDelay_UsesFallbackForMissingOrInvalidTtl()
+    {
+        using var missing = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        using var invalid = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        invalid.Headers.TryAddWithoutValidation("X-Ttl", "invalid");
+
+        Assert.Equal(TimeSpan.FromMinutes(1), IpApiService.GetProviderRateLimitDelay(missing));
+        Assert.Equal(TimeSpan.FromMinutes(1), IpApiService.GetProviderRateLimitDelay(invalid));
+    }
+
+    [Fact]
+    public void GetProviderRateLimitDelay_ReturnsZeroWhenProviderHasCapacity()
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.OK);
+        response.Headers.TryAddWithoutValidation("X-Rl", "2");
+
+        Assert.Equal(TimeSpan.Zero, IpApiService.GetProviderRateLimitDelay(response));
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public List<Uri> RequestUris { get; } = [];

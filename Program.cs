@@ -100,7 +100,9 @@ builder.Services.AddSingleton<SystemInfoCollector>();
 builder.Services.AddSingleton<AlertEvaluator>();
 builder.Services.AddSingleton<AlertDispatcher>();
 builder.Services.AddSingleton<AlertNotificationSender>();
+builder.Services.AddSingleton<IAlertNotificationSender>(services => services.GetRequiredService<AlertNotificationSender>());
 builder.Services.AddSingleton<AlertPersistenceService>();
+builder.Services.AddSingleton<AlertNotificationOutboxProcessor>();
 builder.Services.AddSingleton<AlertSuppressor>();
 builder.Services.AddSingleton<AlertSettingsRepository>();
 builder.Services.AddSingleton<SecuritySettingsRepository>();
@@ -144,6 +146,7 @@ builder.Services.AddDbContextFactory<MonitoringDbContext>(options =>
 builder.Services.AddHostedService<ServerMonitorWorker>();
 builder.Services.AddHostedService<MonitoringSnapshotWorker>();
 builder.Services.AddHostedService<AlertWorker>();
+builder.Services.AddHostedService<AlertNotificationOutboxWorker>();
 builder.Services.AddHostedService<AgentConnectivityWorker>();
 builder.Services.AddHostedService<ApiMetricsPersistenceWorker>();
 builder.Services.AddHostedService<DataRetentionWorker>();
@@ -170,6 +173,7 @@ using (var scope = app.Services.CreateScope())
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureMonitoringRetentionIndexes);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureApiMetricBucketsTable);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertIdempotency);
+        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertNotificationOutbox);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertAcknowledgementColumns);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertSuppressionsTable);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureLogIpDailyStatsTable);

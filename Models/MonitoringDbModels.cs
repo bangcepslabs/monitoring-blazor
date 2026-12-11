@@ -37,6 +37,20 @@ public sealed class AlertEventEntity
     public string? AcknowledgedBy { get; set; }
 }
 
+public sealed class AlertNotificationOutboxEntity
+{
+    public long Id { get; set; }
+    public Guid AlertId { get; set; }
+    public string Channel { get; set; } = string.Empty;
+    public string PayloadJson { get; set; } = string.Empty;
+    public int AttemptCount { get; set; }
+    public DateTime NextAttemptUtc { get; set; }
+    public DateTime CreatedUtc { get; set; }
+    public string? LastError { get; set; }
+    public DateTime? CompletedUtc { get; set; }
+    public DateTime? DeadLetteredUtc { get; set; }
+}
+
 public sealed class AlertSuppressionEntity
 {
     public long Id { get; set; }

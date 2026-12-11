@@ -44,6 +44,32 @@ public sealed class AlertPersistenceServiceTests
     }
 
     [Fact]
+    public async Task PersistAsync_WhenChannelsAreConfigured_PersistsPerChannelOutboxWithTheAlert()
+    {
+        var factory = new TestDbContextFactory($"alert-outbox-{Guid.NewGuid():N}");
+        var service = new AlertPersistenceService(
+            factory,
+            NullLogger<AlertPersistenceService>.Instance,
+            new MonitoringHealthState());
+        var message = CreateMessage();
+
+        Assert.True(await service.PersistAsync(message, ["Dooray", "Slack"], CancellationToken.None));
+
+        await using var db = factory.CreateDbContext();
+        var alert = Assert.Single(await db.AlertEvents.ToListAsync());
+        var deliveries = await db.AlertNotificationOutbox.OrderBy(item => item.Channel).ToListAsync();
+        Assert.Equal(["Dooray", "Slack"], deliveries.Select(item => item.Channel));
+        Assert.All(deliveries, item =>
+        {
+            Assert.Equal(message.PersistenceId, item.AlertId);
+            Assert.Equal(0, item.AttemptCount);
+            Assert.Null(item.CompletedUtc);
+            Assert.Contains(message.Hostname, item.PayloadJson);
+        });
+        Assert.Equal(alert.AlertId, deliveries[0].AlertId);
+    }
+
+    [Fact]
     public async Task PersistAsync_WhenAllAttemptsFail_StopsAtConfiguredLimit()
     {
         var factory = new TestDbContextFactory($"alert-fail-{Guid.NewGuid():N}", failuresBeforeSuccess: int.MaxValue);

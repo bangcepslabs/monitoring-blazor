@@ -11,6 +11,49 @@ namespace Monitoring.Blazor.Tests;
 public sealed class AlertNotificationSenderTests
 {
     [Fact]
+    public void GetConfiguredChannels_ReturnsOnlyEnabledChannelsWithEndpoints()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"opseye-alert-channel-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Monitoring:DataDirectory"] = directory,
+                    ["Monitoring:Dooray:Enabled"] = "true",
+                    ["Monitoring:Dooray:ChannelId"] = "channel-id",
+                    ["Monitoring:Dooray:ApiToken"] = "token"
+                })
+                .Build();
+            var repository = new NotificationSettingsRepository(
+                configuration,
+                new SettingsSecretProtector(new EphemeralDataProtectionProvider()));
+            repository.Save(new NotificationSettings
+            {
+                Enabled = true,
+                SlackEnabled = true,
+                SlackWebhookUrl = "https://hooks.example.test/slack",
+                TeamsEnabled = true,
+                TeamsWebhookUrl = string.Empty,
+                WebhookEnabled = false,
+                WebhookUrl = "https://hooks.example.test/disabled"
+            });
+            var sender = new AlertNotificationSender(
+                configuration,
+                new SingleClientFactory(new HttpClient(new RecordingHandler(_ => HttpStatusCode.OK))),
+                repository,
+                NullLogger<AlertNotificationSender>.Instance);
+
+            Assert.Equal(["Dooray", "Slack"], sender.GetConfiguredChannels());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task SendAsync_WhenDoorayFails_StillAttemptsEnabledWebhookChannels()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"opseye-alert-test-{Guid.NewGuid():N}");

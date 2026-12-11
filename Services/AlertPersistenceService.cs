@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Monitoring.Blazor.Models;
+using System.Text.Json;
 
 namespace Monitoring.Blazor.Services;
 
@@ -10,7 +11,13 @@ public sealed class AlertPersistenceService(
 {
     public const int MaxAttempts = 3;
 
-    public async Task<bool> PersistAsync(AlertMessage message, CancellationToken ct)
+    public Task<bool> PersistAsync(AlertMessage message, CancellationToken ct) =>
+        PersistAsync(message, [], ct);
+
+    public async Task<bool> PersistAsync(
+        AlertMessage message,
+        IReadOnlyCollection<string> channels,
+        CancellationToken ct)
     {
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
@@ -34,6 +41,21 @@ public sealed class AlertPersistenceService(
                         Type = message.Type,
                         TimestampUtc = message.TimestampUtc
                     });
+
+                    var nowUtc = DateTime.UtcNow;
+                    foreach (var channel in channels.Distinct(StringComparer.OrdinalIgnoreCase))
+                    {
+                        db.AlertNotificationOutbox.Add(new AlertNotificationOutboxEntity
+                        {
+                            AlertId = message.PersistenceId,
+                            Channel = channel,
+                            PayloadJson = JsonSerializer.Serialize(message),
+                            AttemptCount = 0,
+                            NextAttemptUtc = nowUtc,
+                            CreatedUtc = nowUtc
+                        });
+                    }
+
                     await db.SaveChangesAsync(ct);
                 }
 

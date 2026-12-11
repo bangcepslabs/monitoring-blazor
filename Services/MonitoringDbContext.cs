@@ -7,6 +7,7 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
 {
     public DbSet<HostSnapshotEntity> HostSnapshots => Set<HostSnapshotEntity>();
     public DbSet<AlertEventEntity> AlertEvents => Set<AlertEventEntity>();
+    public DbSet<AlertNotificationOutboxEntity> AlertNotificationOutbox => Set<AlertNotificationOutboxEntity>();
     public DbSet<AlertSuppressionEntity> AlertSuppressions => Set<AlertSuppressionEntity>();
     public DbSet<DatabaseTableSizeRow> DatabaseTableSizes => Set<DatabaseTableSizeRow>();
     public DbSet<ApiMetricBucketEntity> ApiMetricBuckets => Set<ApiMetricBucketEntity>();
@@ -53,6 +54,15 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
             entity.Property(x => x.Os).HasMaxLength(200);
             entity.Property(x => x.Metric).HasMaxLength(200);
             entity.Property(x => x.AcknowledgedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<AlertNotificationOutboxEntity>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.AlertId, x.Channel }).IsUnique();
+            entity.HasIndex(x => new { x.CompletedUtc, x.DeadLetteredUtc, x.NextAttemptUtc });
+            entity.Property(x => x.Channel).HasMaxLength(32);
+            entity.Property(x => x.LastError).HasMaxLength(100);
         });
 
         modelBuilder.Entity<AlertSuppressionEntity>(entity =>

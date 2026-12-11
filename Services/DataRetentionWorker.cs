@@ -42,6 +42,9 @@ public sealed class DataRetentionWorker(
         var alertsDeleted = await db.AlertEvents
             .Where(x => x.TimestampUtc < alertCutoff)
             .ExecuteDeleteAsync(ct);
+        var alertDeliveriesDeleted = await db.AlertNotificationOutbox
+            .Where(x => x.CreatedUtc < alertCutoff && (x.CompletedUtc != null || x.DeadLetteredUtc != null))
+            .ExecuteDeleteAsync(ct);
         var logStatsDeleted = await db.LogIpDailyStats
             .Where(x => x.LogDate < logStatsCutoff)
             .ExecuteDeleteAsync(ct);
@@ -54,9 +57,10 @@ public sealed class DataRetentionWorker(
             .ExecuteDeleteAsync(ct);
 
         logger.LogInformation(
-            "Retention cleanup done. Snapshots {Snapshots}, Alerts {Alerts}, LogStats {LogStats}, ApiMetrics {ApiMetrics}, Suppressions {Suppressions}.",
+            "Retention cleanup done. Snapshots {Snapshots}, Alerts {Alerts}, AlertDeliveries {AlertDeliveries}, LogStats {LogStats}, ApiMetrics {ApiMetrics}, Suppressions {Suppressions}.",
             snapshotsDeleted,
             alertsDeleted,
+            alertDeliveriesDeleted,
             logStatsDeleted,
             apiMetricsDeleted,
             suppressionsDeleted);

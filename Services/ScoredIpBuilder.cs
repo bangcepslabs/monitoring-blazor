@@ -144,59 +144,7 @@ internal sealed class ScoredIpBuilder
         var dominantUrlRatio = requestCount == 0 ? 0 : topUrlCount / (double)requestCount;
         var boardUrlRatio = requestCount == 0 ? 0 : board200Count / (double)requestCount;
         var sensitiveProbeCount = adminProbeCount + backupProbeCount + configProbeCount + scriptProbeCount;
-
-        var reasons = new List<string>();
-        var score = 0;
-
-        // 민감 경로 탐색은 단순 트래픽 양보다 우선해 차단 후보에 반영한다.
-        if (configProbeCount > 0)
-        {
-            score += 70;
-            reasons.Add($"설정 파일 접근 시도 ({configProbeCount:N0})");
-        }
-
-        if (backupProbeCount > 0)
-        {
-            score += 60;
-            reasons.Add($"백업 파일 접근 시도 ({backupProbeCount:N0})");
-        }
-
-        if (scriptProbeCount > 0)
-        {
-            score += 55;
-            reasons.Add($"스크립트/관리 도구 탐색 ({scriptProbeCount:N0})");
-        }
-
-        if (adminProbeCount > 0)
-        {
-            score += adminProbeCount >= 2 || adminProbeErrorCount > 0 ? 45 : 25;
-            reasons.Add($"관리자 경로 접근 시도 ({adminProbeCount:N0})");
-        }
-
-        var requestRatio = totalCount == 0 ? 0 : requestCount / (double)totalCount;
-        if (requestCount >= 100)
-        {
-            score += 25;
-            reasons.Add($"요청 수 과다 ({requestCount:N0})");
-        }
-        else if (requestCount >= 50)
-        {
-            score += 15;
-            reasons.Add($"요청 수 증가 ({requestCount:N0})");
-        }
-
         var refererMissingRatio = requestCount == 0 ? 0 : refererMissingCount / (double)requestCount;
-        if (refererMissingRatio >= 0.8 && requestCount >= 20)
-        {
-            score += 15;
-            reasons.Add($"Referer 없음 비율 높음 ({refererMissingRatio:P0})");
-        }
-        else if (refererMissingRatio >= 0.5 && requestCount >= 10)
-        {
-            score += 8;
-            reasons.Add($"Referer 없음 비율 높음 ({refererMissingRatio:P0})");
-        }
-
         var dominantUrlRows = string.IsNullOrWhiteSpace(topUrlValue)
             ? []
             : rows.Where(x => string.Equals(x.Uri?.Trim(), topUrlValue, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -207,167 +155,44 @@ internal sealed class ScoredIpBuilder
             .Select(x => x.UserAgent.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Count();
-        if (peakSameUrlRequestsPerFifteenMinutes >= 60)
-        {
-            score += 35;
-            reasons.Add($"지속 동일 URL 반복 (15분 내 {peakSameUrlRequestsPerFifteenMinutes:N0}회, {topUrlValue})");
-        }
-        else if (peakSameUrlRequestsPerFiveMinutes >= 25)
-        {
-            score += 25;
-            reasons.Add($"동일 URL 고빈도 반복 (5분 내 {peakSameUrlRequestsPerFiveMinutes:N0}회, {topUrlValue})");
-        }
-        else if (peakSameUrlRequestsPerFiveMinutes >= 10)
-        {
-            score += 8;
-            reasons.Add($"동일 URL 반복 관찰 (5분 내 {peakSameUrlRequestsPerFiveMinutes:N0}회, {topUrlValue})");
-        }
-        else if (repeatUrlCount >= 20)
-        {
-            score += 8;
-            reasons.Add($"동일 URL 누적 반복 ({topUrlValue} x{repeatUrlCount:N0})");
-        }
-
-        if (userAgentRotationCount >= 3 && repeatUrlCount >= 10)
-        {
-            score += 25;
-            reasons.Add($"동일 URL에서 User-Agent 변경 반복 ({userAgentRotationCount:N0}종)");
-        }
-
-        if (suspiciousUserAgentCount >= 3 && requestCount >= 10)
-        {
-            score += 20;
-            reasons.Add($"자동화/변조 의심 User-Agent 반복 ({suspiciousUserAgentCount:N0}건)");
-        }
-
-        if (http200RepeatUrlCount >= 20 && peakSameUrlRequestsPerFiveMinutes >= 10)
-        {
-            score += 20;
-            reasons.Add($"HTTP 200 단기 반복 호출 ({top200UrlValue} x{http200RepeatUrlCount:N0})");
-        }
-
-        if (board200Count >= 20 && (boardUrlRatio >= 0.5 || topBoardUrlCount >= 10))
-        {
-            score += 30;
-            reasons.Add($"게시판 URL 집중 접근 ({topBoardUrlValue} x{topBoardUrlCount}, {boardUrlRatio:P0})");
-        }
-        else if (board200Count >= 10)
-        {
-            score += 15;
-            reasons.Add($"게시판 URL 접근 다수 ({board200Count:N0})");
-        }
-
-        if (http200RefererMissingCount >= 20)
-        {
-            var http200NoRefererRatio = http200Count == 0 ? 0 : http200RefererMissingCount / (double)http200Count;
-            score += 20;
-            reasons.Add($"Referer 없는 200 요청 다수 ({http200RefererMissingCount:N0}, {http200NoRefererRatio:P0})");
-        }
-        else if (http200RefererMissingCount >= 10)
-        {
-            score += 10;
-            reasons.Add($"Referer 없는 200 요청 다수 ({http200RefererMissingCount:N0})");
-        }
-
-        if (dominantUrlRatio >= 0.7 && requestCount >= 20)
-        {
-            score += 20;
-            reasons.Add($"전체 요청 중 특정 URL 비율 높음 ({topUrlValue}, {dominantUrlRatio:P0})");
-        }
-
-        if (errorCount >= 20)
-        {
-            score += 20;
-            reasons.Add($"4xx/5xx 오류 다수 ({errorCount:N0})");
-        }
-        else if (errorCount >= 10)
-        {
-            score += 10;
-            reasons.Add($"4xx/5xx 오류 다수 ({errorCount:N0})");
-        }
-
-        if (suspiciousQueryCount >= 10)
-        {
-            score += 20;
-            reasons.Add($"의심 QueryString 포함 ({suspiciousQueryCount:N0})");
-        }
-        else if (suspiciousQueryCount >= 3)
-        {
-            score += 10;
-            reasons.Add($"의심 QueryString 포함 ({suspiciousQueryCount:N0})");
-        }
-
-        if (requestRatio >= 0.2 && requestCount >= 20)
-        {
-            score += 5;
-            reasons.Add($"전체 트래픽 비중 높음 ({requestRatio:P0})");
-        }
-
-        if (repeatUaCount >= 10)
-        {
-            score += 5;
-            reasons.Add($"동일 User-Agent 반복 ({topUserAgents[0].Value} x{repeatUaCount})");
-        }
 
         var isBot = botMatch > 0;
-
-        var recommendedAction = IpRecommendedActionService.Recommend(new IpRiskEvidence(
-            score,
-            requestCount,
-            refererMissingRatio,
-            errorCount,
-            suspiciousQueryCount,
-            isBot,
-            adminProbeCount,
-            adminProbeErrorCount,
-            backupProbeCount,
-            configProbeCount,
-            scriptProbeCount));
-        if (board200Count >= 20 && (boardUrlRatio >= 0.5 || dominantUrlRatio >= 0.7))
+        var riskResult = IpRiskScoringService.Evaluate(new IpRiskScoreEvidence
         {
-            recommendedAction = score >= 80 ? "Block" : "RateLimit";
-        }
-        else if (http200RepeatUrlCount >= 20 && dominantUrlRatio >= 0.7)
-        {
-            recommendedAction = score >= 80 ? "Block" : "RateLimit";
-        }
-
-        var hasSensitiveProbeEvidence = configProbeCount > 0 || backupProbeCount > 0 || scriptProbeCount > 0 || adminProbeCount >= 2 || adminProbeErrorCount > 0;
-        var hasSustainedBlockEvidence = peakSameUrlRequestsPerFifteenMinutes >= 60 &&
-            (userAgentRotationCount >= 3 || refererMissingRatio >= 0.9 || suspiciousQueryCount >= 3);
-        var hasUserAgentEvasionEvidence = userAgentRotationCount >= 3 && peakSameUrlRequestsPerFiveMinutes >= 25;
-        var hasSuspiciousUserAgentEvidence = suspiciousUserAgentCount >= 3 &&
-            peakSameUrlRequestsPerFiveMinutes >= 15 &&
-            refererMissingRatio >= 0.8;
-        var hasSuspiciousQueryBlockEvidence = suspiciousQueryCount >= 10;
-
-        if (hasSensitiveProbeEvidence || hasSustainedBlockEvidence || hasUserAgentEvasionEvidence || hasSuspiciousUserAgentEvidence || hasSuspiciousQueryBlockEvidence)
-        {
-            recommendedAction = "Block";
-        }
-        else if (adminProbeCount > 0 || sensitiveProbeCount > 0)
-        {
-            recommendedAction = "RateLimit";
-        }
-
-        // 누적 요청 수, Referer 없음, 장기 반복은 단독으로 즉시 차단 근거가 아니다.
-        if (recommendedAction == "Block" && !hasSensitiveProbeEvidence && !hasSustainedBlockEvidence && !hasUserAgentEvasionEvidence && !hasSuspiciousUserAgentEvidence && !hasSuspiciousQueryBlockEvidence)
-        {
-            recommendedAction = score >= 50 ? "RateLimit" : "Monitor";
-        }
-
-        if (score == 0 && requestCount > 0)
-        {
-            score = Math.Min(5, requestCount);
-            reasons.Add("기본 관찰 대상");
-            recommendedAction = "Allow";
-        }
-
+            TotalRequestCount = totalCount,
+            RequestCount = requestCount,
+            RefererMissingCount = refererMissingCount,
+            ErrorCount = errorCount,
+            SuspiciousQueryCount = suspiciousQueryCount,
+            IsBot = isBot,
+            AdminProbeCount = adminProbeCount,
+            AdminProbeErrorCount = adminProbeErrorCount,
+            BackupProbeCount = backupProbeCount,
+            ConfigProbeCount = configProbeCount,
+            ScriptProbeCount = scriptProbeCount,
+            Http200Count = http200Count,
+            Http200RefererMissingCount = http200RefererMissingCount,
+            SuspiciousUserAgentCount = suspiciousUserAgentCount,
+            RepeatUrlCount = repeatUrlCount,
+            PeakSameUrlRequestsPerFiveMinutes = peakSameUrlRequestsPerFiveMinutes,
+            PeakSameUrlRequestsPerFifteenMinutes = peakSameUrlRequestsPerFifteenMinutes,
+            UserAgentRotationCount = userAgentRotationCount,
+            Http200RepeatUrlCount = http200RepeatUrlCount,
+            Board200Count = board200Count,
+            BoardUrlRatio = boardUrlRatio,
+            TopBoardUrlCount = topBoardUrlCount,
+            DominantUrlRatio = dominantUrlRatio,
+            RepeatUserAgentCount = repeatUaCount,
+            TopUrl = topUrlValue,
+            Top200Url = top200UrlValue,
+            TopBoardUrl = topBoardUrlValue,
+            TopUserAgent = topUserAgents.FirstOrDefault()?.Value ?? string.Empty
+        });
         return new ScoredIpItem(
             ip,
             requestCount,
-            score,
-            reasons.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            riskResult.Score,
+            riskResult.Reasons,
             topUrlValue,
             topUrlCount,
             refererMissingRatio,
@@ -375,7 +200,7 @@ internal sealed class ScoredIpBuilder
             suspiciousQueryCount,
             uaCounts.Count,
             isBot,
-            recommendedAction,
+            riskResult.RecommendedAction,
             topUrls.Select(x => new LogCountItem(x.Value, x.Count)).ToList(),
             topUserAgents.Select(x => new LogCountItem(x.Value, x.Count)).ToList())
         {

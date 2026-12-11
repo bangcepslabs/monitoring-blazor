@@ -127,28 +127,17 @@ public sealed class LogAutoExportService(
         {
             var line = string.Join(",", new[]
             {
-                Csv(row.Date),
-                Csv(row.Time),
-                Csv(row.Ip),
-                Csv(row.Method),
-                Csv(row.Uri),
-                Csv(row.Status),
-                Csv(row.Referrer),
-                Csv(row.UserAgent)
+                CsvExportSanitizer.Escape(row.Date),
+                CsvExportSanitizer.Escape(row.Time),
+                CsvExportSanitizer.Escape(row.Ip),
+                CsvExportSanitizer.Escape(row.Method),
+                CsvExportSanitizer.Escape(row.Uri),
+                CsvExportSanitizer.Escape(row.Status),
+                CsvExportSanitizer.Escape(row.Referrer),
+                CsvExportSanitizer.Escape(row.UserAgent)
             });
             writer.WriteLine(line);
         }
-    }
-
-    private static string Csv(string? value)
-    {
-        var v = value ?? string.Empty;
-        if (v.Contains('"') || v.Contains(',') || v.Contains('\n') || v.Contains('\r'))
-        {
-            v = v.Replace("\"", "\"\"");
-            return $"\"{v}\"";
-        }
-        return v;
     }
 
     private async Task TryAutoAnalyzeAsync(DateTime targetDate, LogExportStats stats, CancellationToken ct)

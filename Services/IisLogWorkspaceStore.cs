@@ -531,7 +531,7 @@ public sealed class IisLogWorkspaceStore
         {
             cancellationToken.ThrowIfCancellationRequested();
             var values = new string[8];
-            for (var column = 0; column < values.Length; column++) values[column] = Csv(reader.GetString(column));
+            for (var column = 0; column < values.Length; column++) values[column] = CsvExportSanitizer.Escape(reader.GetString(column));
             await writer.WriteLineAsync(string.Join(',', values).AsMemory(), cancellationToken);
         }
 
@@ -700,8 +700,6 @@ public sealed class IisLogWorkspaceStore
     {
         foreach (var parameter in parameters) command.Parameters.AddWithValue(parameter.ParameterName, parameter.Value);
     }
-
-    private static string Csv(string value) => $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     public sealed class WorkspaceWriter : IAsyncDisposable
     {

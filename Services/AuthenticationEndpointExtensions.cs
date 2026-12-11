@@ -313,11 +313,14 @@ static async Task<IResult> ProcessRegisterAsync(
 
         try
         {
+            var verifyUrlBase = emailSettings.VerificationEnabled
+                ? PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration)
+                : null;
             var member = await memberAdministration.CreateBootstrapMemberAsync(userName, displayName, password, "Admin", emailAddress, ct);
             if (emailSettings.VerificationEnabled)
             {
                 var token = await accountRecovery.CreateEmailVerificationRequestAsync(member.Id, emailAddress, ct);
-                var verifyUrl = PublicUrlBuilder.BuildAbsoluteUrl(context, $"/verify-email?token={Uri.EscapeDataString(token)}", configuration);
+                var verifyUrl = $"{verifyUrlBase!}?token={Uri.EscapeDataString(token)}";
                 try
                 {
                     await emailSender.SendVerificationEmailAsync(emailAddress, verifyUrl, displayName, ct);
@@ -354,11 +357,15 @@ static async Task<IResult> ProcessRegisterAsync(
 
     try
     {
+        var needsVerification = emailAddressRequired && emailSettings.VerificationEnabled;
+        var verifyUrlBase = needsVerification
+            ? PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration)
+            : null;
         var member = await memberAdministration.RegisterMemberAsync(userName, displayName, password, emailAddress, ct);
-        if (emailAddressRequired && emailSettings.VerificationEnabled)
+        if (needsVerification)
         {
             var token = await accountRecovery.CreateEmailVerificationRequestAsync(member.Id, emailAddress, ct);
-            var verifyUrl = PublicUrlBuilder.BuildAbsoluteUrl(context, $"/verify-email?token={Uri.EscapeDataString(token)}", configuration);
+            var verifyUrl = $"{verifyUrlBase!}?token={Uri.EscapeDataString(token)}";
             try
             {
                 await emailSender.SendVerificationEmailAsync(emailAddress, verifyUrl, displayName, ct);

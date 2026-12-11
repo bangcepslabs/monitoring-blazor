@@ -26,7 +26,7 @@ internal static class PublicUrlBuilder
     private static string? GetConfiguredOrigin(IConfiguration configuration)
     {
         var configuredValue = configuration["Monitoring:PublicBaseUrl"];
-        if (string.IsNullOrWhiteSpace(configuredValue))
+        if (configuredValue is null || configuredValue.Length == 0)
         {
             return null;
         }

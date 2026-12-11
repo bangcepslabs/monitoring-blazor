@@ -41,6 +41,8 @@ public sealed class PublicUrlBuilderTests
     }
 
     [Theory]
+    [InlineData(" ")]
+    [InlineData("\t")]
     [InlineData("//attacker.example")]
     [InlineData("https://user:pass@ops.example.com")]
     [InlineData("https://ops.example.com/path")]

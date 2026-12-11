@@ -375,7 +375,8 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
     <div class="row g-3 dashboard-host-grid">
         @foreach (var host in FilteredHosts)
         {
-            <DashboardHostCard Host="host"
+            <DashboardHostCard @key="host.Info.Hostname"
+                               Host="host"
                                Group="GetServerGroup(host.Info.Hostname)"
                                Tags="GetServerTags(host.Info.Hostname)"
                                OnSelected="SelectHost" />

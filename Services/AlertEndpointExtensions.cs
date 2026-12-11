@@ -30,9 +30,17 @@ public static class AlertEndpointExtensions
             return Results.Ok(suppressor.List());
         });
 
+        app.MapAlertMutationEndpoints();
+
+        app.MapNotificationSettingsEndpoints();
+        return app;
+    }
+
+    internal static WebApplication MapAlertMutationEndpoints(this WebApplication app)
+    {
         app.MapPost("/api/alerts/mute", async (HttpRequest request, AlertSuppressor suppressor, CancellationToken ct) =>
         {
-            var payload = await request.ReadFromJsonAsync<SuppressionRequest>(ct);
+            var payload = await ReadSuppressionRequestAsync(request, ct);
             if (payload is null || string.IsNullOrWhiteSpace(payload.Hostname) || string.IsNullOrWhiteSpace(payload.Metric))
             {
                 return Results.BadRequest("hostname and metric required");
@@ -45,7 +53,7 @@ public static class AlertEndpointExtensions
 
         app.MapPost("/api/alerts/ack", async (HttpRequest request, AlertSuppressor suppressor, CancellationToken ct) =>
         {
-            var payload = await request.ReadFromJsonAsync<SuppressionRequest>(ct);
+            var payload = await ReadSuppressionRequestAsync(request, ct);
             if (payload is null || string.IsNullOrWhiteSpace(payload.Hostname) || string.IsNullOrWhiteSpace(payload.Metric))
             {
                 return Results.BadRequest("hostname and metric required");
@@ -58,7 +66,7 @@ public static class AlertEndpointExtensions
 
         app.MapPost("/api/alerts/unmute", async (HttpRequest request, AlertSuppressor suppressor, CancellationToken ct) =>
         {
-            var payload = await request.ReadFromJsonAsync<SuppressionRequest>(ct);
+            var payload = await ReadSuppressionRequestAsync(request, ct);
             if (payload is null || string.IsNullOrWhiteSpace(payload.Hostname) || string.IsNullOrWhiteSpace(payload.Metric))
             {
                 return Results.BadRequest("hostname and metric required");
@@ -67,8 +75,19 @@ public static class AlertEndpointExtensions
             return await suppressor.ClearAsync(payload.Hostname, payload.Metric, ct) ? Results.Ok() : Results.NotFound();
         });
 
-        app.MapNotificationSettingsEndpoints();
         return app;
+    }
+
+    private static async Task<SuppressionRequest?> ReadSuppressionRequestAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await request.ReadFromJsonAsync<SuppressionRequest>(cancellationToken);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     private sealed record SuppressionRequest(string Hostname, string Metric, int Minutes, string? Reason);

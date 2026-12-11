@@ -13,6 +13,7 @@ public sealed class ApiAccessPolicyTests
     [InlineData("/api/sql/top-io-queries")]
     [InlineData("/api/runtime/ollama")]
     [InlineData("/api/runtime/log-analysis-rules")]
+    [InlineData("/api/alerts/settings")]
     [InlineData("/api/log-export/run")]
     [InlineData("/api/admin/data-health/cleanup")]
     public void RequiresAdmin_ProtectsSensitiveRoutes(string path)
@@ -27,5 +28,16 @@ public sealed class ApiAccessPolicyTests
         Assert.False(ApiAccessPolicy.IsPublicIngest(new PathString("/api/monitor/all")));
         Assert.False(ApiAccessPolicy.IsPublicIngest(new PathString("/api/monitor/history")));
         Assert.False(ApiAccessPolicy.IsPublicIngest(new PathString("/api/ollama/history")));
+    }
+
+    [Theory]
+    [InlineData("/api/alerts/history")]
+    [InlineData("/api/alerts/suppressions")]
+    [InlineData("/api/alerts/mute")]
+    [InlineData("/api/alerts/ack")]
+    [InlineData("/api/alerts/unmute")]
+    public void RequiresAdmin_DoesNotProtectOperationalAlertRoutes(string path)
+    {
+        Assert.False(ApiAccessPolicy.RequiresAdmin(new PathString(path)));
     }
 }

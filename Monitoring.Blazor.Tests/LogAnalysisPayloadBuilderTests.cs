@@ -226,4 +226,57 @@ public sealed class LogAnalysisPayloadBuilderTests
             new[] { "ua-b", "ua-a", "ua-c", "ua-d", "ua-e" },
             result.TopUserAgents.Select(item => item.Value));
     }
+
+    [Fact]
+    public void Build_KeepsTop404UrlsAndIpsOrderedByCountThenName()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
+        var rows = new List<ParsedLogRow>();
+        for (var index = 1; index <= 14; index++)
+        {
+            var count = 31 - index;
+            for (var request = 0; request < count; request++)
+            {
+                rows.Add(new ParsedLogRow
+                {
+                    Uri = $"/missing/{index:D2}",
+                    Ip = $"192.0.2.{index:D2}",
+                    Status = "404",
+                    UserAgent = "test-agent",
+                    Referrer = "-"
+                });
+            }
+        }
+
+        foreach (var (url, ip) in new[]
+        {
+            ("/missing/zeta", "198.51.100.90"),
+            ("/missing/alpha", "198.51.100.20"),
+            ("/missing/beta", "198.51.100.10")
+        })
+        {
+            for (var request = 0; request < 16; request++)
+            {
+                rows.Add(new ParsedLogRow
+                {
+                    Uri = url,
+                    Ip = ip,
+                    Status = "404",
+                    UserAgent = "test-agent",
+                    Referrer = "-"
+                });
+            }
+        }
+
+        var result = builder.Build(rows, CancellationToken.None);
+
+        Assert.Equal(
+            Enumerable.Range(1, 14).Select(index => $"/missing/{index:D2}")
+                .Concat(["/missing/alpha"]),
+            result.Top404Urls.Select(item => item.Value));
+        Assert.Equal(
+            Enumerable.Range(1, 14).Select(index => $"192.0.2.{index:D2}")
+                .Concat(["198.51.100.10"]),
+            result.Top404Ips.Select(item => item.Value));
+    }
 }

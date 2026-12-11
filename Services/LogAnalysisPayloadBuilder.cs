@@ -583,6 +583,12 @@ internal sealed class LogAnalysisPayloadBuilder
         counts.Add(value, new MutableLogCount(value, nextOrder++));
     }
 
+    private static void IncrementCount(Dictionary<string, int> counts, string value)
+    {
+        counts.TryGetValue(value, out var count);
+        counts[value] = count + 1;
+    }
+
     private static List<T> KeepTop<T>(IEnumerable<T> candidates, int take, IComparer<T> bestFirstComparer)
     {
         if (take <= 0)
@@ -632,6 +638,23 @@ internal sealed class LogAnalysisPayloadBuilder
             return comparison != 0
                 ? comparison
                 : left.FirstSeenOrder.CompareTo(right.FirstSeenOrder);
+        }
+    }
+
+    private sealed class LogCountBestFirstComparer : IComparer<LogCountItem>
+    {
+        public static LogCountBestFirstComparer Instance { get; } = new();
+
+        public int Compare(LogCountItem? left, LogCountItem? right)
+        {
+            if (ReferenceEquals(left, right)) return 0;
+            if (left is null) return 1;
+            if (right is null) return -1;
+
+            var comparison = right.Count.CompareTo(left.Count);
+            return comparison != 0
+                ? comparison
+                : StringComparer.OrdinalIgnoreCase.Compare(left.Value, right.Value);
         }
     }
 
@@ -774,26 +797,36 @@ internal sealed class LogAnalysisPayloadBuilder
 
     private static List<LogCountItem> GetStatusUrlCounts(List<ParsedLogRow> rows, string statusCode, int take)
     {
-        return rows
-            .Where(x => string.Equals(x.Status?.Trim(), statusCode, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(x.Uri))
-            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new LogCountItem(g.Key, g.Count()))
-            .OrderByDescending(x => x.Count)
-            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
-            .Take(take)
-            .ToList();
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (string.Equals(row.Status?.Trim(), statusCode, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(row.Uri))
+            {
+                IncrementCount(counts, row.Uri.Trim());
+            }
+        }
+
+        return KeepTop(
+            counts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
+            take,
+            LogCountBestFirstComparer.Instance);
     }
 
     private static List<LogCountItem> GetStatusIpCounts(List<ParsedLogRow> rows, string statusCode, int take)
     {
-        return rows
-            .Where(x => string.Equals(x.Status?.Trim(), statusCode, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(x.Ip))
-            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new LogCountItem(g.Key, g.Count()))
-            .OrderByDescending(x => x.Count)
-            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
-            .Take(take)
-            .ToList();
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (string.Equals(row.Status?.Trim(), statusCode, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(row.Ip))
+            {
+                IncrementCount(counts, row.Ip.Trim());
+            }
+        }
+
+        return KeepTop(
+            counts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
+            take,
+            LogCountBestFirstComparer.Instance);
     }
 
     private static List<LogCountItem> GetRepeatedUrlAccess(List<ParsedLogRow> rows, int take)

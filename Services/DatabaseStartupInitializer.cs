@@ -4,6 +4,9 @@ namespace Monitoring.Blazor.Services;
 
 public static class DatabaseStartupInitializer
 {
+    // SqlClient reports some TCP connection wait timeouts as native error 258, which EF does not classify by default.
+    private static readonly int[] AdditionalTransientSqlErrorNumbers = [258];
+
     public static Task ExecuteWithRetryAsync(
         MonitoringDbContext db,
         Func<CancellationToken, Task> operation,
@@ -19,7 +22,7 @@ public static class DatabaseStartupInitializer
             db,
             maxRetryCount,
             maxRetryDelay ?? TimeSpan.FromSeconds(5),
-            errorNumbersToAdd: null);
+            errorNumbersToAdd: AdditionalTransientSqlErrorNumbers);
         return strategy.ExecuteAsync(operation, cancellationToken);
     }
 }

@@ -91,6 +91,7 @@ docker compose up --build
 - SQL Server: `localhost,1433`
 
 `.env`에서 `MSSQL_SA_PASSWORD`와 `MONITOR_AGENT_API_KEY`를 먼저 채우면 최소 구동이 가능합니다.
+SQL Server 포트는 기본적으로 호스트의 `127.0.0.1`에만 공개됩니다. 원격 관리가 필요하면 `.env`의 `MSSQL_BIND_ADDRESS`를 변경하고 호스트 방화벽도 제한하세요. 앱 컨테이너는 Docker 내부 네트워크로 DB에 연결합니다.
 필요하면 `OLLAMA_*`, `SMTP_*`, `EMAIL_*`만 추가로 켭니다.
 앱 설정은 `docker-data/app`에 저장되어 컨테이너를 다시 올려도 유지됩니다.
 

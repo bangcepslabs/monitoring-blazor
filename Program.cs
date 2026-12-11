@@ -419,13 +419,13 @@ app.MapStaticAssets().AllowAnonymous();
 app.MapAdminMonitoringEndpoints();
 app.MapMonitoringAgentEndpoints();
 
-app.MapPost("/api/monitor/parse-logs", async (HttpRequest request, IDbContextFactory<MonitoringDbContext> dbFactory) =>
+app.MapPost("/api/monitor/parse-logs", async (HttpRequest request, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
 {
-    return await ProcessLogUploadAsync(request, dbFactory);
+    return await ProcessLogUploadAsync(request, dbFactory, ct);
 });
-app.MapPost("/parse-logs", async (HttpRequest request, IDbContextFactory<MonitoringDbContext> dbFactory) =>
+app.MapPost("/parse-logs", async (HttpRequest request, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
 {
-    return await ProcessLogUploadAsync(request, dbFactory);
+    return await ProcessLogUploadAsync(request, dbFactory, ct);
 });
 
 app.MapPost("/api/log-export/run", async (LogAutoExportService exportService, CancellationToken ct) =>
@@ -1414,14 +1414,14 @@ static async Task<IResult> ProcessRegisterAsync(
     }
 }
 
-static async Task<IResult> ProcessLogUploadAsync(HttpRequest request, IDbContextFactory<MonitoringDbContext> dbFactory)
+static async Task<IResult> ProcessLogUploadAsync(HttpRequest request, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct)
 {
     if (!request.HasFormContentType)
     {
         return Results.BadRequest("Expected multipart form.");
     }
 
-    var form = await request.ReadFormAsync();
+    var form = await request.ReadFormAsync(ct);
     var files = form.Files;
     var serverName = string.IsNullOrWhiteSpace(form["serverName"]) ? "unknown" : form["serverName"].ToString().Trim();
     var nowUtc = DateTime.UtcNow;
@@ -1432,12 +1432,30 @@ static async Task<IResult> ProcessLogUploadAsync(HttpRequest request, IDbContext
     {
         await using var stream = file.OpenReadStream();
         using var reader = new StreamReader(stream);
-        var text = await reader.ReadToEndAsync();
-        var parsed = ApacheLogParser.ParseLines(text.Split(Environment.NewLine));
-        IisLogAggregationService.AddRows(aggregateMap, parsed, nowUtc);
+        string[]? fieldOrder = null;
+        var lines = new List<string>(512);
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            lines.Add(line);
+            if (lines.Count < 512)
+            {
+                continue;
+            }
+
+            var parsedBatch = ApacheLogParser.ParseLines(lines, ref fieldOrder);
+            IisLogAggregationService.AddRows(aggregateMap, parsedBatch, nowUtc);
+            lines.Clear();
+        }
+
+        if (lines.Count > 0)
+        {
+            var parsedBatch = ApacheLogParser.ParseLines(lines, ref fieldOrder);
+            IisLogAggregationService.AddRows(aggregateMap, parsedBatch, nowUtc);
+        }
     }
 
-    await LogIpDailyStatsPersistenceService.AddAggregatesAsync(db, serverName, aggregateMap.Values, nowUtc);
+    await LogIpDailyStatsPersistenceService.AddAggregatesAsync(
+        db, serverName, aggregateMap.Values, nowUtc, cancellationToken: ct);
     return Results.Ok(new { files = files.Count, aggregates = aggregateMap.Count });
 }
 

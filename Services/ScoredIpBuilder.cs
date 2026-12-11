@@ -145,16 +145,32 @@ internal sealed class ScoredIpBuilder
         var boardUrlRatio = requestCount == 0 ? 0 : board200Count / (double)requestCount;
         var sensitiveProbeCount = adminProbeCount + backupProbeCount + configProbeCount + scriptProbeCount;
         var refererMissingRatio = requestCount == 0 ? 0 : refererMissingCount / (double)requestCount;
-        var dominantUrlRows = string.IsNullOrWhiteSpace(topUrlValue)
-            ? []
-            : rows.Where(x => string.Equals(x.Uri?.Trim(), topUrlValue, StringComparison.OrdinalIgnoreCase)).ToList();
+        var dominantUrlTimestamps = new List<DateTime>();
+        var dominantUrlUserAgents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(topUrlValue))
+        {
+            foreach (var row in rows)
+            {
+                if (!string.Equals(row.Uri?.Trim(), topUrlValue, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (TryGetLogTimestamp(row) is { } timestamp)
+                {
+                    dominantUrlTimestamps.Add(timestamp);
+                }
+
+                if (!string.IsNullOrWhiteSpace(row.UserAgent) && !string.Equals(row.UserAgent.Trim(), "-", StringComparison.Ordinal))
+                {
+                    dominantUrlUserAgents.Add(row.UserAgent.Trim());
+                }
+            }
+        }
+
         var (peakSameUrlRequestsPerFiveMinutes, peakSameUrlRequestsPerFifteenMinutes) =
-            GetPeakRequestCountsWithinWindows(dominantUrlRows);
-        var userAgentRotationCount = dominantUrlRows
-            .Where(x => !string.IsNullOrWhiteSpace(x.UserAgent) && !string.Equals(x.UserAgent.Trim(), "-", StringComparison.Ordinal))
-            .Select(x => x.UserAgent.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Count();
+            GetPeakRequestCountsWithinWindows(dominantUrlTimestamps);
+        var userAgentRotationCount = dominantUrlUserAgents.Count;
 
         var isBot = botMatch > 0;
         var riskResult = IpRiskScoringService.Evaluate(new IpRiskScoreEvidence
@@ -223,13 +239,10 @@ internal sealed class ScoredIpBuilder
         };
     }
 
-    private static (int FiveMinutes, int FifteenMinutes) GetPeakRequestCountsWithinWindows(IEnumerable<ParsedLogRow> rows)
+    private static (int FiveMinutes, int FifteenMinutes) GetPeakRequestCountsWithinWindows(IEnumerable<DateTime> timestamps)
     {
-        var timestamps = rows
-            .Select(TryGetLogTimestamp)
-            .Where(x => x.HasValue)
-            .Select(x => x!.Value)
-            .OrderBy(x => x)
+        var orderedTimestamps = timestamps
+            .OrderBy(timestamp => timestamp)
             .ToList();
 
         var startFiveMinutes = 0;
@@ -238,14 +251,14 @@ internal sealed class ScoredIpBuilder
         var peakFifteenMinutes = 0;
         var fiveMinuteWindow = TimeSpan.FromMinutes(5);
         var fifteenMinuteWindow = TimeSpan.FromMinutes(15);
-        for (var end = 0; end < timestamps.Count; end++)
+        for (var end = 0; end < orderedTimestamps.Count; end++)
         {
-            while (timestamps[end] - timestamps[startFiveMinutes] > fiveMinuteWindow)
+            while (orderedTimestamps[end] - orderedTimestamps[startFiveMinutes] > fiveMinuteWindow)
             {
                 startFiveMinutes++;
             }
 
-            while (timestamps[end] - timestamps[startFifteenMinutes] > fifteenMinuteWindow)
+            while (orderedTimestamps[end] - orderedTimestamps[startFifteenMinutes] > fifteenMinuteWindow)
             {
                 startFifteenMinutes++;
             }

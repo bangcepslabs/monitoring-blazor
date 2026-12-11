@@ -85,17 +85,18 @@ public sealed class LogAnalysisPayloadBuilderTests
         var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
         var rows = new List<ParsedLogRow>
         {
-            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:00:00", Status = "200", Referrer = "https://example.test/" },
-            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:05:00", Status = "200", Referrer = "https://example.test/" },
-            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:10:00", Status = "200", Referrer = "https://example.test/" },
-            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:15:00", Status = "200", Referrer = "https://example.test/" },
-            new() { Ip = "192.0.2.10", Uri = "/home", Date = "invalid", Time = "invalid", Status = "200", Referrer = "https://example.test/" }
+            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:00:00", Status = "200", Referrer = "https://example.test/", UserAgent = "agent-a" },
+            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:05:00", Status = "200", Referrer = "https://example.test/", UserAgent = "agent-a" },
+            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:10:00", Status = "200", Referrer = "https://example.test/", UserAgent = "agent-b" },
+            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:15:00", Status = "200", Referrer = "https://example.test/", UserAgent = "-" },
+            new() { Ip = "192.0.2.10", Uri = "/home", Date = "invalid", Time = "invalid", Status = "200", Referrer = "https://example.test/", UserAgent = "" }
         };
 
         var result = builder.BuildScoredIp("192.0.2.10", rows, rows.Count);
 
         Assert.Equal(2, result.PeakSameUrlRequestsPerFiveMinutes);
         Assert.Equal(4, result.PeakSameUrlRequestsPerFifteenMinutes);
+        Assert.Equal(2, result.UserAgentRotationCount);
     }
 
     [Fact]

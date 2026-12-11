@@ -22,6 +22,11 @@ internal static class JavaLogSummaryBuilder
             LogAnalysisAggregationHelpers.IncrementCount(counts, level);
         }
 
+        return BuildLevelSummary(counts);
+    }
+
+    internal static List<KeyValuePair<string, int>> BuildLevelSummary(IReadOnlyDictionary<string, int> counts)
+    {
         return counts
             .OrderByDescending(pair => pair.Value)
             .ThenBy(pair => pair.Key)
@@ -40,6 +45,11 @@ internal static class JavaLogSummaryBuilder
             }
         }
 
+        return BuildLoggerSummary(counts, take);
+    }
+
+    internal static List<KeyValuePair<string, int>> BuildLoggerSummary(IReadOnlyDictionary<string, int> counts, int take)
+    {
         return LogAnalysisAggregationHelpers.KeepTop(
             counts.Select(pair => new KeyValuePair<string, int>(pair.Key, pair.Value)),
             take,

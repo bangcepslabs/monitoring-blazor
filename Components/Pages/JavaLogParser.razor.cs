@@ -66,30 +66,6 @@ public partial class JavaLogParser
         return Task.CompletedTask;
     }
 
-    private List<JavaLogEntry> GetFilteredRows()
-    {
-        IEnumerable<JavaLogEntry> query = ParsedRows;
-
-        if (!string.IsNullOrWhiteSpace(LevelFilter))
-        {
-            query = query.Where(x => string.Equals(x.Level, LevelFilter, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (!string.IsNullOrWhiteSpace(SearchText))
-        {
-            var term = SearchText.Trim();
-            query = query.Where(x =>
-                x.Timestamp.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.Level.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.Thread.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.Logger.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.Message.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.SourceFile.Contains(term, StringComparison.OrdinalIgnoreCase));
-        }
-
-        return query.ToList();
-    }
-
     private static string GetLevelBadgeClass(string? level)
     {
         return (level ?? string.Empty).ToUpperInvariant() switch

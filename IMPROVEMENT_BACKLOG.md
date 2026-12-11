@@ -26,7 +26,8 @@
 - 파일 길이만 줄이기 위한 분할은 피하고, 각 추출의 독립 검증이 가능할 때 진행합니다.
 - 진행: 기본 탐지 토큰 병합과 분석 제외 IP 판정을 `LogAnalysisDetectionRules`로, 비밀번호 정책 검증을 `PasswordPolicy`로, TOTP/Base32 처리를 `TimeBasedOtp`로 분리해 RFC 벡터 테스트와 고정 시간 코드를 비교하도록 했습니다. 로컬 집계 fallback 보고서 생성은 `FallbackAnalysisReportBuilder`로, 질문별 집계 재평가는 `LogQuestionAnswerBuilder`로 옮겼습니다. 질문 속 IP 행 검색은 1회 인덱싱으로 바꾸고, 작은 미리보기에서는 한도 초과 시점까지 SQLite 워크스페이스 생성을 미뤄 불필요한 디스크 쓰기를 줄였습니다. 전체 테스트로 확인했습니다.
 - 진행: `LogParser.razor.cs`의 필터링 결과 상태 코드·URL·IP 요약과 고유 IP/URL 집계를 `IisLogTableSummaryBuilder`로 분리하고 설정 기반 제외 IP 규칙을 보존했습니다. 단위 테스트로 페이지 표시용 집계와 제외 동작을 고정했습니다. 비동기 SQLite 워크스페이스 조회를 감싸던 불필요한 `Task.Run`도 제거해 추가 스레드풀 예약 없이 비동기 I/O를 기다리도록 했습니다.
-- 다음: `LogParser.razor.cs`의 업로드·워크스페이스·분석 흐름 간 경계를 조사하고, `MemberAuthService`에서는 남은 2단계 인증 정책 중 독립 검증 가능한 부분을 확인합니다.
+- `MemberAuthService`의 복구 코드 검증은 조회 후 저장하던 경쟁 구간을 조건부 단일 UPDATE로 바꿨습니다. SQL Server 통합 테스트에서 동일 코드를 동시에 제출해도 한 요청만 성공하는지 확인합니다.
+- 다음: `LogParser.razor.cs`의 업로드·워크스페이스·분석 흐름 간 경계를 조사하고, `MemberAuthService`의 남은 2단계 인증 정책을 검토합니다.
 
 ### P2 — 테스트 도구 패치 업데이트
 

@@ -275,17 +275,17 @@ public sealed class MemberAuthService(
         }
 
         var codeHash = HashToken(normalized);
-        var recoveryCode = await db.MemberRecoveryCodes.FirstOrDefaultAsync(x =>
-            x.MemberId == memberId && x.CodeHash == codeHash && x.UsedUtc == null, ct);
+        var usedUtc = DateTime.UtcNow;
+        var updated = await db.MemberRecoveryCodes
+            .Where(x => x.MemberId == memberId && x.CodeHash == codeHash && x.UsedUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.UsedUtc, usedUtc), ct);
 
-        if (recoveryCode is null)
+        if (updated == 0)
         {
             await WriteAuditAsync("two_factor_recovery", member.UserName, false, "invalid recovery code", ct);
             return false;
         }
 
-        recoveryCode.UsedUtc = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
         await WriteAuditAsync("two_factor_recovery", member.UserName, true, "recovery code used", ct);
         return true;
     }

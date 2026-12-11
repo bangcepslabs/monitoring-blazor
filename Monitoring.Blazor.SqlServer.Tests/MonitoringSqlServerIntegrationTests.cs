@@ -1,7 +1,15 @@
+using System.Data.Common;
 using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
@@ -63,6 +71,49 @@ public sealed class MonitoringSqlServerIntegrationTests
 
             var validator = new MemberSessionValidator(factory);
             Assert.True(await validator.IsValidAsync(token, 1));
+
+            const string recoveryCode = "a1b2-c3d4-e5f6";
+            var recoveryCodeHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("A1B2C3D4E5F6"))).ToLowerInvariant();
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                var member = await db.Members.SingleAsync();
+                member.TwoFactorEnabled = true;
+                db.MemberRecoveryCodes.Add(new MemberRecoveryCodeEntity
+                {
+                    MemberId = member.Id,
+                    CodeHash = recoveryCodeHash,
+                    CreatedUtc = DateTime.UtcNow
+                });
+                await db.SaveChangesAsync();
+            }
+
+            var recoveryLookupBarrier = new RecoveryCodeLookupBarrier();
+            var authOptions = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .AddInterceptors(recoveryLookupBarrier)
+                .Options;
+            var authFactory = new SqlServerTestDbContextFactory(authOptions);
+            var dataProtectionProvider = DataProtectionProvider.Create("OpsEye.SqlServer.Tests");
+            var authConfiguration = new ConfigurationBuilder().Build();
+            var httpContextAccessor = new HttpContextAccessor();
+            var authAudit = new AuditLogService(authFactory, httpContextAccessor, NullLogger<AuditLogService>.Instance);
+            var emailSettings = new EmailSettingsRepository(
+                authConfiguration,
+                new SettingsSecretProtector(dataProtectionProvider));
+            var authService = new MemberAuthService(
+                authFactory,
+                new PasswordHasher<MemberEntity>(),
+                httpContextAccessor,
+                dataProtectionProvider,
+                authConfiguration,
+                emailSettings,
+                authAudit,
+                new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider()));
+
+            var recoveryResults = await Task.WhenAll(
+                authService.VerifyTwoFactorRecoveryCodeAsync(1, recoveryCode),
+                authService.VerifyTwoFactorRecoveryCodeAsync(1, recoveryCode));
+            Assert.Single(recoveryResults, success => success);
 
             await using (var db = await factory.CreateDbContextAsync())
             {
@@ -214,6 +265,31 @@ public sealed class MonitoringSqlServerIntegrationTests
             {
                 throw failure;
             }
+        }
+    }
+
+    private sealed class RecoveryCodeLookupBarrier : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _bothQueriesReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrivals;
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("MemberRecoveryCodes", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Interlocked.Increment(ref _arrivals) == 2)
+                {
+                    _bothQueriesReached.TrySetResult();
+                }
+                await _bothQueriesReached.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            }
+
+            return result;
         }
     }
 

@@ -8,11 +8,11 @@
 <a class="skip-link" href="#main-content">@Language.T("본문으로 건너뛰기", "Skip to content")</a>
 
 <div class="page @(SidebarCollapsed ? "sidebar-collapsed" : string.Empty)">
-    <aside class="sidebar" id="sidebar" role="navigation" aria-label="@Language.T("사이드바 탐색", "Sidebar navigation")">
+    <div class="sidebar" id="sidebar">
         <NavMenu />
-    </aside>
+    </div>
 
-    <main id="main-content">
+    <div class="main-shell">
         <header class="top-row" role="banner">
             <div class="top-left">
                 <button type="button" class="sidebar-toggle" aria-label="@Language.T("사이드바 전환", "Toggle sidebar")" aria-expanded="@(!SidebarCollapsed)" @onclick="ToggleSidebarAsync">
@@ -58,7 +58,7 @@
             </div>
         </header>
 
-        <article class="content" role="main" aria-label="@Language.T("주요 콘텐츠", "Main content")">
+        <main id="main-content" class="content" aria-label="@Language.T("주요 콘텐츠", "Main content")">
             @if (SidebarStateLoaded)
             {
                 @Body
@@ -67,12 +67,12 @@
             {
                 <div class="workspace-loading" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span>@Language.T("화면을 준비하고 있습니다.", "Preparing your workspace.")</div>
             }
-        </article>
+        </main>
 
         <footer class="footer" role="contentinfo">
             <span>@Language.T("OpsEye 운영 콘솔", "OpsEye Operations Console")</span>
         </footer>
-    </main>
+    </div>
 </div>
 
 <div id="blazor-error-ui" data-nosnippet role="alert" aria-live="assertive">

@@ -318,7 +318,8 @@ public sealed class LogAnalysisPayloadBuilderTests
     [Fact]
     public void BuildNotFoundScanIp_KeepsTopUrlAndRepresentativeUserAgentOrdering()
     {
-        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
+        var settings = new LogAnalysisRuntimeSettings();
+        var builder = new NotFoundScanIpBuilder(new LogAnalysisDetectionRules(settings));
         var rows = new List<ParsedLogRow>();
         AddRows("/wp-admin", 5);
         AddRows("/zeta", 4);

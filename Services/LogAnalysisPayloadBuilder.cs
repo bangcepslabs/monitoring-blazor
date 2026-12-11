@@ -7,14 +7,19 @@ internal sealed class LogAnalysisPayloadBuilder
 {
     private static readonly string[] LogTimestampFormats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.FFFFFFF"];
     private readonly LogAnalysisDetectionRules _detectionRules;
+    private readonly NotFoundScanIpBuilder _notFoundScanIpBuilder;
 
     public LogAnalysisPayloadBuilder(LogAnalysisRuntimeSettings settings)
     {
         _detectionRules = new LogAnalysisDetectionRules(settings);
+        _notFoundScanIpBuilder = new NotFoundScanIpBuilder(_detectionRules);
     }
 
     internal bool IsExcludedAnalysisIp(string? ip)
         => _detectionRules.IsExcludedAnalysisIp(ip);
+
+    internal NotFoundScanIpItem BuildNotFoundScanIp(string ip, IEnumerable<ParsedLogRow> rows)
+        => _notFoundScanIpBuilder.BuildNotFoundScanIp(ip, rows);
 
     internal CompactLogAnalysisPayload Build(List<ParsedLogRow> rows, CancellationToken cancellationToken, long? totalStaticAssetRequests = null)
     {
@@ -56,7 +61,7 @@ internal sealed class LogAnalysisPayloadBuilder
         var analyzedCount = analyzedRows.Count;
         var excludedPatterns = _detectionRules.AnalysisExcludedIpPatterns.ToArray();
 
-        var ipStats = KeepTop(
+        var ipStats = LogAnalysisAggregationHelpers.KeepTop(
             analyzedRows
             .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
             .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -78,7 +83,7 @@ internal sealed class LogAnalysisPayloadBuilder
         var backupFileProbes = GetProbeUrls(analyzedRows, _detectionRules.BackupProbeTokens.ToArray(), 30);
         var configFileProbes = GetProbeUrls(analyzedRows, _detectionRules.ConfigProbeTokens.ToArray(), 30);
         var scriptProbeUrls = GetProbeUrls(analyzedRows, _detectionRules.ScriptProbeTokens.ToArray(), 30);
-        var notFoundScanIps = GetNotFoundScanIps(analyzedRows, 50);
+        var notFoundScanIps = _notFoundScanIpBuilder.Build(analyzedRows, 50);
         cancellationToken.ThrowIfCancellationRequested();
         var topUrlAttackCandidates = urlAttackDetails
             .Where(x => x.RecommendedAction is "Block" or "RateLimit")
@@ -257,10 +262,10 @@ internal sealed class LogAnalysisPayloadBuilder
             }
         }
 
-        var topUrls = KeepTop(urlCounts.Values, 5, MutableLogCountBestFirstComparer.Instance);
-        var topHttp200Urls = KeepTop(http200UrlCounts.Values, 1, MutableLogCountBestFirstComparer.Instance);
-        var topBoard200Urls = KeepTop(board200UrlCounts.Values, 1, MutableLogCountBestFirstComparer.Instance);
-        var topUserAgents = KeepTop(uaCounts.Values, 5, MutableLogCountBestFirstComparer.Instance);
+        var topUrls = LogAnalysisAggregationHelpers.KeepTop(urlCounts.Values, 5, MutableLogCountBestFirstComparer.Instance);
+        var topHttp200Urls = LogAnalysisAggregationHelpers.KeepTop(http200UrlCounts.Values, 1, MutableLogCountBestFirstComparer.Instance);
+        var topBoard200Urls = LogAnalysisAggregationHelpers.KeepTop(board200UrlCounts.Values, 1, MutableLogCountBestFirstComparer.Instance);
+        var topUserAgents = LogAnalysisAggregationHelpers.KeepTop(uaCounts.Values, 5, MutableLogCountBestFirstComparer.Instance);
         var repeatUrlCount = topUrls.FirstOrDefault()?.Count ?? 0;
         var http200RepeatUrlCount = topHttp200Urls.FirstOrDefault()?.Count ?? 0;
         var repeatUaCount = topUserAgents.FirstOrDefault()?.Count ?? 0;
@@ -583,40 +588,6 @@ internal sealed class LogAnalysisPayloadBuilder
         counts.Add(value, new MutableLogCount(value, nextOrder++));
     }
 
-    private static void IncrementCount(Dictionary<string, int> counts, string value)
-    {
-        counts.TryGetValue(value, out var count);
-        counts[value] = count + 1;
-    }
-
-    private static List<T> KeepTop<T>(IEnumerable<T> candidates, int take, IComparer<T> bestFirstComparer)
-    {
-        if (take <= 0)
-        {
-            return [];
-        }
-
-        var worstFirstComparer = Comparer<T>.Create((left, right) => bestFirstComparer.Compare(right, left));
-        var topItems = new PriorityQueue<T, T>(worstFirstComparer);
-        foreach (var candidate in candidates)
-        {
-            if (topItems.Count < take)
-            {
-                topItems.Enqueue(candidate, candidate);
-            }
-            else if (bestFirstComparer.Compare(candidate, topItems.Peek()) < 0)
-            {
-                topItems.Dequeue();
-                topItems.Enqueue(candidate, candidate);
-            }
-        }
-
-        return topItems.UnorderedItems
-            .Select(item => item.Element)
-            .OrderBy(item => item, bestFirstComparer)
-            .ToList();
-    }
-
     private sealed class MutableLogCount(string value, int firstSeenOrder)
     {
         public string Value { get; } = value;
@@ -638,23 +609,6 @@ internal sealed class LogAnalysisPayloadBuilder
             return comparison != 0
                 ? comparison
                 : left.FirstSeenOrder.CompareTo(right.FirstSeenOrder);
-        }
-    }
-
-    private sealed class LogCountBestFirstComparer : IComparer<LogCountItem>
-    {
-        public static LogCountBestFirstComparer Instance { get; } = new();
-
-        public int Compare(LogCountItem? left, LogCountItem? right)
-        {
-            if (ReferenceEquals(left, right)) return 0;
-            if (left is null) return 1;
-            if (right is null) return -1;
-
-            var comparison = right.Count.CompareTo(left.Count);
-            return comparison != 0
-                ? comparison
-                : StringComparer.OrdinalIgnoreCase.Compare(left.Value, right.Value);
         }
     }
 
@@ -695,32 +649,6 @@ internal sealed class LogAnalysisPayloadBuilder
             return comparison != 0
                 ? comparison
                 : StringComparer.OrdinalIgnoreCase.Compare(left.Url, right.Url);
-        }
-    }
-
-    private sealed class NotFoundScanIpBestFirstComparer : IComparer<NotFoundScanIpItem>
-    {
-        public static NotFoundScanIpBestFirstComparer Instance { get; } = new();
-
-        public int Compare(NotFoundScanIpItem? left, NotFoundScanIpItem? right)
-        {
-            if (ReferenceEquals(left, right)) return 0;
-            if (left is null) return 1;
-            if (right is null) return -1;
-
-            var comparison = (right.SensitiveProbeCount > 0).CompareTo(left.SensitiveProbeCount > 0);
-            if (comparison != 0) return comparison;
-
-            comparison = (right.RecommendedAction == "Block").CompareTo(left.RecommendedAction == "Block");
-            if (comparison != 0) return comparison;
-
-            comparison = right.SensitiveProbeCount.CompareTo(left.SensitiveProbeCount);
-            if (comparison != 0) return comparison;
-
-            comparison = right.NotFoundCount.CompareTo(left.NotFoundCount);
-            return comparison != 0
-                ? comparison
-                : StringComparer.OrdinalIgnoreCase.Compare(left.Ip, right.Ip);
         }
     }
 
@@ -802,14 +730,14 @@ internal sealed class LogAnalysisPayloadBuilder
         {
             if (string.Equals(row.Status?.Trim(), statusCode, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(row.Uri))
             {
-                IncrementCount(counts, row.Uri.Trim());
+                LogAnalysisAggregationHelpers.IncrementCount(counts, row.Uri.Trim());
             }
         }
 
-        return KeepTop(
+        return LogAnalysisAggregationHelpers.KeepTop(
             counts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
             take,
-            LogCountBestFirstComparer.Instance);
+            LogAnalysisAggregationHelpers.LogCountBestFirstComparer);
     }
 
     private static List<LogCountItem> GetStatusIpCounts(List<ParsedLogRow> rows, string statusCode, int take)
@@ -819,14 +747,14 @@ internal sealed class LogAnalysisPayloadBuilder
         {
             if (string.Equals(row.Status?.Trim(), statusCode, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(row.Ip))
             {
-                IncrementCount(counts, row.Ip.Trim());
+                LogAnalysisAggregationHelpers.IncrementCount(counts, row.Ip.Trim());
             }
         }
 
-        return KeepTop(
+        return LogAnalysisAggregationHelpers.KeepTop(
             counts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
             take,
-            LogCountBestFirstComparer.Instance);
+            LogAnalysisAggregationHelpers.LogCountBestFirstComparer);
     }
 
     private static List<LogCountItem> GetRepeatedUrlAccess(List<ParsedLogRow> rows, int take)
@@ -916,168 +844,6 @@ internal sealed class LogAnalysisPayloadBuilder
             .ToList();
     }
 
-    private List<NotFoundScanIpItem> GetNotFoundScanIps(List<ParsedLogRow> rows, int take)
-    {
-        return KeepTop(
-            rows
-            .Where(x => string.Equals(x.Status?.Trim(), "404", StringComparison.OrdinalIgnoreCase))
-            .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
-            .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(group => BuildNotFoundScanIp(group.Key, group))
-            .Where(item => item.RecommendedAction is not "Allow"),
-            take,
-            NotFoundScanIpBestFirstComparer.Instance);
-    }
-
-    internal NotFoundScanIpItem BuildNotFoundScanIp(string ip, IEnumerable<ParsedLogRow> rows)
-    {
-        var notFoundCount = rows.Count();
-        var refererMissingCount = 0;
-        var adminCount = 0;
-        var backupCount = 0;
-        var configCount = 0;
-        var urlCountByAddress = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var userAgentCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var row in rows)
-        {
-            if (IsMissingField(row.Referrer))
-            {
-                refererMissingCount++;
-            }
-
-            if (!string.IsNullOrWhiteSpace(row.Uri))
-            {
-                IncrementCount(urlCountByAddress, row.Uri.Trim());
-            }
-
-            if (!string.IsNullOrWhiteSpace(row.UserAgent) && !string.Equals(row.UserAgent.Trim(), "-", StringComparison.Ordinal))
-            {
-                IncrementCount(userAgentCounts, row.UserAgent.Trim());
-            }
-
-            if (row.Uri is not null)
-            {
-                if (ContainsAny(row.Uri, _detectionRules.AdminProbeTokens))
-                {
-                    adminCount++;
-                }
-
-                if (ContainsAny(row.Uri, _detectionRules.BackupProbeTokens))
-                {
-                    backupCount++;
-                }
-
-                if (ContainsAny(row.Uri, _detectionRules.ConfigProbeTokens))
-                {
-                    configCount++;
-                }
-            }
-        }
-
-        var refererMissingRatio = notFoundCount == 0 ? 0 : refererMissingCount / (double)notFoundCount;
-
-        var urlCounts = KeepTop(
-            urlCountByAddress.Select(pair => new LogCountItem(pair.Key, pair.Value)),
-            5,
-            LogCountBestFirstComparer.Instance);
-
-        var userAgent = KeepTop(
-            userAgentCounts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
-            1,
-            LogCountBestFirstComparer.Instance)
-            .FirstOrDefault()?.Value ?? string.Empty;
-
-        var sensitiveProbeCount = adminCount + backupCount + configCount;
-
-        var reasons = new List<string>();
-        var score = 0;
-
-        if (notFoundCount >= 20)
-        {
-            score += 25;
-            reasons.Add($"404 총 건수 과다 ({notFoundCount:N0})");
-        }
-        else if (notFoundCount >= 10)
-        {
-            score += 15;
-            reasons.Add($"404 접근 다수 ({notFoundCount:N0})");
-        }
-        else if (notFoundCount >= 5)
-        {
-            score += 8;
-            reasons.Add($"404 접근 관찰 ({notFoundCount:N0})");
-        }
-
-        if (adminCount > 0)
-        {
-            score += 10;
-            reasons.Add($"관리자 경로 탐색 ({adminCount:N0})");
-        }
-
-        if (backupCount > 0)
-        {
-            score += 10;
-            reasons.Add($"백업 파일 탐색 ({backupCount:N0})");
-        }
-
-        if (configCount > 0)
-        {
-            score += 10;
-            reasons.Add($"설정 파일 탐색 ({configCount:N0})");
-        }
-
-        if (refererMissingRatio >= 0.8 && notFoundCount >= 5)
-        {
-            score += 10;
-            reasons.Add($"Referer 없음 비율 높음 ({refererMissingRatio:P0})");
-        }
-        else if (refererMissingRatio >= 0.5 && notFoundCount >= 5)
-        {
-            score += 5;
-            reasons.Add($"Referer 없음 비율 높음 ({refererMissingRatio:P0})");
-        }
-
-        var recommendedAction =
-            sensitiveProbeCount >= 1 ? "Block" :
-            notFoundCount >= 20 ? "RateLimit" :
-            notFoundCount >= 5 ? "Monitor" :
-            "Allow";
-
-        if (recommendedAction is "Block" && score < 60)
-        {
-            score = 60;
-        }
-        else if (recommendedAction is "RateLimit" && score < 35)
-        {
-            score = 35;
-        }
-        else if (recommendedAction is "Monitor" && score < 15)
-        {
-            score = 15;
-        }
-
-        if (!string.IsNullOrWhiteSpace(userAgent))
-        {
-            reasons.Add($"User-Agent: {userAgent}");
-        }
-
-        return new NotFoundScanIpItem(
-            ip,
-            notFoundCount,
-            urlCounts,
-            adminCount > 0,
-            backupCount > 0,
-            configCount > 0,
-            userAgent,
-            refererMissingRatio,
-            recommendedAction,
-            reasons.Distinct(StringComparer.OrdinalIgnoreCase).ToList())
-        {
-            SensitiveProbeCount = sensitiveProbeCount,
-            Score = score
-        };
-    }
-
     private static List<LogCountItem> GetTopErrorUrls(List<ParsedLogRow> rows, int take)
     {
         return rows
@@ -1092,7 +858,7 @@ internal sealed class LogAnalysisPayloadBuilder
 
     private List<UrlAttackDetailItem> BuildUrlAttackDetails(List<ParsedLogRow> rows, int take)
     {
-        return KeepTop(
+        return LogAnalysisAggregationHelpers.KeepTop(
             rows
             .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
             .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -1163,7 +929,7 @@ internal sealed class LogAnalysisPayloadBuilder
 
             if (!string.IsNullOrWhiteSpace(row.Ip))
             {
-                IncrementCount(ipCountByAddress, row.Ip.Trim());
+                LogAnalysisAggregationHelpers.IncrementCount(ipCountByAddress, row.Ip.Trim());
             }
 
             if (!string.IsNullOrWhiteSpace(row.UserAgent) && !string.Equals(row.UserAgent.Trim(), "-", StringComparison.Ordinal))
@@ -1176,10 +942,10 @@ internal sealed class LogAnalysisPayloadBuilder
         var refererMissingRatio = totalRequestCount == 0 ? 0 : refererMissingCount / (double)totalRequestCount;
         var averageRequestsPerIp = uniqueIpCount == 0 ? 0 : totalRequestCount / (double)uniqueIpCount;
 
-        var ipCounts = KeepTop(
+        var ipCounts = LogAnalysisAggregationHelpers.KeepTop(
             ipCountByAddress.Select(pair => new LogCountItem(pair.Key, pair.Value)),
             30,
-            LogCountBestFirstComparer.Instance);
+            LogAnalysisAggregationHelpers.LogCountBestFirstComparer);
 
         var top3IpRequestCount = ipCounts.Take(3).Sum(x => x.Count);
         var top10IpRequestCount = ipCounts.Take(10).Sum(x => x.Count);

@@ -3,7 +3,7 @@
 
     const instances = new WeakMap();
     const TAU = Math.PI * 2;
-    const LAND_MASK_URL = "https://gist.githubusercontent.com/powersa/a96641ec2d9b4584e683/raw/110m_land.json";
+    const LAND_MASK_URL = new URL("data/110m_land.json", document.baseURI).href;
     const LAND_MASK_CACHE_KEY = "opseye.login.land-mask.110m";
 
     // Intentionally coarse coastline masks. They keep the asset tiny while

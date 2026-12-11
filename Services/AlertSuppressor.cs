@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Monitoring.Blazor.Models;
 
@@ -78,7 +79,8 @@ public sealed class AlertSuppressor(IDbContextFactory<MonitoringDbContext> dbFac
 
     public IReadOnlyCollection<SuppressionEntry> List() => _entries.Values.ToList();
 
-    private static string BuildKey(string host, string metric) => $"{host}::{metric}";
+    private static string BuildKey(string host, string metric) =>
+        FormattableString.Invariant($"{host.Length}:{host}{metric.Length}:{metric}");
 }
 
 public sealed record SuppressionEntry(

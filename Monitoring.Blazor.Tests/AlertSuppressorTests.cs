@@ -9,6 +9,16 @@ namespace Monitoring.Blazor.Tests;
 public sealed class AlertSuppressorTests
 {
     [Fact]
+    public void IsSuppressed_DoesNotCollideWhenHostAndMetricContainSeparator()
+    {
+        var suppressor = new AlertSuppressor(dbFactory: null!);
+        var now = DateTime.UtcNow;
+        suppressor.Set("host::segment", "CPU", now.AddMinutes(5), "test", "mute");
+
+        Assert.False(suppressor.IsSuppressed("host", "segment::CPU", now, out _));
+    }
+
+    [Fact]
     public async Task Clear_RemovesPersistedSuppressionForNextProcess()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

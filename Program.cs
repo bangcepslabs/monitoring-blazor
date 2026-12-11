@@ -135,6 +135,9 @@ builder.Services.AddSingleton<MonitorStateService>();
 builder.Services.AddSingleton<AuditLogService>();
 builder.Services.AddSingleton<SlowQueryService>();
 builder.Services.AddSingleton<EmailSenderService>();
+builder.Services.AddSingleton<IPasswordResetEmailSender>(serviceProvider => serviceProvider.GetRequiredService<EmailSenderService>());
+builder.Services.AddSingleton<PasswordResetEmailOutboxService>();
+builder.Services.AddSingleton<PasswordResetEmailOutboxProcessor>();
 builder.Services.AddSingleton<SettingsBackupArchiveService>();
 builder.Services.AddScoped<DataHealthCleanupService>();
 builder.Services.AddSingleton<IPasswordHasher<MemberEntity>, PasswordHasher<MemberEntity>>();
@@ -161,6 +164,7 @@ builder.Services.AddHostedService<LogAutoExportWorker>();
 builder.Services.AddHostedService<LogAutoImportWorker>();
 builder.Services.AddHostedService<SettingsBackupWorker>();
 builder.Services.AddHostedService<IisLogWorkspaceCleanupWorker>();
+builder.Services.AddHostedService<PasswordResetEmailOutboxWorker>();
 builder.Services.AddHostedService<OllamaAnalysisWorker>();
 
 var app = builder.Build();

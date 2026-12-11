@@ -27,6 +27,27 @@ public sealed class MonitoringSchemaMigrationPlanTests
     }
 
     [Fact]
+    public void VersionOneDatabaseAddsPasswordResetEmailOutboxAsVersionTwo()
+    {
+        var planType = typeof(MonitoringDbContext).Assembly.GetType(
+            "Monitoring.Blazor.Services.MonitoringSchemaMigrationPlan");
+        Assert.NotNull(planType);
+        var getPending = planType!.GetMethod(
+            "GetPending",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(getPending);
+
+        var pending = Assert.IsAssignableFrom<IEnumerable>(getPending!.Invoke(null, [1]));
+        var migration = Assert.Single(pending.Cast<object>());
+
+        Assert.Equal(2, migration.GetType().GetProperty("Version")!.GetValue(migration));
+        Assert.Equal("password-reset-email-outbox", migration.GetType().GetProperty("Name")!.GetValue(migration));
+        var commands = (IEnumerable<string>)migration.GetType().GetProperty("Commands")!.GetValue(migration)!;
+        Assert.Contains(commands, command => command.Contains("PasswordResetEmailOutbox", StringComparison.Ordinal));
+        Assert.Contains(commands, command => command.Contains("IX_PasswordResetEmailOutbox_CreatedUtc_CompletedUtc_DeadLetteredUtc", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task CleanupReleasesWithoutCancellationAndClosesAfterReleaseFailure()
     {
         var cleanupType = typeof(MonitoringDbContext).Assembly.GetType(

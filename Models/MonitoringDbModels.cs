@@ -170,6 +170,20 @@ public sealed class PasswordResetRequestEntity
     public string? RequestedUserAgent { get; set; }
 }
 
+public sealed class PasswordResetEmailOutboxEntity
+{
+    public long Id { get; set; }
+    public string? ProtectedPayload { get; set; }
+    public int AttemptCount { get; set; }
+    public DateTime NextAttemptUtc { get; set; }
+    public DateTime CreatedUtc { get; set; }
+    public Guid? LeaseId { get; set; }
+    public DateTime? LockedUntilUtc { get; set; }
+    public string? LastError { get; set; }
+    public DateTime? CompletedUtc { get; set; }
+    public DateTime? DeadLetteredUtc { get; set; }
+}
+
 public sealed class MemberRecoveryCodeEntity
 {
     public long Id { get; set; }

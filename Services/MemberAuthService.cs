@@ -24,7 +24,8 @@ public sealed class MemberAuthService(
     IDataProtectionProvider dataProtectionProvider,
     IConfiguration configuration,
     EmailSettingsRepository emailSettingsRepository,
-    AuditLogService auditLogService)
+    AuditLogService auditLogService,
+    PasswordResetEmailOutboxService passwordResetEmailOutboxService)
 {
     private const int MaxFailedLoginAttempts = 5;
     private static readonly TimeSpan DefaultLockoutDuration = TimeSpan.FromMinutes(15);
@@ -452,7 +453,7 @@ public sealed class MemberAuthService(
         return (token, expiresUtc);
     }
 
-    public async Task<(string Token, DateTime ExpiresUtc, string EmailAddress, string DisplayName)> CreatePasswordResetRequestByEmailAsync(string emailAddress, CancellationToken ct = default)
+    public async Task CreatePasswordResetRequestByEmailAsync(string emailAddress, string publicOrigin, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var normalizedEmail = NormalizeEmailAddress(emailAddress);
@@ -483,6 +484,13 @@ public sealed class MemberAuthService(
         var token = GenerateResetToken();
         var nowUtc = DateTime.UtcNow;
         var expiresUtc = nowUtc.Add(PasswordResetTokenLifetime);
+        if (!Uri.TryCreate(publicOrigin, UriKind.Absolute, out var origin) ||
+            (origin.Scheme != Uri.UriSchemeHttp && origin.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException("A valid public origin is required to create a password reset link.");
+        }
+
+        var resetUrl = $"{origin.GetLeftPart(UriPartial.Authority)}/reset-password?token={Uri.EscapeDataString(token)}";
 
         db.PasswordResetRequests.Add(new PasswordResetRequestEntity
         {
@@ -493,9 +501,14 @@ public sealed class MemberAuthService(
             RequestedIp = ResolveRequestIpAddress(),
             RequestedUserAgent = ResolveRequestUserAgent()
         });
+        db.PasswordResetEmailOutbox.Add(passwordResetEmailOutboxService.Create(
+            normalizedEmail,
+            member.DisplayName,
+            resetUrl,
+            expiresUtc,
+            nowUtc));
         await db.SaveChangesAsync(ct);
         await WriteAuditAsync("password_reset_request", member.UserName, true, "reset token generated via email", ct);
-        return (token, expiresUtc, normalizedEmail, member.DisplayName);
     }
 
     public async Task<string> CreateEmailVerificationRequestAsync(long memberId, string emailAddress, CancellationToken ct = default)

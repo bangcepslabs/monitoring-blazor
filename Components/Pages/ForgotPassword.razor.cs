@@ -21,9 +21,6 @@ public partial class ForgotPassword
                 case "requested":
                     SetSuccess(PasswordResetFeedback.RequestAccepted(Language));
                     break;
-                case "failed":
-                    SetError(PasswordResetFeedback.RequestFailed(Language));
-                    break;
                 case "disabled":
                     SetError(Language.T("이메일 비밀번호 재설정이 비활성화되어 있습니다. 관리자에게 문의하세요.", "Email-based password reset is disabled. Please contact an administrator."));
                     break;

@@ -17,6 +17,7 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
     public DbSet<MemberLoginAttemptEntity> MemberLoginAttempts => Set<MemberLoginAttemptEntity>();
     public DbSet<MemberSessionEntity> MemberSessions => Set<MemberSessionEntity>();
     public DbSet<PasswordResetRequestEntity> PasswordResetRequests => Set<PasswordResetRequestEntity>();
+    public DbSet<PasswordResetEmailOutboxEntity> PasswordResetEmailOutbox => Set<PasswordResetEmailOutboxEntity>();
     public DbSet<MemberRecoveryCodeEntity> MemberRecoveryCodes => Set<MemberRecoveryCodeEntity>();
     public DbSet<EmailVerificationRequestEntity> EmailVerificationRequests => Set<EmailVerificationRequestEntity>();
 
@@ -140,6 +141,14 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
             entity.Property(x => x.TokenHash).HasMaxLength(128);
             entity.Property(x => x.RequestedIp).HasMaxLength(100);
             entity.Property(x => x.RequestedUserAgent).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<PasswordResetEmailOutboxEntity>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.CompletedUtc, x.DeadLetteredUtc, x.NextAttemptUtc, x.LockedUntilUtc });
+            entity.HasIndex(x => new { x.CreatedUtc, x.CompletedUtc, x.DeadLetteredUtc });
+            entity.Property(x => x.LastError).HasMaxLength(100);
         });
 
         modelBuilder.Entity<MemberRecoveryCodeEntity>(entity =>

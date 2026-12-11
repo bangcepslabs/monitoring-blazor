@@ -5,7 +5,7 @@ namespace Monitoring.Blazor.Services;
 
 public sealed class EmailSenderService(
     IConfiguration configuration,
-    EmailSettingsRepository emailSettingsRepository)
+    EmailSettingsRepository emailSettingsRepository) : IPasswordResetEmailSender
 {
     public EmailSettings GetSettings()
     {
@@ -80,7 +80,7 @@ public sealed class EmailSenderService(
         await client.SendMailAsync(message, ct);
     }
 
-    public async Task SendPasswordResetEmailAsync(
+    public async Task<PasswordResetEmailSendResult> SendPasswordResetEmailAsync(
         string toAddress,
         string resetUrl,
         string? displayName = null,
@@ -89,7 +89,7 @@ public sealed class EmailSenderService(
         var settings = GetSettings();
         if (!settings.Enabled || !settings.PasswordResetEnabled)
         {
-            return;
+            return PasswordResetEmailSendResult.Disabled;
         }
 
         if (string.IsNullOrWhiteSpace(toAddress))
@@ -133,6 +133,7 @@ public sealed class EmailSenderService(
         }
 
         await client.SendMailAsync(message, ct);
+        return PasswordResetEmailSendResult.Sent;
     }
 
     private static string BuildPlainBody(string verificationUrl)

@@ -523,4 +523,45 @@ BEGIN
         ON [dbo].[EmailVerificationRequests] ([MemberId], [UsedUtc]);
 END;
 """;
+
+    internal const string EnsurePasswordResetEmailOutboxTable = """
+IF OBJECT_ID(N'[dbo].[PasswordResetEmailOutbox]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[PasswordResetEmailOutbox] (
+        [Id] bigint IDENTITY(1,1) NOT NULL,
+        [ProtectedPayload] nvarchar(max) NULL,
+        [AttemptCount] int NOT NULL,
+        [NextAttemptUtc] datetime2 NOT NULL,
+        [CreatedUtc] datetime2 NOT NULL,
+        [LeaseId] uniqueidentifier NULL,
+        [LockedUntilUtc] datetime2 NULL,
+        [LastError] nvarchar(100) NULL,
+        [CompletedUtc] datetime2 NULL,
+        [DeadLetteredUtc] datetime2 NULL,
+        CONSTRAINT [PK_PasswordResetEmailOutbox] PRIMARY KEY CLUSTERED ([Id] ASC)
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_PasswordResetEmailOutbox_CompletedUtc_DeadLetteredUtc_NextAttemptUtc_LockedUntilUtc'
+      AND object_id = OBJECT_ID(N'[dbo].[PasswordResetEmailOutbox]')
+)
+BEGIN
+    CREATE INDEX [IX_PasswordResetEmailOutbox_CompletedUtc_DeadLetteredUtc_NextAttemptUtc_LockedUntilUtc]
+        ON [dbo].[PasswordResetEmailOutbox] ([CompletedUtc], [DeadLetteredUtc], [NextAttemptUtc], [LockedUntilUtc]);
+END;
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_PasswordResetEmailOutbox_CreatedUtc_CompletedUtc_DeadLetteredUtc'
+      AND object_id = OBJECT_ID(N'[dbo].[PasswordResetEmailOutbox]')
+)
+BEGIN
+    CREATE INDEX [IX_PasswordResetEmailOutbox_CreatedUtc_CompletedUtc_DeadLetteredUtc]
+        ON [dbo].[PasswordResetEmailOutbox] ([CreatedUtc], [CompletedUtc], [DeadLetteredUtc]);
+END;
+""";
 }

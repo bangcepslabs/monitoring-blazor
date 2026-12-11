@@ -39,6 +39,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         var httpAccessor = new HttpContextAccessor { HttpContext = httpContext };
         var dataProtectionProvider = DataProtectionProvider.Create("OpsEye.Tests");
         var emailRepo = new EmailSettingsRepository(configuration, new SettingsSecretProtector(dataProtectionProvider));
+        var passwordResetEmailOutboxService = new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider());
         var audit = new AuditLogService(_dbFactory, httpAccessor, NullLogger<AuditLogService>.Instance);
         _auth = new MemberAuthService(
             _dbFactory,
@@ -47,7 +48,8 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
             dataProtectionProvider,
             configuration,
             emailRepo,
-            audit);
+            audit,
+            passwordResetEmailOutboxService);
     }
 
     public Task DisposeAsync()
@@ -69,6 +71,23 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         Assert.Equal("testuser", member.UserName);
         Assert.True(result.Succeeded);
         Assert.Equal("testuser", result.Member?.UserName);
+    }
+
+    [Fact]
+    public async Task PasswordResetRequest_PersistsTokenHashAndProtectedEmailPayloadTogether()
+    {
+        await _auth.RegisterMemberAsync("reset-user", "Reset User", "Strong!Password123", "reset-user@example.test");
+
+        await _auth.CreatePasswordResetRequestByEmailAsync("reset-user@example.test", "https://opseye.example");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var resetRequest = await db.PasswordResetRequests.SingleAsync();
+        var outboxItem = await db.PasswordResetEmailOutbox.SingleAsync();
+        Assert.Equal(resetRequest.UserName, (await db.Members.SingleAsync()).UserName);
+        Assert.DoesNotContain("reset-user@example.test", outboxItem.ProtectedPayload, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("opseye.example", outboxItem.ProtectedPayload, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, outboxItem.AttemptCount);
+        Assert.Null(outboxItem.CompletedUtc);
     }
 
     [Fact]

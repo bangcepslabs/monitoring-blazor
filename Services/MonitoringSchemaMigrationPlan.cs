@@ -27,7 +27,11 @@ internal static class MonitoringSchemaMigrationPlan
                 SqlScripts.EnsurePasswordResetRequestsTable,
                 SqlScripts.EnsureMemberRecoveryCodesTable,
                 SqlScripts.EnsureEmailVerificationRequestsTable
-            ])
+            ]),
+        new(
+            2,
+            "password-reset-email-outbox",
+            [SqlScripts.EnsurePasswordResetEmailOutboxTable])
     ];
 
     public static IReadOnlyList<MonitoringSchemaMigration> GetPending(int currentVersion)

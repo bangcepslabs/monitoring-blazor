@@ -19,17 +19,4 @@ public sealed class PasswordResetFeedbackTests
         Assert.DoesNotContain("user@example.com", korean, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void RequestFailedMessageDoesNotExposeExceptionDetails()
-    {
-        var language = new LanguageState();
-
-        var korean = PasswordResetFeedback.RequestFailed(language);
-        language.SetLanguage("en");
-        var english = language.Localize(korean);
-
-        Assert.Equal("요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.", korean);
-        Assert.Equal("The request could not be processed. Please try again later.", english);
-        Assert.DoesNotContain("SQL", korean, StringComparison.OrdinalIgnoreCase);
-    }
 }

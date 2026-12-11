@@ -121,7 +121,6 @@ app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, M
 app.MapPost("/auth/password-reset-request", async (
     HttpRequest request,
     MemberAuthService memberAuth,
-    EmailSenderService emailSender,
     IConfiguration configuration,
     EmailSettingsRepository emailSettingsRepository,
     ILoggerFactory loggerFactory,
@@ -148,9 +147,7 @@ app.MapPost("/auth/password-reset-request", async (
 
     try
     {
-        var (token, _, emailAddress, displayName) = await memberAuth.CreatePasswordResetRequestByEmailAsync(email, ct);
-        var resetUrl = $"{request.Scheme}://{request.Host}/reset-password?token={Uri.EscapeDataString(token)}";
-        await emailSender.SendPasswordResetEmailAsync(emailAddress, resetUrl, displayName);
+        await memberAuth.CreatePasswordResetRequestByEmailAsync(email, $"{request.Scheme}://{request.Host}", ct);
     }
     catch (InvalidOperationException exception) when (
         string.Equals(exception.Message, "Member not found.", StringComparison.OrdinalIgnoreCase) ||
@@ -160,8 +157,10 @@ app.MapPost("/auth/password-reset-request", async (
     }
     catch (Exception exception)
     {
-        loggerFactory.CreateLogger("PasswordResetRequest").LogWarning(exception, "Password reset request failed.");
-        return Results.Redirect("/forgot-password?result=failed");
+        loggerFactory.CreateLogger("PasswordResetRequest").LogWarning(
+            "Password reset request failed ({ErrorType}).",
+            exception.GetType().Name);
+        return Results.Redirect("/forgot-password?result=requested");
     }
 
     return Results.Redirect("/forgot-password?result=requested");

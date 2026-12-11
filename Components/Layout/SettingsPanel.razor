@@ -20,11 +20,11 @@
         </div>
 
         <div class="settings-body">
-            <div class="settings-tabs" role="tablist" aria-label="@Language.T("설정 항목", "Settings categories")">
-                <button type="button" class="@BasicTabButtonClass" @onclick="ShowBasicTab">@Language.T("기본", "Basic")</button>
-                <button type="button" class="@CollectionTabButtonClass" @onclick="ShowCollectionTab">@Language.T("로그 파이프라인", "Log Pipeline")</button>
-                <button type="button" class="@AnalysisTabButtonClass" @onclick="ShowAnalysisTab">@Language.T("AI 및 보고서", "AI & Reports")</button>
-                <button type="button" class="@IntegrationsTabButtonClass" @onclick="ShowIntegrationsTab">@Language.T("연동", "Integrations")</button>
+            <div class="settings-tabs" role="group" aria-label="@Language.T("설정 항목", "Settings categories")">
+                <button type="button" class="@BasicTabButtonClass" aria-pressed="@(ActiveSettingsTab == "basic")" @onclick="ShowBasicTab">@Language.T("기본", "Basic")</button>
+                <button type="button" class="@CollectionTabButtonClass" aria-pressed="@(ActiveSettingsTab == "collection")" @onclick="ShowCollectionTab">@Language.T("로그 파이프라인", "Log Pipeline")</button>
+                <button type="button" class="@AnalysisTabButtonClass" aria-pressed="@(ActiveSettingsTab == "analysis")" @onclick="ShowAnalysisTab">@Language.T("AI 및 보고서", "AI & Reports")</button>
+                <button type="button" class="@IntegrationsTabButtonClass" aria-pressed="@(ActiveSettingsTab == "integrations")" @onclick="ShowIntegrationsTab">@Language.T("연동", "Integrations")</button>
             </div>
             <div class="settings-summary">
                 <div>

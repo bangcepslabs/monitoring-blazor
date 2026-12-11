@@ -50,10 +50,26 @@ public sealed class MemberAdministrationService(
         return member;
     }
 
-    public async Task<List<MemberEntity>> GetMembersAsync(CancellationToken ct = default)
+    public async Task<List<AdminMemberSummary>> GetMembersAsync(CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Members.OrderBy(x => x.UserName).ToListAsync(ct);
+        return await db.Members
+            .AsNoTracking()
+            .OrderBy(x => x.UserName)
+            .Select(member => new AdminMemberSummary
+            {
+                Id = member.Id,
+                UserName = member.UserName,
+                DisplayName = member.DisplayName,
+                Role = member.Role,
+                IsActive = member.IsActive,
+                FailedLoginCount = member.FailedLoginCount,
+                LastFailedLoginUtc = member.LastFailedLoginUtc,
+                LockoutUntilUtc = member.LockoutUntilUtc,
+                TwoFactorEnabled = member.TwoFactorEnabled,
+                TwoFactorEnabledUtc = member.TwoFactorEnabledUtc
+            })
+            .ToListAsync(ct);
     }
 
     public async Task SetMemberActiveAsync(long memberId, bool isActive, CancellationToken ct = default)

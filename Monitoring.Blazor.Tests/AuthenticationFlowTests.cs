@@ -88,6 +88,28 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetMembersAsync_ReturnsAdminSummaryWithoutCredentialSecrets()
+    {
+        var member = await _members.RegisterMemberAsync("summary-user", "Summary User", "Strong!Password123");
+        await using (var db = await _dbFactory.CreateDbContextAsync())
+        {
+            var storedMember = await db.Members.SingleAsync(item => item.Id == member.Id);
+            storedMember.TwoFactorSecret = "private-totp-secret";
+            await db.SaveChangesAsync();
+        }
+
+        var listedMember = Assert.Single(await _members.GetMembersAsync());
+        var returnedProperties = listedMember.GetType().GetProperties().Select(property => property.Name).ToArray();
+
+        Assert.Equal(member.Id, listedMember.Id);
+        Assert.Equal(member.UserName, listedMember.UserName);
+        Assert.Equal(member.DisplayName, listedMember.DisplayName);
+        Assert.DoesNotContain(nameof(MemberEntity.PasswordHash), returnedProperties);
+        Assert.DoesNotContain(nameof(MemberEntity.TwoFactorSecret), returnedProperties);
+        Assert.DoesNotContain(nameof(MemberEntity.LastTwoFactorTimeStep), returnedProperties);
+    }
+
+    [Fact]
     public async Task SetMemberActiveAsync_RejectsDeactivatingTheLastActiveAdmin()
     {
         var admin = await _members.CreateBootstrapMemberAsync("only-admin", "Only Admin", "Strong!Password123");

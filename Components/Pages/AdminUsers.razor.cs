@@ -10,10 +10,10 @@ namespace Monitoring.Blazor.Components.Pages;
 public partial class AdminUsers
 {
     private long? _currentMemberId;
-    private readonly List<MemberEntity> _members = new();
+    private readonly List<AdminMemberSummary> _members = new();
     private readonly List<MemberLoginAttemptEntity> _loginAttempts = new();
-    private MemberEntity? _selectedMember;
-    private MemberEntity? _selectedMemberOriginal;
+    private AdminMemberSummary? _selectedMember;
+    private AdminMemberSummary? _selectedMemberOriginal;
     private string _searchText = string.Empty;
 
     private string _newUserName = string.Empty;
@@ -24,13 +24,13 @@ public partial class AdminUsers
 
     private string _selectedPassword = string.Empty;
     private string _selectedPasswordConfirm = string.Empty;
-    private string _memberSortColumn = nameof(MemberEntity.UserName);
+    private string _memberSortColumn = nameof(AdminMemberSummary.UserName);
     private bool _memberSortAscending = true;
 
     private string? _message;
     private bool _isError;
 
-    private IEnumerable<MemberEntity> _filteredMembers =>
+    private IEnumerable<AdminMemberSummary> _filteredMembers =>
         string.IsNullOrWhiteSpace(_searchText)
             ? _members
             : _members.Where(member =>
@@ -38,20 +38,20 @@ public partial class AdminUsers
                 member.DisplayName.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
                 member.Role.Contains(_searchText, StringComparison.OrdinalIgnoreCase));
 
-    private IEnumerable<MemberEntity> _sortedMembers
+    private IEnumerable<AdminMemberSummary> _sortedMembers
     {
         get
         {
             var query = _filteredMembers;
             return _memberSortColumn switch
             {
-                nameof(MemberEntity.DisplayName) => _memberSortAscending
+                nameof(AdminMemberSummary.DisplayName) => _memberSortAscending
                     ? query.OrderBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase)
                     : query.OrderByDescending(x => x.DisplayName, StringComparer.OrdinalIgnoreCase),
-                nameof(MemberEntity.Role) => _memberSortAscending
+                nameof(AdminMemberSummary.Role) => _memberSortAscending
                     ? query.OrderBy(x => x.Role, StringComparer.OrdinalIgnoreCase)
                     : query.OrderByDescending(x => x.Role, StringComparer.OrdinalIgnoreCase),
-                nameof(MemberEntity.IsActive) => _memberSortAscending
+                nameof(AdminMemberSummary.IsActive) => _memberSortAscending
                     ? query.OrderBy(x => x.IsActive).ThenBy(x => x.UserName, StringComparer.OrdinalIgnoreCase)
                     : query.OrderByDescending(x => x.IsActive).ThenBy(x => x.UserName, StringComparer.OrdinalIgnoreCase),
                 _ => _memberSortAscending
@@ -290,7 +290,7 @@ public partial class AdminUsers
         }
     }
 
-    private static MemberEntity CloneMember(MemberEntity source) =>
+    private static AdminMemberSummary CloneMember(AdminMemberSummary source) =>
         new()
         {
             Id = source.Id,
@@ -298,21 +298,11 @@ public partial class AdminUsers
             DisplayName = source.DisplayName,
             Role = source.Role,
             IsActive = source.IsActive,
-            CreatedUtc = source.CreatedUtc,
-            LastLoginUtc = source.LastLoginUtc,
-            PasswordHash = source.PasswordHash,
             FailedLoginCount = source.FailedLoginCount,
             LastFailedLoginUtc = source.LastFailedLoginUtc,
             LockoutUntilUtc = source.LockoutUntilUtc,
-            LastFailedLoginReason = source.LastFailedLoginReason,
-            LastFailedLoginIp = source.LastFailedLoginIp,
-            PasswordChangedUtc = source.PasswordChangedUtc,
-            MustChangePassword = source.MustChangePassword,
             TwoFactorEnabled = source.TwoFactorEnabled,
-            TwoFactorSecret = source.TwoFactorSecret,
-            TwoFactorEnabledUtc = source.TwoFactorEnabledUtc,
-            EmailAddress = source.EmailAddress,
-            EmailConfirmedUtc = source.EmailConfirmedUtc
+            TwoFactorEnabledUtc = source.TwoFactorEnabledUtc
         };
 
     private async Task LoadSelectedMemberSecurityAsync()

@@ -96,10 +96,10 @@
                         <table class="table align-middle member-table">
                             <thead>
                                 <tr>
-                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSort(nameof(MemberEntity.UserName))">@Language.T("사용자", "User") <span>@GetSortGlyph(nameof(MemberEntity.UserName))</span></button></th>
-                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSort(nameof(MemberEntity.DisplayName))">@Language.T("표시 이름", "Display name") <span>@GetSortGlyph(nameof(MemberEntity.DisplayName))</span></button></th>
-                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSort(nameof(MemberEntity.Role))">@Language.T("역할", "Role") <span>@GetSortGlyph(nameof(MemberEntity.Role))</span></button></th>
-                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSort(nameof(MemberEntity.IsActive))">@Language.T("상태", "Status") <span>@GetSortGlyph(nameof(MemberEntity.IsActive))</span></button></th>
+                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSort(nameof(AdminMemberSummary.UserName))">@Language.T("사용자", "User") <span>@GetSortGlyph(nameof(AdminMemberSummary.UserName))</span></button></th>
+                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSort(nameof(AdminMemberSummary.DisplayName))">@Language.T("표시 이름", "Display name") <span>@GetSortGlyph(nameof(AdminMemberSummary.DisplayName))</span></button></th>
+                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSort(nameof(AdminMemberSummary.Role))">@Language.T("역할", "Role") <span>@GetSortGlyph(nameof(AdminMemberSummary.Role))</span></button></th>
+                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSort(nameof(AdminMemberSummary.IsActive))">@Language.T("상태", "Status") <span>@GetSortGlyph(nameof(AdminMemberSummary.IsActive))</span></button></th>
                                     <th class="text-end">@Language.T("작업", "Actions")</th>
                                 </tr>
                             </thead>

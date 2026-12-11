@@ -190,9 +190,7 @@
             {
                 await using var stream = file.OpenReadStream(maxAllowedSize: 250L * 1024 * 1024);
                 using var reader = new StreamReader(stream);
-                var text = await reader.ReadToEndAsync();
-                var lines = text.Split(Environment.NewLine, StringSplitOptions.None);
-                ParsedRows.AddRange(JavaParser.ParseLines(lines, file.Name));
+                ParsedRows.AddRange(await JavaParser.ParseAsync(reader, file.Name));
             }
 
             StatusMessage = Language.T(

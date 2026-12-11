@@ -24,36 +24,54 @@ public sealed class JavaLogParserService
 
         foreach (var raw in lines)
         {
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                continue;
-            }
-
-            var line = raw.TrimEnd();
-            if (LooksLikeContinuation(line) && current is not null)
-            {
-                current.Message = string.IsNullOrWhiteSpace(current.Message)
-                    ? line.Trim()
-                    : $"{current.Message}{Environment.NewLine}{line.Trim()}";
-                continue;
-            }
-
-            if (TryParseLine(line, sourceFile, out var entry))
-            {
-                current = entry;
-                entries.Add(entry);
-                continue;
-            }
-
-            if (current is not null)
-            {
-                current.Message = string.IsNullOrWhiteSpace(current.Message)
-                    ? line.Trim()
-                    : $"{current.Message} {line.Trim()}";
-            }
+            ProcessLine(raw, sourceFile, entries, ref current);
         }
 
         return entries;
+    }
+
+    public async Task<List<JavaLogEntry>> ParseAsync(TextReader reader, string sourceFile)
+    {
+        var entries = new List<JavaLogEntry>();
+        JavaLogEntry? current = null;
+
+        while (await reader.ReadLineAsync() is { } raw)
+        {
+            ProcessLine(raw, sourceFile, entries, ref current);
+        }
+
+        return entries;
+    }
+
+    private static void ProcessLine(string raw, string sourceFile, List<JavaLogEntry> entries, ref JavaLogEntry? current)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return;
+        }
+
+        var line = raw.TrimEnd();
+        if (LooksLikeContinuation(line) && current is not null)
+        {
+            current.Message = string.IsNullOrWhiteSpace(current.Message)
+                ? line.Trim()
+                : $"{current.Message}{Environment.NewLine}{line.Trim()}";
+            return;
+        }
+
+        if (TryParseLine(line, sourceFile, out var entry))
+        {
+            current = entry;
+            entries.Add(entry);
+            return;
+        }
+
+        if (current is not null)
+        {
+            current.Message = string.IsNullOrWhiteSpace(current.Message)
+                ? line.Trim()
+                : $"{current.Message} {line.Trim()}";
+        }
     }
 
     private static bool TryParseLine(string line, string sourceFile, out JavaLogEntry entry)

@@ -31,4 +31,50 @@ public sealed class LogAnalysisPayloadBuilderTests
         Assert.Equal(1, result.UniqueIpCount);
         Assert.Equal(2d / 3d, result.RefererMissingRatio, precision: 10);
     }
+
+    [Fact]
+    public void BuildScoredIp_CountsEachConfiguredProbeCategory()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings
+        {
+            AdminProbeTokens = ["/admin"],
+            BackupProbeTokens = ["backup"],
+            ConfigProbeTokens = ["web.config"],
+            ScriptProbeTokens = ["cmd"]
+        });
+        var rows = new List<ParsedLogRow>
+        {
+            new() { Ip = "192.0.2.10", Uri = "/admin/login", Referrer = "-", Status = "404" },
+            new() { Ip = "192.0.2.10", Uri = "/backup.zip", Referrer = "-", Status = "404" },
+            new() { Ip = "192.0.2.10", Uri = "/web.config", Referrer = "-", Status = "404" },
+            new() { Ip = "192.0.2.10", Uri = "/cmd.exe", Referrer = "-", Status = "404" },
+            new() { Ip = "192.0.2.10", Uri = "/home", Referrer = "https://example.test/", Status = "200" }
+        };
+
+        var result = builder.BuildScoredIp("192.0.2.10", rows, rows.Count);
+
+        Assert.Equal(1, result.AdminProbeCount);
+        Assert.Equal(1, result.BackupProbeCount);
+        Assert.Equal(1, result.ConfigProbeCount);
+        Assert.Equal(1, result.ScriptProbeCount);
+        Assert.Equal(4, result.SensitiveProbeCount);
+    }
+
+    [Fact]
+    public void BuildScoredIp_AdminProbeErrorTriggersBlockRecommendation()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings
+        {
+            AdminProbeTokens = ["/admin"]
+        });
+        var rows = new List<ParsedLogRow>
+        {
+            new() { Ip = "192.0.2.10", Uri = "/admin/login", Referrer = "-", Status = "404" },
+            new() { Ip = "192.0.2.10", Uri = "/home", Referrer = "https://example.test/", Status = "200" }
+        };
+
+        var result = builder.BuildScoredIp("192.0.2.10", rows, rows.Count);
+
+        Assert.Equal("Block", result.RecommendedAction);
+    }
 }

@@ -144,12 +144,85 @@ internal sealed class LogAnalysisPayloadBuilder
     internal ScoredIpItem BuildScoredIp(string ip, List<ParsedLogRow> rows, int totalCount)
     {
         var requestCount = rows.Count;
-        var refererMissingCount = rows.Count(x => IsMissingField(x.Referrer));
-        var errorCount = rows.Count(x => IsErrorStatus(x.Status));
-        var suspiciousQueryCount = rows.Count(x => SuspiciousQueryDetector.Detect(x.Uri) is not null);
-        var http200Rows = rows.Where(x => string.Equals(x.Status?.Trim(), "200", StringComparison.OrdinalIgnoreCase)).ToList();
+        var refererMissingCount = 0;
+        var errorCount = 0;
+        var suspiciousQueryCount = 0;
+        var http200RefererMissingCount = 0;
+        var adminProbeCount = 0;
+        var adminProbeErrorCount = 0;
+        var backupProbeCount = 0;
+        var configProbeCount = 0;
+        var scriptProbeCount = 0;
+        var suspiciousUserAgentCount = 0;
+        var botMatch = 0;
+        var http200Rows = new List<ParsedLogRow>();
+        foreach (var row in rows)
+        {
+            var refererMissing = IsMissingField(row.Referrer);
+            if (refererMissing)
+            {
+                refererMissingCount++;
+            }
+
+            if (IsErrorStatus(row.Status))
+            {
+                errorCount++;
+            }
+
+            if (SuspiciousQueryDetector.Detect(row.Uri) is not null)
+            {
+                suspiciousQueryCount++;
+            }
+
+            var isHttp200 = string.Equals(row.Status?.Trim(), "200", StringComparison.OrdinalIgnoreCase);
+            if (isHttp200)
+            {
+                http200Rows.Add(row);
+                if (refererMissing)
+                {
+                    http200RefererMissingCount++;
+                }
+            }
+
+            if (row.Uri is not null)
+            {
+                if (ContainsAny(row.Uri, _detectionRules.AdminProbeTokens))
+                {
+                    adminProbeCount++;
+                    if (IsErrorStatus(row.Status))
+                    {
+                        adminProbeErrorCount++;
+                    }
+                }
+
+                if (ContainsAny(row.Uri, _detectionRules.BackupProbeTokens))
+                {
+                    backupProbeCount++;
+                }
+
+                if (ContainsAny(row.Uri, _detectionRules.ConfigProbeTokens))
+                {
+                    configProbeCount++;
+                }
+
+                if (ContainsAny(row.Uri, _detectionRules.ScriptProbeTokens))
+                {
+                    scriptProbeCount++;
+                }
+            }
+
+            if (IsSuspiciousUserAgent(row.UserAgent))
+            {
+                suspiciousUserAgentCount++;
+            }
+
+            if (ClassifyBot(row.UserAgent) is not null)
+            {
+                botMatch++;
+            }
+        }
+
         var http200Count = http200Rows.Count;
-        var http200RefererMissingCount = http200Rows.Count(x => IsMissingField(x.Referrer));
 
         var urlCounts = rows
             .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
@@ -197,11 +270,6 @@ internal sealed class LogAnalysisPayloadBuilder
         var topBoardUrlCount = topBoardUrl?.Count ?? 0;
         var dominantUrlRatio = requestCount == 0 ? 0 : topUrlCount / (double)requestCount;
         var boardUrlRatio = requestCount == 0 ? 0 : board200Count / (double)requestCount;
-        var adminProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.AdminProbeTokens));
-        var adminProbeErrorCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.AdminProbeTokens) && IsErrorStatus(x.Status));
-        var backupProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.BackupProbeTokens));
-        var configProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.ConfigProbeTokens));
-        var scriptProbeCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.ScriptProbeTokens));
         var sensitiveProbeCount = adminProbeCount + backupProbeCount + configProbeCount + scriptProbeCount;
 
         var reasons = new List<string>();
@@ -266,8 +334,6 @@ internal sealed class LogAnalysisPayloadBuilder
             .Select(x => x.UserAgent.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Count();
-        var suspiciousUserAgentCount = rows.Count(x => IsSuspiciousUserAgent(x.UserAgent));
-
         if (peakSameUrlRequestsPerFifteenMinutes >= 60)
         {
             score += 35;
@@ -370,9 +436,6 @@ internal sealed class LogAnalysisPayloadBuilder
             reasons.Add($"동일 User-Agent 반복 ({uaCounts[0].UserAgent} x{repeatUaCount})");
         }
 
-        var botMatch = rows
-            .Select(x => ClassifyBot(x.UserAgent))
-            .Count(x => x is not null);
         var isBot = botMatch > 0;
 
         var recommendedAction = IpRecommendedActionService.Recommend(new IpRiskEvidence(

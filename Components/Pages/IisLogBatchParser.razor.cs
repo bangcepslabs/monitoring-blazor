@@ -251,9 +251,14 @@ public partial class IisLogBatchParser
         try
         {
             var stableSorts = Sorts.Select(sort => new LogRowSort(sort.Column, sort.Ascending)).ToList();
-            PageRows = await Task.Run(
-                () => WorkspaceStore.GetPageAsync(WorkspaceId, AppliedCriteria, stableSorts, CurrentPage, PageSize, LifetimeCts.Token, WorkspaceOwnerId),
-                LifetimeCts.Token);
+            PageRows = await WorkspaceStore.GetPageAsync(
+                WorkspaceId,
+                AppliedCriteria,
+                stableSorts,
+                CurrentPage,
+                PageSize,
+                LifetimeCts.Token,
+                WorkspaceOwnerId);
         }
         catch (OperationCanceledException)
         {
@@ -271,19 +276,16 @@ public partial class IisLogBatchParser
         }
     }
 
-    private Task<(IisLogWorkspaceSummary Summary, List<ParsedLogRow> Rows)> QuerySummaryAndPageAsync(
+    private async Task<(IisLogWorkspaceSummary Summary, List<ParsedLogRow> Rows)> QuerySummaryAndPageAsync(
         string workspaceId,
         IisLogFilterCriteria criteria,
         int page,
         CancellationToken cancellationToken)
     {
         var stableSorts = Sorts.Select(sort => new LogRowSort(sort.Column, sort.Ascending)).ToList();
-        return Task.Run(async () =>
-        {
-            var summary = await WorkspaceStore.GetSummaryAsync(workspaceId, criteria, cancellationToken, WorkspaceOwnerId);
-            var rows = await WorkspaceStore.GetPageAsync(workspaceId, criteria, stableSorts, page, PageSize, cancellationToken, WorkspaceOwnerId);
-            return (summary, rows);
-        }, cancellationToken);
+        var summary = await WorkspaceStore.GetSummaryAsync(workspaceId, criteria, cancellationToken, WorkspaceOwnerId);
+        var rows = await WorkspaceStore.GetPageAsync(workspaceId, criteria, stableSorts, page, PageSize, cancellationToken, WorkspaceOwnerId);
+        return (summary, rows);
     }
 
     private void ApplyQueryData((IisLogWorkspaceSummary Summary, List<ParsedLogRow> Rows) data)
@@ -349,28 +351,23 @@ public partial class IisLogBatchParser
             var workspaceId = WorkspaceId;
             var serverName = string.IsNullOrWhiteSpace(ServerName) ? "unknown" : ServerName.Trim();
             var nowUtc = DateTime.UtcNow;
-            var totalGroups = await Task.Run(
-                () => WorkspaceStore.GetAggregateGroupCountAsync(workspaceId, operationCts.Token, WorkspaceOwnerId),
-                operationCts.Token);
+            var totalGroups = await WorkspaceStore.GetAggregateGroupCountAsync(workspaceId, operationCts.Token, WorkspaceOwnerId);
             SaveStage = Language.T($"{totalGroups:N0}개 집계 그룹을 500개씩 저장 중", $"Saving {totalGroups:N0} groups in batches of 500");
             await InvokeAsync(StateHasChanged);
-            var savedCount = await Task.Run(async () =>
-            {
-                await using var db = await DbFactory.CreateDbContextAsync(operationCts.Token);
-                return await LogIpDailyStatsPersistenceService.AddAggregatesInBatchesAsync(
-                    db,
-                    serverName,
-                    WorkspaceStore.ReadAggregateBatchesAsync(workspaceId, 500, operationCts.Token, WorkspaceOwnerId),
-                    totalGroups,
-                    nowUtc,
-                    async (index, total) =>
-                    {
-                        SaveStage = Language.T($"집계 저장 {index:N0}/{total:N0}", $"Saving aggregate {index:N0}/{total:N0}");
-                        SaveProgress = total == 0 ? 100 : index * 100d / total;
-                        await InvokeAsync(StateHasChanged);
-                    },
-                    operationCts.Token);
-            }, operationCts.Token);
+            await using var db = await DbFactory.CreateDbContextAsync(operationCts.Token);
+            var savedCount = await LogIpDailyStatsPersistenceService.AddAggregatesInBatchesAsync(
+                db,
+                serverName,
+                WorkspaceStore.ReadAggregateBatchesAsync(workspaceId, 500, operationCts.Token, WorkspaceOwnerId),
+                totalGroups,
+                nowUtc,
+                async (index, total) =>
+                {
+                    SaveStage = Language.T($"집계 저장 {index:N0}/{total:N0}", $"Saving aggregate {index:N0}/{total:N0}");
+                    SaveProgress = total == 0 ? 100 : index * 100d / total;
+                    await InvokeAsync(StateHasChanged);
+                },
+                operationCts.Token);
             SaveProgress = 100;
             SetMessage(Language.T($"{savedCount:N0}개 일별 IP 집계를 저장했습니다. 원본 로그 행은 저장하지 않았습니다.", $"Saved {savedCount:N0} daily IP aggregates. Raw log rows were not stored."), false);
         }

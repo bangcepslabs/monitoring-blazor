@@ -54,7 +54,7 @@ public sealed class AlertEvaluator(
                 IsCooldownPassed(state.LastCpuAlertUtc, now, settings.CooldownMinutes) &&
                 !IsSuppressed(info.Hostname, "CPU", now))
             {
-                dispatcher.Enqueue(BuildMessage(info, "CPU", cpu, settings.CpuThreshold,
+                state.CpuAlertActive = dispatcher.Enqueue(BuildMessage(info, "CPU", cpu, settings.CpuThreshold,
                     $"CPU {cpu:0.0}% >= {settings.CpuThreshold:0.0}% for {settings.CpuDurationMinutes} minutes",
                     AlertType.Threshold));
                 state.LastCpuAlertUtc = now;
@@ -62,7 +62,7 @@ public sealed class AlertEvaluator(
         }
         else
         {
-            if (settings.RecoveryEnabled && state.CpuBreachStartUtc is not null &&
+            if (settings.RecoveryEnabled && state.CpuAlertActive &&
                 IsCooldownPassed(state.LastCpuRecoveryUtc, now, settings.RecoveryCooldownMinutes) &&
                 !IsSuppressed(info.Hostname, "CPU", now))
             {
@@ -72,6 +72,7 @@ public sealed class AlertEvaluator(
                 state.LastCpuRecoveryUtc = now;
             }
             state.CpuBreachStartUtc = null;
+            state.CpuAlertActive = false;
         }
 
         // RAM: immediate threshold.
@@ -299,6 +300,7 @@ public sealed class AlertEvaluator(
         public DateTime? LastCpuAlertUtc { get; set; }
         public DateTime? LastCpuRecoveryUtc { get; set; }
         public DateTime? LastCpuAnomalyUtc { get; set; }
+        public bool CpuAlertActive { get; set; }
         public DateTime? LastRamAlertUtc { get; set; }
         public DateTime? LastRamRecoveryUtc { get; set; }
         public DateTime? LastRamAnomalyUtc { get; set; }

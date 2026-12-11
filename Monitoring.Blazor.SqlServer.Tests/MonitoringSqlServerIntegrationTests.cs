@@ -55,6 +55,8 @@ public sealed class MonitoringSqlServerIntegrationTests
 
             var factory = new SqlServerTestDbContextFactory(options);
             const string token = "sql-server-integration-session-token";
+            var passwordHasher = new PasswordHasher<MemberEntity>();
+            const string concurrentLoginUserName = "concurrent-login-user";
             await using (var db = await factory.CreateDbContextAsync())
             {
                 var nowUtc = DateTime.UtcNow;
@@ -67,7 +69,7 @@ public sealed class MonitoringSqlServerIntegrationTests
                     IsActive = true
                 });
                 await db.SaveChangesAsync();
-                var member = await db.Members.SingleAsync();
+                var member = await db.Members.SingleAsync(item => item.UserName == "integration-user");
                 db.MemberSessions.Add(new MemberSessionEntity
                 {
                     SessionId = SessionTokenHash.Hash(token),
@@ -76,6 +78,16 @@ public sealed class MonitoringSqlServerIntegrationTests
                     LastSeenUtc = nowUtc,
                     ExpiresUtc = nowUtc.AddHours(1)
                 });
+                var concurrentLoginMember = new MemberEntity
+                {
+                    UserName = concurrentLoginUserName,
+                    DisplayName = "Concurrent Login User",
+                    PasswordHash = "pending-hash",
+                    CreatedUtc = nowUtc,
+                    IsActive = true
+                };
+                concurrentLoginMember.PasswordHash = passwordHasher.HashPassword(concurrentLoginMember, "Strong!Password123");
+                db.Members.Add(concurrentLoginMember);
                 await db.SaveChangesAsync();
             }
 
@@ -86,7 +98,7 @@ public sealed class MonitoringSqlServerIntegrationTests
             var recoveryCodeHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("A1B2C3D4E5F6"))).ToLowerInvariant();
             await using (var db = await factory.CreateDbContextAsync())
             {
-                var member = await db.Members.SingleAsync();
+                var member = await db.Members.SingleAsync(item => item.UserName == "integration-user");
                 member.TwoFactorEnabled = true;
                 db.MemberRecoveryCodes.Add(new MemberRecoveryCodeEntity
                 {
@@ -98,9 +110,10 @@ public sealed class MonitoringSqlServerIntegrationTests
             }
 
             var recoveryLookupBarrier = new RecoveryCodeLookupBarrier();
+            var passwordLoginLookupBarrier = new PasswordLoginLookupBarrier();
             var authOptions = new DbContextOptionsBuilder<MonitoringDbContext>()
                 .UseSqlServer(databaseConnectionString)
-                .AddInterceptors(recoveryLookupBarrier)
+                .AddInterceptors(recoveryLookupBarrier, passwordLoginLookupBarrier)
                 .Options;
             var authFactory = new SqlServerTestDbContextFactory(authOptions);
             var dataProtectionProvider = DataProtectionProvider.Create("OpsEye.SqlServer.Tests");
@@ -112,13 +125,24 @@ public sealed class MonitoringSqlServerIntegrationTests
                 new SettingsSecretProtector(dataProtectionProvider));
             var authService = new MemberAuthService(
                 authFactory,
-                new PasswordHasher<MemberEntity>(),
+                passwordHasher,
                 httpContextAccessor,
                 dataProtectionProvider,
                 authConfiguration,
                 emailSettings,
                 authAudit,
                 new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider()));
+
+            var concurrentLoginResults = await Task.WhenAll(
+                authService.AuthenticateAsync(concurrentLoginUserName, "Wrong!Password123"),
+                authService.AuthenticateAsync(concurrentLoginUserName, "Wrong!Password123"));
+            Assert.All(concurrentLoginResults, result => Assert.False(result.Succeeded));
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                var concurrentLoginMember = await db.Members.SingleAsync(member => member.UserName == concurrentLoginUserName);
+                Assert.Equal(2, concurrentLoginMember.FailedLoginCount);
+                Assert.Equal(2, await db.MemberLoginAttempts.CountAsync(attempt => attempt.UserName == concurrentLoginUserName && !attempt.Success));
+            }
 
             var recoveryResults = await Task.WhenAll(
                 authService.VerifyTwoFactorRecoveryCodeAsync(1, recoveryCode),
@@ -316,6 +340,32 @@ public sealed class MonitoringSqlServerIntegrationTests
                 {
                     _bothQueriesReached.TrySetResult();
                 }
+                await _bothQueriesReached.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class PasswordLoginLookupBarrier : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _bothQueriesReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrivals;
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("FROM [Members]", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Interlocked.Increment(ref _arrivals) == 2)
+                {
+                    _bothQueriesReached.TrySetResult();
+                }
+
                 await _bothQueriesReached.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
             }
 

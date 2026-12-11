@@ -133,22 +133,26 @@ public sealed class MemberAuthService(
         var verificationResult = passwordHasher.VerifyHashedPassword(member, member.PasswordHash, password);
         if (verificationResult == PasswordVerificationResult.Failed)
         {
-            member.FailedLoginCount = Math.Min(member.FailedLoginCount + 1, int.MaxValue);
-            member.LastFailedLoginUtc = nowUtc;
-            member.LastFailedLoginReason = "invalid_password";
-            member.LastFailedLoginIp = requestIp;
-            if (member.FailedLoginCount >= MaxFailedLoginAttempts)
-            {
-                member.LockoutUntilUtc = nowUtc.Add(DefaultLockoutDuration);
-                member.LastFailedLoginReason = "lockout_threshold_reached";
-            }
+            await db.Members
+                .Where(x => x.Id == member.Id)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.FailedLoginCount, x => x.FailedLoginCount < int.MaxValue ? x.FailedLoginCount + 1 : int.MaxValue)
+                    .SetProperty(x => x.LastFailedLoginUtc, nowUtc)
+                    .SetProperty(x => x.LastFailedLoginReason, x => x.FailedLoginCount >= MaxFailedLoginAttempts - 1 ? "lockout_threshold_reached" : "invalid_password")
+                    .SetProperty(x => x.LastFailedLoginIp, requestIp)
+                    .SetProperty(x => x.LockoutUntilUtc, x => x.FailedLoginCount >= MaxFailedLoginAttempts - 1 ? nowUtc.Add(DefaultLockoutDuration) : x.LockoutUntilUtc), ct);
 
-            await db.SaveChangesAsync(ct);
-            await WriteLoginAttemptAsync(db, member.UserName, member.Id, false, member.LockoutUntilUtc is not null && member.LockoutUntilUtc > nowUtc ? "locked" : "invalid_password", requestIp, requestUserAgent, ct);
+            var failureState = await db.Members
+                .AsNoTracking()
+                .Where(x => x.Id == member.Id)
+                .Select(x => new { x.FailedLoginCount, x.LockoutUntilUtc })
+                .SingleAsync(ct);
+            var isLocked = failureState.LockoutUntilUtc is not null && failureState.LockoutUntilUtc > nowUtc;
+            await WriteLoginAttemptAsync(db, member.UserName, member.Id, false, isLocked ? "locked" : "invalid_password", requestIp, requestUserAgent, ct);
 
-            if (member.LockoutUntilUtc is not null && member.LockoutUntilUtc > nowUtc)
+            if (isLocked)
             {
-                return new LoginResult(false, null, "locked", $"This account is locked until {member.LockoutUntilUtc.Value.ToLocalTime():yyyy-MM-dd HH:mm}.", true);
+                return new LoginResult(false, null, "locked", $"This account is locked until {failureState.LockoutUntilUtc!.Value.ToLocalTime():yyyy-MM-dd HH:mm}.", true);
             }
 
             return new LoginResult(false, null, "invalid", "Invalid username or password.", false);

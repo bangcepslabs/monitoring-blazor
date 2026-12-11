@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -56,6 +57,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
 
     public Task DisposeAsync()
     {
+        _dbFactory.Dispose();
         if (Directory.Exists(_dataDirectory))
         {
             Directory.Delete(_dataDirectory, recursive: true);
@@ -180,21 +182,26 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     }
 }
 
-internal sealed class TestDbContextFactory : IDbContextFactory<MonitoringDbContext>
+internal sealed class TestDbContextFactory : IDbContextFactory<MonitoringDbContext>, IDisposable
 {
-    private readonly string _databaseName = $"opseye-auth-tests-{Guid.NewGuid():N}";
+    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly DbContextOptions<MonitoringDbContext> _options;
 
-    public MonitoringDbContext CreateDbContext()
+    public TestDbContextFactory()
     {
-        var options = new DbContextOptionsBuilder<MonitoringDbContext>()
-            .UseInMemoryDatabase(_databaseName)
+        _connection.Open();
+        _options = new DbContextOptionsBuilder<MonitoringDbContext>()
+            .UseSqlite(_connection)
             .Options;
-        return new MonitoringDbContext(options);
     }
+
+    public MonitoringDbContext CreateDbContext() => new(_options);
 
     public Task<MonitoringDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(CreateDbContext());
     }
+
+    public void Dispose() => _connection.Dispose();
 }

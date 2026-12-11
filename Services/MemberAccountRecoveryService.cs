@@ -166,14 +166,18 @@ public sealed class MemberAccountRecoveryService(
         }
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var nowUtc = DateTime.UtcNow;
-        var request = await db.PasswordResetRequests.FirstOrDefaultAsync(x =>
-            x.TokenHash == HashToken(token) && x.UsedUtc == null && x.ExpiresUtc > nowUtc, ct);
-        if (request is null)
+        var tokenHash = HashToken(token);
+        var claimed = await db.PasswordResetRequests
+            .Where(x => x.TokenHash == tokenHash && x.UsedUtc == null && x.ExpiresUtc > nowUtc)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.UsedUtc, nowUtc), ct);
+        if (claimed != 1)
         {
             throw new InvalidOperationException("Reset token is invalid or expired.");
         }
 
+        var request = await db.PasswordResetRequests.SingleAsync(x => x.TokenHash == tokenHash, ct);
         var member = await db.Members.FirstOrDefaultAsync(x => x.UserName == request.UserName, ct);
         if (member is null)
         {
@@ -183,8 +187,8 @@ public sealed class MemberAccountRecoveryService(
         member.PasswordHash = passwordHasher.HashPassword(member, newPassword);
         member.PasswordChangedUtc = nowUtc;
         member.MustChangePassword = false;
-        request.UsedUtc = nowUtc;
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await auditLogService.WriteAsync("password_reset_confirm", member.UserName, true, "password reset by token", ct);
     }
 

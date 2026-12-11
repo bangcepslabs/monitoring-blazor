@@ -78,6 +78,13 @@ public sealed class MonitoringSqlServerIntegrationTests
                     LastSeenUtc = nowUtc,
                     ExpiresUtc = nowUtc.AddHours(1)
                 });
+                db.PasswordResetRequests.Add(new PasswordResetRequestEntity
+                {
+                    UserName = member.UserName,
+                    TokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("concurrent-reset-token"))).ToLowerInvariant(),
+                    CreatedUtc = nowUtc,
+                    ExpiresUtc = nowUtc.AddMinutes(30)
+                });
                 var concurrentLoginMember = new MemberEntity
                 {
                     UserName = concurrentLoginUserName,
@@ -111,9 +118,10 @@ public sealed class MonitoringSqlServerIntegrationTests
 
             var recoveryLookupBarrier = new RecoveryCodeLookupBarrier();
             var passwordLoginLookupBarrier = new PasswordLoginLookupBarrier();
+            var passwordResetLookupBarrier = new PasswordResetLookupBarrier();
             var authOptions = new DbContextOptionsBuilder<MonitoringDbContext>()
                 .UseSqlServer(databaseConnectionString)
-                .AddInterceptors(recoveryLookupBarrier, passwordLoginLookupBarrier)
+                .AddInterceptors(recoveryLookupBarrier, passwordLoginLookupBarrier, passwordResetLookupBarrier)
                 .Options;
             var authFactory = new SqlServerTestDbContextFactory(authOptions);
             var dataProtectionProvider = DataProtectionProvider.Create("OpsEye.SqlServer.Tests");
@@ -130,6 +138,29 @@ public sealed class MonitoringSqlServerIntegrationTests
                 authConfiguration,
                 emailSettings,
                 authAudit);
+
+            var accountRecoveryService = new MemberAccountRecoveryService(
+                authFactory,
+                passwordHasher,
+                httpContextAccessor,
+                authAudit,
+                new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider()));
+            async Task<bool> TryResetPasswordAsync(string password)
+            {
+                try
+                {
+                    await accountRecoveryService.ResetPasswordWithTokenAsync("concurrent-reset-token", password);
+                    return true;
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+            }
+            var concurrentResetResults = await Task.WhenAll(
+                TryResetPasswordAsync("Concurrent!Password123"),
+                TryResetPasswordAsync("Concurrent!Password456"));
+            Assert.Single(concurrentResetResults, success => success);
 
             var totpAudit = new AuditLogService(factory, httpContextAccessor, NullLogger<AuditLogService>.Instance);
             var totpService = new MemberTwoFactorService(factory, dataProtectionProvider, totpAudit);
@@ -372,6 +403,32 @@ public sealed class MonitoringSqlServerIntegrationTests
         {
             if (command.CommandText.Contains("FROM [Members]", StringComparison.OrdinalIgnoreCase) &&
                 command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Interlocked.Increment(ref _arrivals) == 2)
+                {
+                    _bothQueriesReached.TrySetResult();
+                }
+
+                await _bothQueriesReached.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class PasswordResetLookupBarrier : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _bothQueriesReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrivals;
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("PasswordResetRequests", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.TrimStart().StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase))
             {
                 if (Interlocked.Increment(ref _arrivals) == 2)
                 {

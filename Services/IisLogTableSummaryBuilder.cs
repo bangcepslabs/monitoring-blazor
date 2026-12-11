@@ -22,44 +22,68 @@ internal sealed class IisLogTableSummaryBuilder
     {
         ArgumentNullException.ThrowIfNull(rows);
 
-        var statusSummary = rows
-            .Where(row => !string.IsNullOrWhiteSpace(row.Status))
-            .GroupBy(row => row.Status)
-            .Select(group => new KeyValuePair<string, long>(group.Key, group.LongCount()))
+        var statusCounts = new Dictionary<string, long>(StringComparer.Ordinal);
+        var urlCounts = new Dictionary<string, (long Count, int FirstSeen)>(StringComparer.Ordinal);
+        var ipCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var uniqueIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var uniqueUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var rowIndex = 0;
+
+        foreach (var row in rows)
+        {
+            if (!string.IsNullOrWhiteSpace(row.Status))
+            {
+                statusCounts[row.Status] = statusCounts.GetValueOrDefault(row.Status) + 1;
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.Uri))
+            {
+                uniqueUrls.Add(row.Uri);
+                if (urlCounts.TryGetValue(row.Uri, out var count))
+                {
+                    urlCounts[row.Uri] = (count.Count + 1, count.FirstSeen);
+                }
+                else
+                {
+                    urlCounts[row.Uri] = (1, rowIndex);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.Ip))
+            {
+                uniqueIps.Add(row.Ip);
+                if (!LogAnalysisPresentationService.IsStaticAssetPath(row.Uri)
+                    && !_detectionRules.IsExcludedAnalysisIp(row.Ip))
+                {
+                    var normalizedIp = row.Ip.Trim();
+                    ipCounts[normalizedIp] = ipCounts.GetValueOrDefault(normalizedIp) + 1;
+                }
+            }
+
+            rowIndex++;
+        }
+
+        var statusSummary = statusCounts
+            .Select(pair => new KeyValuePair<string, long>(pair.Key, pair.Value))
             .OrderByDescending(item => item.Value)
             .ThenBy(item => item.Key, StringComparer.Ordinal)
             .ToList();
 
-        var topUrls = rows
-            .Where(row => !string.IsNullOrWhiteSpace(row.Uri))
-            .GroupBy(row => row.Uri)
-            .Select(group => new KeyValuePair<string, long>(group.Key, group.LongCount()))
-            .OrderByDescending(item => item.Value)
+        var topUrls = urlCounts
+            .Select(pair => new { pair.Key, pair.Value.Count, pair.Value.FirstSeen })
+            .OrderByDescending(item => item.Count)
+            .ThenBy(item => item.FirstSeen)
             .Take(8)
+            .Select(item => new KeyValuePair<string, long>(item.Key, item.Count))
             .ToList();
 
-        var topIpAccess = rows
-            .Where(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri)
-                && !_detectionRules.IsExcludedAnalysisIp(row.Ip)
-                && !string.IsNullOrWhiteSpace(row.Ip))
-            .GroupBy(row => row.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(group => new LogCountItem(group.Key, group.Count()))
+        var topIpAccess = ipCounts
+            .Select(pair => new LogCountItem(pair.Key, pair.Value))
             .OrderByDescending(item => item.Count)
             .ThenBy(item => item.Value, StringComparer.OrdinalIgnoreCase)
             .Take(5)
             .ToList();
 
-        var uniqueIpCount = rows
-            .Select(row => row.Ip)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .LongCount();
-        var uniqueUrlCount = rows
-            .Select(row => row.Uri)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .LongCount();
-
-        return new IisLogTableSummary(statusSummary, topUrls, topIpAccess, uniqueIpCount, uniqueUrlCount);
+        return new IisLogTableSummary(statusSummary, topUrls, topIpAccess, uniqueIps.Count, uniqueUrls.Count);
     }
 }

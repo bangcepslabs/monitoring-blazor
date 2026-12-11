@@ -46,4 +46,42 @@ public sealed class IisLogTableSummaryBuilderTests
 
         Assert.Equal([new LogCountItem("203.0.113.8", 1)], summary.TopIpAccess);
     }
+
+    [Fact]
+    public void Build_EnumeratesInputOnlyOnceForAllTableSummaries()
+    {
+        var builder = new IisLogTableSummaryBuilder(new LogAnalysisRuntimeSettings());
+        var rows = new SinglePassRows(
+        [
+            new ParsedLogRow { Ip = "203.0.113.8", Uri = "/z", Status = "200" },
+            new ParsedLogRow { Ip = "203.0.113.9", Uri = "/a", Status = "404" },
+            new ParsedLogRow { Ip = "203.0.113.8", Uri = "/z", Status = "200" },
+            new ParsedLogRow { Ip = "203.0.113.9", Uri = "/a", Status = "404" }
+        ]);
+
+        var summary = builder.Build(rows);
+
+        Assert.Equal(new KeyValuePair<string, long>("/z", 2), summary.TopUrls[0]);
+        Assert.Equal(new KeyValuePair<string, long>("/a", 2), summary.TopUrls[1]);
+        Assert.Equal(2, summary.UniqueIpCount);
+        Assert.Equal(2, summary.UniqueUrlCount);
+    }
+
+    private sealed class SinglePassRows(IReadOnlyList<ParsedLogRow> rows) : IReadOnlyCollection<ParsedLogRow>
+    {
+        private int _enumerationCount;
+        public int Count => rows.Count;
+
+        public IEnumerator<ParsedLogRow> GetEnumerator()
+        {
+            if (Interlocked.Increment(ref _enumerationCount) > 1)
+            {
+                throw new InvalidOperationException("The input was enumerated more than once.");
+            }
+
+            return rows.GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 }

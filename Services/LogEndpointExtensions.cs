@@ -74,21 +74,10 @@ public static class LogEndpointExtensions
             var limit = take is null or <= 0 ? 3 : Math.Min(take.Value, 10);
 
             await using var db = await dbFactory.CreateDbContextAsync(ct);
-            var stats = await db.LogIpDailyStats
-                .Where(x => x.LogDate == selectedDate)
-                .ToListAsync(ct);
-
-            var rows = stats
-                .GroupBy(x => x.ServerName)
-                .OrderBy(g => g.Key)
-                .Select(g => new TopIpGroupDto(
-                    g.Key,
-                    g.OrderByDescending(x => x.RequestCount)
-                        .ThenBy(x => x.Ip)
-                        .Take(limit)
-                        .Select(x => new TopIpRowDto(x.Ip, x.RequestCount, x.Status2xxCount, x.Status3xxCount, x.Status4xxCount, x.Status5xxCount))
-                        .ToList()))
-                .ToList();
+            var rows = await QueryTopIpGroupsAsync(
+                db.LogIpDailyStats.AsNoTracking().Where(x => x.LogDate == selectedDate),
+                limit,
+                ct);
 
             return Results.Ok(new TopIpResponseDto(selectedDate, limit, rows));
         }).RequireAuthorization();
@@ -203,5 +192,20 @@ public static class LogEndpointExtensions
     internal sealed record TopIpGroupDto(string ServerName, List<TopIpRowDto> Items);
 
     internal sealed record TopIpRowDto(string Ip, long RequestCount, long Status2xxCount, long Status3xxCount, long Status4xxCount, long Status5xxCount);
+
+    internal static Task<List<TopIpGroupDto>> QueryTopIpGroupsAsync(
+        IQueryable<LogIpDailyStatEntity> stats,
+        int limit,
+        CancellationToken cancellationToken) => stats
+        .GroupBy(x => x.ServerName)
+        .OrderBy(group => group.Key)
+        .Select(group => new TopIpGroupDto(
+            group.Key,
+            group.OrderByDescending(x => x.RequestCount)
+                .ThenBy(x => x.Ip)
+                .Take(limit)
+                .Select(x => new TopIpRowDto(x.Ip, x.RequestCount, x.Status2xxCount, x.Status3xxCount, x.Status4xxCount, x.Status5xxCount))
+                .ToList()))
+        .ToListAsync(cancellationToken);
 
 }

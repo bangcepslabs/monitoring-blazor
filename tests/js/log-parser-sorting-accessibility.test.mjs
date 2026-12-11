@@ -29,3 +29,7 @@ test('log table has a concise accessible caption for its contents and filter con
   assert.match(table, /<caption class="visually-hidden">@[\s\S]*?Language\.T\("로그 항목 표[\s\S]*?필터[\s\S]*?<\/caption>/);
   assert.equal([...table.matchAll(/aria-label="@Language\.T\([^\n]+필터/g)].length, 8, 'each filter has a localized accessible name');
 });
+
+test('log result range is announced when filters or pagination change it', () => {
+  assert.match(markup, /<div class="text-muted" role="status" aria-live="polite" aria-atomic="true">[\s\S]*?GetStartIndex\(resultCount\)[\s\S]*?GetEndIndex\(resultCount\)/);
+});

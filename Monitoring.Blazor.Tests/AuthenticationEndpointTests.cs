@@ -40,6 +40,7 @@ public sealed class AuthenticationEndpointTests
                 Assert.NotNull(endpoints[path].Metadata.GetMetadata<IAllowAnonymous>());
             }
             Assert.Equal("auth", endpoints["/auth/password-reset-request"].Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName);
+            Assert.Equal("two-factor", endpoints["/auth/two-factor"].Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName);
             Assert.Null(endpoints["/auth/logout"].Metadata.GetMetadata<IAllowAnonymous>());
         }
         finally

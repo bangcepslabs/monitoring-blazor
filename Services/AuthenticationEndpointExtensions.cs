@@ -110,7 +110,7 @@ app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context,
     context.Session.Remove(PendingTwoFactorUserNameKey);
     await WriteMemberAuditAsync(dbFactory, member.UserName, member.UserName, "two_factor", true, "verified", ct);
     return Results.Redirect(string.IsNullOrWhiteSpace(pendingReturnUrl) ? returnUrl : pendingReturnUrl);
-}).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
+}).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("two-factor");
 
 app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, CancellationToken ct) =>
 {

@@ -2,6 +2,14 @@ using System.Text.Json.Serialization;
 
 namespace Monitoring.Blazor.Models;
 
+public static class MonitoringInfoLimits
+{
+    public const int Hostname = 200;
+    public const int Ip = 200;
+    public const int Os = 200;
+    public const int TargetUrl = 1000;
+}
+
 public sealed class MonitoringInfo
 {
     [JsonPropertyName("hostname")]

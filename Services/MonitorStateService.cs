@@ -11,7 +11,15 @@ public sealed class MonitorStateService(AlertEvaluator alertEvaluator, Monitorin
 
     public event Action? Changed;
 
-    public void UpdateServer(MonitoringInfo info) => Upsert(info);
+    public void UpdateServer(MonitoringInfo info)
+    {
+        if (info is null || !IsPersistable(info))
+        {
+            throw new ArgumentException("Monitoring data does not fit the persisted schema.", nameof(info));
+        }
+
+        Upsert(info);
+    }
 
     public bool TryUpdateClientFromJson(string json)
     {
@@ -25,7 +33,7 @@ public sealed class MonitorStateService(AlertEvaluator alertEvaluator, Monitorin
             return false;
         }
 
-        if (info is null || string.IsNullOrWhiteSpace(info.Hostname))
+        if (info is null || !IsPersistable(info))
         {
             return false;
         }
@@ -47,6 +55,18 @@ public sealed class MonitorStateService(AlertEvaluator alertEvaluator, Monitorin
             .OrderBy(x => x.Info.Hostname, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    private static bool IsPersistable(MonitoringInfo info) =>
+        !string.IsNullOrWhiteSpace(info.Hostname) &&
+        info.Hostname.Length <= MonitoringInfoLimits.Hostname &&
+        info.Ip is not null && info.Ip.Length <= MonitoringInfoLimits.Ip &&
+        info.Os is not null && info.Os.Length <= MonitoringInfoLimits.Os &&
+        (info.TargetUrl is null || info.TargetUrl.Length <= MonitoringInfoLimits.TargetUrl) &&
+        info.Dynamic is not null &&
+        info.Dynamic.CpuInfo is not null &&
+        info.Dynamic.MemoryInfo is not null &&
+        info.Dynamic.DiskInfo is not null &&
+        info.Dynamic.NetworkInfo is not null;
 
     private void Upsert(MonitoringInfo info)
     {

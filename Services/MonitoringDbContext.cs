@@ -36,10 +36,10 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.Hostname, x.CreatedUtc });
             entity.HasIndex(x => x.CreatedUtc);
-            entity.Property(x => x.Hostname).HasMaxLength(200);
-            entity.Property(x => x.Ip).HasMaxLength(200);
-            entity.Property(x => x.Os).HasMaxLength(200);
-            entity.Property(x => x.TargetUrl).HasMaxLength(1000);
+            entity.Property(x => x.Hostname).HasMaxLength(MonitoringInfoLimits.Hostname);
+            entity.Property(x => x.Ip).HasMaxLength(MonitoringInfoLimits.Ip);
+            entity.Property(x => x.Os).HasMaxLength(MonitoringInfoLimits.Os);
+            entity.Property(x => x.TargetUrl).HasMaxLength(MonitoringInfoLimits.TargetUrl);
         });
 
         modelBuilder.Entity<AlertEventEntity>(entity =>

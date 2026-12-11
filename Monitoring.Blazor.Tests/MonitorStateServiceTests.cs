@@ -4,12 +4,34 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
+using System.Text.Json;
 using Xunit;
 
 namespace Monitoring.Blazor.Tests;
 
 public sealed class MonitorStateServiceTests
 {
+    [Fact]
+    public void TryUpdateClientFromJson_RejectsInputThatCannotBePersistedSafely()
+    {
+        var service = CreateService();
+        var invalidPayloads = new[]
+        {
+            new MonitoringInfo { Hostname = new string('h', 201) },
+            new MonitoringInfo { Hostname = "node-1", Ip = new string('i', 201) },
+            new MonitoringInfo { Hostname = "node-1", Os = new string('o', 201) },
+            new MonitoringInfo { Hostname = "node-1", TargetUrl = new string('u', 1001) },
+            new MonitoringInfo { Hostname = "node-1", Dynamic = null! }
+        };
+
+        foreach (var info in invalidPayloads)
+        {
+            Assert.False(service.TryUpdateClientFromJson(JsonSerializer.Serialize(info)));
+        }
+
+        Assert.Empty(service.GetSnapshot(TimeSpan.FromMinutes(1)));
+    }
+
     [Fact]
     public void GetSnapshot_ReturnsStableStateWhenHostIsUpdatedAndCallerChangesSnapshot()
     {

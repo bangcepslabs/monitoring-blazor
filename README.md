@@ -47,6 +47,8 @@ Production 설정 파일에는 연결 문자열을 두지 않습니다. 값이 �
 
 `appsettings.Development.json`, `appsettings.local.json`, `appsettings.private.json`은 publish 패키지에서 제외됩니다. 배포 설정과 비밀값은 환경 변수나 플랫폼 Secret 저장소로 주입하세요.
 
+개발 환경이 아닌 곳에서 API 키, 비밀번호, 토큰, Webhook 주소, DB 연결 문자열 등 민감 설정의 최종 공급자가 JSON 파일이면 시작 로그에 해당 설정 키 이름만 경고합니다. 실제 설정값은 로그에 기록하지 않으며, 경고만 남기고 앱은 계속 시작합니다. 환경 변수나 플랫폼 Secret 저장소 값이 JSON 값을 덮어쓰면 경고하지 않습니다.
+
 관리 화면에서 저장하는 SMTP 비밀번호, Webhook URL·토큰, SQL 대상 비밀번호는 Data Protection으로 암호화됩니다. 기존 평문 설정 파일은 처음 읽을 때 암호화 형식으로 전환됩니다. 키 링은 `<Monitoring:DataDirectory>/protection-keys`에 보관되므로 배포 간 같은 데이터 경로를 유지하고 호스트 백업에 키 폴더를 포함하세요. Docker 구성에서는 `docker-data/app` 볼륨 안에 저장됩니다. Windows 키는 DPAPI와 실행 계정에 묶이므로 다른 호스트나 계정으로 이전할 때는 키 보호 방식을 함께 계획하세요. 설정 내보내기 파일에는 비밀값과 키 링이 포함되지 않습니다.
 
 ## Database

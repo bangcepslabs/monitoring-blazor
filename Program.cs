@@ -163,6 +163,17 @@ builder.Services.AddHostedService<IisLogWorkspaceCleanupWorker>();
 
 var app = builder.Build();
 
+if (!app.Environment.IsDevelopment())
+{
+    var jsonBackedSecretKeys = ConfigurationSecretSourceAudit.FindJsonBackedSecretKeys(app.Configuration);
+    if (jsonBackedSecretKeys.Count > 0)
+    {
+        app.Logger.LogWarning(
+            "Sensitive configuration keys are supplied by JSON configuration providers: {ConfigurationKeys}. Use environment variables or a platform secret store for production secrets.",
+            string.Join(", ", jsonBackedSecretKeys));
+    }
+}
+
 
 
 using (var scope = app.Services.CreateScope())

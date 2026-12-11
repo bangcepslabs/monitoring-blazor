@@ -1,0 +1,48 @@
+namespace Monitoring.Blazor.Services;
+
+public static class SettingsBackupEndpointExtensions
+{
+    public static WebApplication MapSettingsBackupEndpoints(this WebApplication app)
+    {
+        app.MapGet("/api/settings/backup", async (
+            HttpContext context,
+            SettingsBackupService backupService,
+            AuditLogService auditLogService) =>
+        {
+            var payload = backupService.CreateBackup();
+            await auditLogService.WriteAsync(
+                "settings_backup",
+                null,
+                true,
+                "settings backup generated",
+                context.RequestAborted);
+            return Results.Json(payload);
+        });
+
+        app.MapPost("/api/settings/restore", async (
+            HttpRequest request,
+            SettingsBackupService backupService,
+            AuditLogService auditLogService) =>
+        {
+            var payload = await request.ReadFromJsonAsync<SettingsBackupPayload>(request.HttpContext.RequestAborted);
+            if (payload is null)
+            {
+                return Results.BadRequest("Invalid backup payload.");
+            }
+
+            backupService.Restore(payload);
+            await auditLogService.WriteAsync(
+                "settings_restore",
+                null,
+                true,
+                "settings restored from backup payload",
+                request.HttpContext.RequestAborted);
+            return Results.Ok();
+        });
+
+        app.MapGet("/api/settings/backups", (SettingsBackupArchiveService archiveService) =>
+            Results.Ok(archiveService.GetRecentArchives(20)));
+
+        return app;
+    }
+}

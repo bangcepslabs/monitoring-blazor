@@ -485,30 +485,7 @@ app.MapGet("/api/monitor/history", async (string hostname, int? minutes, IDbCont
 
 app.MapAlertEndpoints();
 
-app.MapGet("/api/settings/backup", (HttpContext context, SettingsBackupService backupService, AuditLogService auditLogService) =>
-{
-    var payload = backupService.CreateBackup();
-    _ = auditLogService.WriteAsync("settings_backup", null, true, "settings backup generated", context.RequestAborted);
-    return Results.Json(payload);
-});
-
-app.MapPost("/api/settings/restore", async (HttpRequest request, HttpContext context, SettingsBackupService backupService, AuditLogService auditLogService) =>
-{
-    var payload = await request.ReadFromJsonAsync<SettingsBackupPayload>();
-    if (payload is null)
-    {
-        return Results.BadRequest("Invalid backup payload.");
-    }
-
-    backupService.Restore(payload);
-    await auditLogService.WriteAsync("settings_restore", null, true, "settings restored from backup payload", context.RequestAborted);
-    return Results.Ok();
-});
-
-app.MapGet("/api/settings/backups", (SettingsBackupArchiveService archiveService) =>
-{
-    return Results.Ok(archiveService.GetRecentArchives(20));
-});
+app.MapSettingsBackupEndpoints();
 
 app.MapGet("/api/events/timeline", async (int? take, EventTimelineService timelineService, CancellationToken ct) =>
 {

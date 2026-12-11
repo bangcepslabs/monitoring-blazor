@@ -34,6 +34,21 @@ internal static class MonitoringSchemaMigrationPlan
             [SqlScripts.EnsurePasswordResetEmailOutboxTable])
     ];
 
+    public static int GetCurrentVersion(IReadOnlyList<int> appliedVersions)
+    {
+        for (var index = 0; index < appliedVersions.Count; index++)
+        {
+            var expectedVersion = index + 1;
+            if (appliedVersions[index] != expectedVersion)
+            {
+                throw new InvalidOperationException(
+                    $"The schema migration history is incomplete at version {expectedVersion}.");
+            }
+        }
+
+        return appliedVersions.Count;
+    }
+
     public static IReadOnlyList<MonitoringSchemaMigration> GetPending(int currentVersion)
     {
         if (currentVersion < 0)

@@ -52,9 +52,15 @@ internal static class MonitoringSchemaMigrator
     private static async Task<int> ReadCurrentVersionAsync(DbConnection connection, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COALESCE(MAX([Version]), 0) FROM [dbo].[OpsEyeSchemaMigrations];";
-        var value = await command.ExecuteScalarAsync(cancellationToken);
-        return Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture);
+        command.CommandText = "SELECT [Version] FROM [dbo].[OpsEyeSchemaMigrations] ORDER BY [Version];";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var appliedVersions = new List<int>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            appliedVersions.Add(reader.GetInt32(0));
+        }
+
+        return MonitoringSchemaMigrationPlan.GetCurrentVersion(appliedVersions);
     }
 
     private static async Task AcquireApplicationLockAsync(DbConnection connection, CancellationToken cancellationToken)

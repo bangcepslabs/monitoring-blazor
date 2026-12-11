@@ -9,6 +9,23 @@ namespace Monitoring.Blazor.Tests;
 public sealed class MonitoringSchemaMigrationPlanTests
 {
     [Fact]
+    public void AppliedSchemaHistoryMustBeContiguousFromVersionOne()
+    {
+        var planType = typeof(MonitoringDbContext).Assembly.GetType(
+            "Monitoring.Blazor.Services.MonitoringSchemaMigrationPlan");
+        Assert.NotNull(planType);
+        var getCurrentVersion = planType!.GetMethod(
+            "GetCurrentVersion",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(getCurrentVersion);
+
+        Assert.Equal(0, getCurrentVersion!.Invoke(null, [Array.Empty<int>()]));
+        Assert.Equal(2, getCurrentVersion.Invoke(null, [new[] { 1, 2 }]));
+        var exception = Assert.Throws<TargetInvocationException>(() => getCurrentVersion.Invoke(null, [new[] { 1, 3 }]));
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
+    }
+
+    [Fact]
     public void UnversionedDatabaseStartsWithLegacySchemaBaseline()
     {
         var planType = typeof(MonitoringDbContext).Assembly.GetType(

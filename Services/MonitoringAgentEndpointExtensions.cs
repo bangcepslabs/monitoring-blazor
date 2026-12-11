@@ -8,7 +8,7 @@ public static class MonitoringAgentEndpointExtensions
         {
             var data = state.GetSnapshot(TimeSpan.FromSeconds(15));
             return Results.Ok(data);
-        });
+        }).RequireAuthorization();
 
         app.MapPost("/api/monitor/client-message", async (HttpRequest request, MonitorStateService state) =>
         {
@@ -24,8 +24,10 @@ public static class MonitoringAgentEndpointExtensions
                 : Results.BadRequest("Invalid payload.");
         }).AllowAnonymous().RequireRateLimiting("ingest");
 
-        app.MapPost("/api/monitor/trigger-refresh", (MonitorStateService state) => CreateRefreshResponse(state));
-        app.MapPost("/trigger-refresh", (MonitorStateService state) => CreateRefreshResponse(state));
+        app.MapPost("/api/monitor/trigger-refresh", (MonitorStateService state) => CreateRefreshResponse(state))
+            .RequireAuthorization();
+        app.MapPost("/trigger-refresh", (MonitorStateService state) => CreateRefreshResponse(state))
+            .RequireAuthorization();
 
         return app;
     }

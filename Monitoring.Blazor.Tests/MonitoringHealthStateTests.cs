@@ -19,7 +19,7 @@ public sealed class MonitoringHealthStateTests
     }
 
     [Fact]
-    public void MarkFailure_RecordsErrorWithoutLosingLastSuccess()
+    public void MarkFailure_RecordsExceptionTypeWithoutLosingLastSuccess()
     {
         var state = new MonitoringHealthState();
         state.MarkSuccess("server-monitor");
@@ -28,7 +28,7 @@ public sealed class MonitoringHealthStateTests
         var snapshot = state.Get("server-monitor");
         Assert.NotNull(snapshot.LastSuccessUtc);
         Assert.NotNull(snapshot.LastFailureUtc);
-        Assert.Equal("collector unavailable", snapshot.LastError);
+        Assert.Equal(nameof(InvalidOperationException), snapshot.LastError);
     }
 
     [Fact]
@@ -42,6 +42,7 @@ public sealed class MonitoringHealthStateTests
         Assert.True(state.IsReady("server-monitor", TimeSpan.FromMinutes(1)));
 
         state.MarkFailure("server-monitor", new InvalidOperationException("private connection details"));
+        Assert.Equal(nameof(InvalidOperationException), state.Get("server-monitor").LastError);
         Assert.True(state.IsReady("server-monitor", TimeSpan.FromMinutes(1)));
     }
 }

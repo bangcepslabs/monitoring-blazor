@@ -41,7 +41,7 @@ public sealed class OllamaClient(
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException)
         {
-            return new(true, false, false, settings.Model, $"Cannot reach Ollama at the configured URL: {ex.Message}");
+            return new(true, false, false, settings.Model, OllamaAnalysisFeedback.ConnectionFailure);
         }
     }
 

@@ -13,7 +13,7 @@ public sealed class SlowQueryService(
         var connString = ResolveConnectionString(hostname);
         if (string.IsNullOrWhiteSpace(connString))
         {
-            return SlowQueryResult.Fail($"No SQL connection string configured for host '{hostname}'.");
+            return SlowQueryResult.Fail("No SQL connection is configured for the selected host.");
         }
 
         var thresholdSeconds = configuration.GetValue("Monitoring:SlowQuery:ThresholdSeconds", 5);
@@ -184,28 +184,14 @@ ORDER BY r.total_elapsed_time DESC;";
             : SqlTargetSettings.FromConnectionString(monitoringDb);
     }
 
-    private static string BuildFriendlyError(Exception ex, string queryType)
-    {
-        var message = ex.Message;
-        if (message.Contains("VIEW SERVER PERFORMANCE STATE", StringComparison.OrdinalIgnoreCase))
-        {
-            return $"SQL permission denied while loading {queryType}. Grant VIEW SERVER PERFORMANCE STATE on SQL Server 2022+, or VIEW SERVER STATE on older versions.";
-        }
-
-        if (message.Contains("VIEW SERVER STATE", StringComparison.OrdinalIgnoreCase))
-        {
-            return $"SQL permission denied while loading {queryType}. Grant VIEW SERVER STATE on the SQL Server login.";
-        }
-
-        return message;
-    }
+    private static string BuildFriendlyError(Exception ex, string queryType) => SlowQueryFeedback.ForFailure(ex, queryType);
 
     public async Task<BlockingQueryResult> GetBlockingQueriesAsync(string hostname, CancellationToken ct)
     {
         var connString = ResolveConnectionString(hostname);
         if (string.IsNullOrWhiteSpace(connString))
         {
-            return BlockingQueryResult.Fail($"No SQL connection string configured for host '{hostname}'.");
+            return BlockingQueryResult.Fail("No SQL connection is configured for the selected host.");
         }
 
         const string sql = @"
@@ -270,7 +256,7 @@ ORDER BY r.total_elapsed_time DESC;";
         var connString = ResolveConnectionString(hostname);
         if (string.IsNullOrWhiteSpace(connString))
         {
-            return TopIoQueryResult.Fail($"No SQL connection string configured for host '{hostname}'.");
+            return TopIoQueryResult.Fail("No SQL connection is configured for the selected host.");
         }
 
         const string sql = @"
@@ -321,6 +307,25 @@ ORDER BY qs.total_logical_reads DESC;";
             logger.LogWarning(ex, "Failed to fetch top IO queries for {Host}", hostname);
             return TopIoQueryResult.Fail(BuildFriendlyError(ex, "top IO queries"));
         }
+    }
+}
+
+public static class SlowQueryFeedback
+{
+    public static string ForFailure(Exception exception, string queryType)
+    {
+        var message = exception.Message;
+        if (message.Contains("VIEW SERVER PERFORMANCE STATE", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"SQL permission denied while loading {queryType}. Grant VIEW SERVER PERFORMANCE STATE on SQL Server 2022+, or VIEW SERVER STATE on older versions.";
+        }
+
+        if (message.Contains("VIEW SERVER STATE", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"SQL permission denied while loading {queryType}. Grant VIEW SERVER STATE on the SQL Server login.";
+        }
+
+        return $"Unable to load {queryType}. Check the SQL connection and server-state permissions.";
     }
 }
 

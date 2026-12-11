@@ -23,8 +23,8 @@ public sealed class MonitoringHealthState
     {
         _workers.AddOrUpdate(
             workerName,
-            _ => new WorkerHealthSnapshot(null, DateTime.UtcNow, exception.Message),
-            (_, current) => current with { LastFailureUtc = DateTime.UtcNow, LastError = exception.Message });
+            _ => new WorkerHealthSnapshot(null, DateTime.UtcNow, exception.GetType().Name),
+            (_, current) => current with { LastFailureUtc = DateTime.UtcNow, LastError = exception.GetType().Name });
     }
 
     public WorkerHealthSnapshot Get(string workerName) =>

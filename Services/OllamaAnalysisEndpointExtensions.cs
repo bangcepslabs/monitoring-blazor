@@ -97,8 +97,8 @@ public static class OllamaAnalysisEndpointExtensions
                 }
                 catch (Exception exception)
                 {
-                    var message = $"AI 遺꾩꽍 ?ㅽ뙣: {exception.Message}";
-                    var bytes = System.Text.Encoding.UTF8.GetBytes(message);
+                    app.Logger.LogWarning(exception, "Ollama streaming analysis failed.");
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(OllamaAnalysisFeedback.StreamFailure);
                     await stream.WriteAsync(bytes, ct);
                     await stream.FlushAsync(ct);
                 }
@@ -143,4 +143,10 @@ public static class OllamaAnalysisEndpointExtensions
             "질문에 포함된 IP, URL, 차단 여부를 우선 검토하고 마지막에 결론을 명확히 추가하라.");
     }
 
+}
+
+public static class OllamaAnalysisFeedback
+{
+    public const string StreamFailure = "AI analysis failed. Check the service settings and connection, then try again.";
+    public const string ConnectionFailure = "Cannot reach Ollama. Check the configured URL and service status.";
 }

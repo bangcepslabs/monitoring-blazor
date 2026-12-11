@@ -187,6 +187,11 @@ public sealed class MemberAccountRecoveryService(
         member.PasswordHash = passwordHasher.HashPassword(member, newPassword);
         member.PasswordChangedUtc = nowUtc;
         member.MustChangePassword = false;
+        await db.MemberSessions
+            .Where(x => x.MemberId == member.Id && x.RevokedUtc == null && x.ExpiresUtc > nowUtc)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.RevokedUtc, nowUtc)
+                .SetProperty(x => x.RevokeReason, "password reset"), ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await auditLogService.WriteAsync("password_reset_confirm", member.UserName, true, "password reset by token", ct);

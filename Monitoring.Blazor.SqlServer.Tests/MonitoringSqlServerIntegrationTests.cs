@@ -161,6 +161,7 @@ public sealed class MonitoringSqlServerIntegrationTests
                 TryResetPasswordAsync("Concurrent!Password123"),
                 TryResetPasswordAsync("Concurrent!Password456"));
             Assert.Single(concurrentResetResults, success => success);
+            Assert.False(await validator.IsValidAsync(token, 1));
 
             var totpAudit = new AuditLogService(factory, httpContextAccessor, NullLogger<AuditLogService>.Instance);
             var totpService = new MemberTwoFactorService(factory, dataProtectionProvider, totpAudit);

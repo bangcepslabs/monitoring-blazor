@@ -52,14 +52,14 @@ public sealed class LanguageStateTests
     }
 
     [Fact]
-    public void DependencyPresentationPreservesPathsAndDiagnostics()
+    public void DependencyPresentationHidesPathsAndDiagnostics()
     {
         var language = new LanguageState();
         var entry = new DependencyStatusEntry("Paths", "Ready", "Log: C:\\Logs\\Error | Output: D:\\Reports", true);
-        Assert.Equal("로그: C:\\Logs\\Error | 내보내기: D:\\Reports", DependencyStatusText.Details(entry, language));
+        Assert.Equal("로그와 내보내기 폴더를 사용할 수 있습니다.", DependencyStatusText.Details(entry, language));
         language.SetLanguage("en");
-        Assert.Equal(entry.Details, DependencyStatusText.Details(entry, language));
+        Assert.Equal("Log and output folders are available.", DependencyStatusText.Details(entry, language));
         const string diagnostic = "SQL timeout (Error 258)";
-        Assert.Equal(diagnostic, DependencyStatusText.Details(entry with { Name = "Database", Details = diagnostic }, language));
+        Assert.Equal("Database status could not be checked.", DependencyStatusText.Details(entry with { Name = "Database", Details = diagnostic }, language));
     }
 }

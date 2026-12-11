@@ -7,7 +7,8 @@ public sealed class DependencyStatusService(
     IDbContextFactory<MonitoringDbContext> dbFactory,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
-    NotificationSettingsRepository notificationSettingsRepository)
+    NotificationSettingsRepository notificationSettingsRepository,
+    ILogger<DependencyStatusService> logger)
 {
     public async Task<List<DependencyStatusEntry>> GetStatusesAsync(CancellationToken ct = default)
     {
@@ -34,7 +35,8 @@ public sealed class DependencyStatusService(
         }
         catch (Exception ex)
         {
-            return new DependencyStatusEntry("Database", "Error", ex.Message, false);
+            logger.LogWarning("Database dependency check failed ({ErrorType}).", ex.GetType().Name);
+            return new DependencyStatusEntry("Database", "Error", "Database check failed.", false);
         }
     }
 
@@ -56,7 +58,8 @@ public sealed class DependencyStatusService(
         }
         catch (Exception ex)
         {
-            return new DependencyStatusEntry("Ollama", "Error", ex.Message, false);
+            logger.LogWarning("Ollama dependency check failed ({ErrorType}).", ex.GetType().Name);
+            return new DependencyStatusEntry("Ollama", "Error", "Ollama connection check failed.", false);
         }
     }
 
@@ -64,7 +67,7 @@ public sealed class DependencyStatusService(
     {
         var emailSettings = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
         var configured = emailSettings.Enabled && !string.IsNullOrWhiteSpace(emailSettings.SmtpHost) && !string.IsNullOrWhiteSpace(emailSettings.FromAddress);
-        return new DependencyStatusEntry("SMTP", configured ? "Configured" : "Needs attention", configured ? $"{emailSettings.SmtpHost}:{emailSettings.SmtpPort}" : "Email/SMTP settings are incomplete.", configured);
+        return new DependencyStatusEntry("SMTP", configured ? "Configured" : "Needs attention", configured ? "Email/SMTP settings are complete." : "Email/SMTP settings are incomplete.", configured);
     }
 
     private DependencyStatusEntry CheckNotificationSettings()
@@ -121,8 +124,13 @@ public sealed class DependencyStatusService(
     {
         var logFolder = configuration.GetValue<string>("Monitoring:LogExport:LogFolder") ?? string.Empty;
         var outputFolder = configuration.GetValue<string>("Monitoring:LogExport:OutputFolder") ?? string.Empty;
-        var ok = Directory.Exists(logFolder) && Directory.Exists(outputFolder);
-        return new DependencyStatusEntry("Paths", ok ? "Ready" : "Missing", $"Log: {logFolder} | Output: {outputFolder}", ok);
+        var logFolderExists = Directory.Exists(logFolder);
+        var outputFolderExists = Directory.Exists(outputFolder);
+        var ok = logFolderExists && outputFolderExists;
+        var details = ok
+            ? "Log and output folders are available."
+            : "Log or output folder is unavailable.";
+        return new DependencyStatusEntry("Paths", ok ? "Ready" : "Missing", details, ok);
     }
 
     private DependencyStatusEntry CheckSqlTargets()

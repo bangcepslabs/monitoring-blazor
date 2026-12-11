@@ -1,6 +1,6 @@
 namespace Monitoring.Blazor.Services;
 
-/// <summary>Presentation-only translations; diagnostic values stay unchanged.</summary>
+/// <summary>Presentation-safe translations for dependency status details.</summary>
 public static class DependencyStatusText
 {
     public static string Name(string value, LanguageState language) => value switch
@@ -28,11 +28,42 @@ public static class DependencyStatusText
     public static string Details(DependencyStatusEntry entry, LanguageState language)
     {
         var value = entry.Details;
-        if (entry.Name == "Paths" && value.StartsWith("Log: ", StringComparison.Ordinal))
+        if (entry.Name == "Database")
         {
-            var parts = value[5..].Split(" | Output: ", 2, StringSplitOptions.None);
-            if (parts.Length == 2) return language.T($"로그: {parts[0]} | 내보내기: {parts[1]}", value);
+            return value switch
+            {
+                "Connected to MonitoringDb." => language.T("모니터링 데이터베이스에 연결되었습니다.", value),
+                "Cannot connect to MonitoringDb." => language.T("모니터링 데이터베이스에 연결할 수 없습니다.", value),
+                _ => language.T("데이터베이스 상태를 확인할 수 없습니다.", "Database status could not be checked.")
+            };
         }
+
+        if (entry.Name == "Paths")
+        {
+            return entry.Healthy
+                ? language.T("로그와 내보내기 폴더를 사용할 수 있습니다.", "Log and output folders are available.")
+                : language.T("로그 또는 내보내기 폴더를 사용할 수 없습니다.", "A log or output folder is unavailable.");
+        }
+
+        if (entry.Name == "SMTP")
+        {
+            return entry.Healthy
+                ? language.T("이메일 발송 설정이 완료되었습니다.", "Email delivery is configured.")
+                : language.T("이메일 발송을 위한 SMTP 설정을 확인하세요.", "Check the SMTP settings for email delivery.");
+        }
+
+        if (entry.Name == "Ollama")
+        {
+            return value switch
+            {
+                "No Ollama base URL configured." => language.T("Ollama 서버 주소를 설정하세요.", value),
+                "Ollama connection check failed." => language.T("Ollama 연결 상태를 확인할 수 없습니다.", "Ollama connection status could not be checked."),
+                "Could not reach Ollama. Check settings and server status." => language.T("Ollama 서버에 연결할 수 없습니다. 설정과 서버 상태를 확인하세요.", "Could not reach Ollama. Check the settings and server status."),
+                _ when value.StartsWith("HTTP ", StringComparison.Ordinal) => value,
+                _ => language.T("Ollama 상태를 확인할 수 없습니다.", "Ollama status could not be checked.")
+            };
+        }
+
         const string targetSuffix = " target(s) configured.";
         if (entry.Name == "SQL Targets" && value.EndsWith(targetSuffix, StringComparison.Ordinal)
             && int.TryParse(value[..^targetSuffix.Length], out var count))
@@ -41,9 +72,6 @@ public static class DependencyStatusText
         }
         return value switch
         {
-            "Connected to MonitoringDb." => language.T("모니터링 데이터베이스에 연결되었습니다.", value),
-            "Cannot connect to MonitoringDb." => language.T("모니터링 데이터베이스에 연결할 수 없습니다.", value),
-            "No Ollama base URL configured." => language.T("Ollama 서버 주소를 설정하세요.", value),
             "Email/SMTP settings are incomplete." => language.T("이메일 발송을 위한 SMTP 설정을 확인하세요.", "Check the SMTP settings for email delivery."),
             "Enable at least one notification channel." => language.T("알림 채널을 하나 이상 활성화하세요.", value),
             "No SQL target entries configured." => language.T("설정된 SQL 연결 대상이 없습니다.", value),

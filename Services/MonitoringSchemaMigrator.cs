@@ -1,0 +1,115 @@
+using System.Data;
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore;
+
+namespace Monitoring.Blazor.Services;
+
+internal static class MonitoringSchemaMigrator
+{
+    private const string ApplicationLockResource = "OpsEye.SchemaMigration";
+
+    public static async Task MigrateAsync(MonitoringDbContext db, CancellationToken cancellationToken = default)
+    {
+        var connection = db.Database.GetDbConnection();
+        var wasOpen = connection.State == ConnectionState.Open;
+        if (!wasOpen)
+        {
+            await db.Database.OpenConnectionAsync(cancellationToken);
+        }
+
+        var lockAcquired = false;
+        try
+        {
+            await AcquireApplicationLockAsync(connection, cancellationToken);
+            lockAcquired = true;
+
+            await db.Database.EnsureCreatedAsync(cancellationToken);
+            await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureSchemaMigrationHistory, cancellationToken);
+
+            var currentVersion = await ReadCurrentVersionAsync(connection, cancellationToken);
+            foreach (var migration in MonitoringSchemaMigrationPlan.GetPending(currentVersion))
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+                foreach (var command in migration.Commands)
+                {
+                    await db.Database.ExecuteSqlRawAsync(command, cancellationToken);
+                }
+
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"INSERT INTO [dbo].[OpsEyeSchemaMigrations] ([Version], [Name], [AppliedUtc]) VALUES ({migration.Version}, {migration.Name}, SYSUTCDATETIME())",
+                    cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            if (lockAcquired)
+            {
+                await ReleaseApplicationLockAsync(connection, cancellationToken);
+            }
+
+            if (!wasOpen)
+            {
+                await db.Database.CloseConnectionAsync();
+            }
+        }
+    }
+
+    private static async Task<int> ReadCurrentVersionAsync(DbConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COALESCE(MAX([Version]), 0) FROM [dbo].[OpsEyeSchemaMigrations];";
+        var value = await command.ExecuteScalarAsync(cancellationToken);
+        return Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static async Task AcquireApplicationLockAsync(DbConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+DECLARE @result int;
+EXEC @result = sys.sp_getapplock
+    @Resource = @resource,
+    @LockMode = N'Exclusive',
+    @LockOwner = N'Session',
+    @LockTimeout = 120000;
+SELECT @result;
+""";
+        AddResourceParameter(command);
+        var value = await command.ExecuteScalarAsync(cancellationToken);
+        var result = Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture);
+        if (result < 0)
+        {
+            throw new InvalidOperationException($"Could not acquire the database schema migration lock (SQL result {result}).");
+        }
+    }
+
+    private static async Task ReleaseApplicationLockAsync(DbConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+DECLARE @result int;
+EXEC @result = sys.sp_releaseapplock
+    @Resource = @resource,
+    @LockOwner = N'Session';
+SELECT @result;
+""";
+        AddResourceParameter(command);
+        var value = await command.ExecuteScalarAsync(cancellationToken);
+        var result = Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture);
+        if (result < 0)
+        {
+            throw new InvalidOperationException($"Could not release the database schema migration lock (SQL result {result}).");
+        }
+    }
+
+    private static void AddResourceParameter(DbCommand command)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "@resource";
+        parameter.DbType = DbType.String;
+        parameter.Size = 255;
+        parameter.Value = ApplicationLockResource;
+        command.Parameters.Add(parameter);
+    }
+}

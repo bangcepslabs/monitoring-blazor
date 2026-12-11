@@ -2,6 +2,18 @@ namespace Monitoring.Blazor.Services;
 
 internal static class SqlScripts
 {
+    internal const string EnsureSchemaMigrationHistory = """
+IF OBJECT_ID(N'dbo.OpsEyeSchemaMigrations', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[OpsEyeSchemaMigrations] (
+        [Version] int NOT NULL,
+        [Name] nvarchar(200) NOT NULL,
+        [AppliedUtc] datetime2 NOT NULL,
+        CONSTRAINT [PK_OpsEyeSchemaMigrations] PRIMARY KEY CLUSTERED ([Version] ASC)
+    );
+END;
+""";
+
     internal const string EnsureMonitoringRetentionIndexes = """
 IF OBJECT_ID(N'dbo.HostSnapshots', N'U') IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.HostSnapshots') AND name = N'IX_HostSnapshots_CreatedUtc')

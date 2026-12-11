@@ -165,21 +165,7 @@ using (var scope = app.Services.CreateScope())
     {
         var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<MonitoringDbContext>>();
         await using var db = await dbFactory.CreateDbContextAsync();
-        await db.Database.EnsureCreatedAsync();
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureMonitoringRetentionIndexes);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureApiMetricBucketsTable);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertIdempotency);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertNotificationOutbox);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertAcknowledgementColumns);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertSuppressionsTable);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureLogIpDailyStatsTable);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureMembersTable);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureMemberAuditLogsTable);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureMemberLoginAttemptsTable);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureMemberSessionsTable);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsurePasswordResetRequestsTable);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureMemberRecoveryCodesTable);
-        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureEmailVerificationRequestsTable);
+        await MonitoringSchemaMigrator.MigrateAsync(db);
         await scope.ServiceProvider.GetRequiredService<AlertSuppressor>().LoadAsync();
     }
     catch (Exception exception)

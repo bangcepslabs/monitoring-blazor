@@ -1,0 +1,49 @@
+namespace Monitoring.Blazor.Services;
+
+internal sealed record MonitoringSchemaMigration(
+    int Version,
+    string Name,
+    IReadOnlyList<string> Commands);
+
+internal static class MonitoringSchemaMigrationPlan
+{
+    private static readonly IReadOnlyList<MonitoringSchemaMigration> Migrations =
+    [
+        new(
+            1,
+            "legacy-schema-baseline",
+            [
+                SqlScripts.EnsureMonitoringRetentionIndexes,
+                SqlScripts.EnsureApiMetricBucketsTable,
+                SqlScripts.EnsureAlertIdempotency,
+                SqlScripts.EnsureAlertNotificationOutbox,
+                SqlScripts.EnsureAlertAcknowledgementColumns,
+                SqlScripts.EnsureAlertSuppressionsTable,
+                SqlScripts.EnsureLogIpDailyStatsTable,
+                SqlScripts.EnsureMembersTable,
+                SqlScripts.EnsureMemberAuditLogsTable,
+                SqlScripts.EnsureMemberLoginAttemptsTable,
+                SqlScripts.EnsureMemberSessionsTable,
+                SqlScripts.EnsurePasswordResetRequestsTable,
+                SqlScripts.EnsureMemberRecoveryCodesTable,
+                SqlScripts.EnsureEmailVerificationRequestsTable
+            ])
+    ];
+
+    public static IReadOnlyList<MonitoringSchemaMigration> GetPending(int currentVersion)
+    {
+        if (currentVersion < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(currentVersion));
+        }
+
+        var latestVersion = Migrations.Count == 0 ? 0 : Migrations[^1].Version;
+        if (currentVersion > latestVersion)
+        {
+            throw new InvalidOperationException(
+                $"Database schema version {currentVersion} is newer than this application supports ({latestVersion}).");
+        }
+
+        return Migrations.Where(migration => migration.Version > currentVersion).ToArray();
+    }
+}

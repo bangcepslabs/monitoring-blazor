@@ -354,6 +354,29 @@ public partial class LogParser
         return existing.Ascending ? "bi bi-caret-up-fill" : "bi bi-caret-down-fill";
     }
 
+    private string? SortAriaValue(string column)
+    {
+        if (Sorts.Count == 0 || Sorts[0].Column != column)
+        {
+            return null;
+        }
+
+        return Sorts[0].Ascending ? "ascending" : "descending";
+    }
+
+    private string SortDirectionLabel(string column)
+    {
+        var existing = Sorts.FirstOrDefault(x => x.Column == column);
+        if (existing is null)
+        {
+            return Language.T("정렬되지 않음", "Not sorted");
+        }
+
+        return existing.Ascending
+            ? Language.T("오름차순 정렬", "Sorted ascending")
+            : Language.T("내림차순 정렬", "Sorted descending");
+    }
+
     private static string GetStatusBadgeClass(string? status)
     {
         if (!int.TryParse(status, out var code))

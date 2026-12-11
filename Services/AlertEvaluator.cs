@@ -275,17 +275,22 @@ public sealed class AlertEvaluator(
         }
     }
 
-    private static (double Mean, double StdDev) ComputeStats(IEnumerable<double> values)
+    internal static (double Mean, double StdDev) ComputeStats(Queue<double> values)
     {
-        var list = values.ToList();
-        if (list.Count == 0)
+        var count = 0;
+        var mean = 0d;
+        var squaredDeviationTotal = 0d;
+        foreach (var value in values)
         {
-            return (0, 0);
+            count++;
+            var deviationFromMean = value - mean;
+            mean += deviationFromMean / count;
+            squaredDeviationTotal += deviationFromMean * (value - mean);
         }
 
-        var mean = list.Average();
-        var variance = list.Select(v => (v - mean) * (v - mean)).Average();
-        return (mean, Math.Sqrt(variance));
+        return count == 0
+            ? (0, 0)
+            : (mean, Math.Sqrt(squaredDeviationTotal / count));
     }
 
     private sealed class AlertState

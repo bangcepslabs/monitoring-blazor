@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Monitoring.Blazor", "Monito
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Monitoring.Blazor.Tests", "Monitoring.Blazor.Tests\Monitoring.Blazor.Tests.csproj", "{962A6C52-D902-4D1F-9CFD-784ACF911EEA}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "monitoring-blazor.AppHost", "monitoring-blazor.AppHost\monitoring-blazor.AppHost.csproj", "{3B205516-DB48-4B3E-8746-0F3E2A5422C5}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -41,6 +43,18 @@ Global
 		{962A6C52-D902-4D1F-9CFD-784ACF911EEA}.Release|x64.Build.0 = Release|Any CPU
 		{962A6C52-D902-4D1F-9CFD-784ACF911EEA}.Release|x86.ActiveCfg = Release|Any CPU
 		{962A6C52-D902-4D1F-9CFD-784ACF911EEA}.Release|x86.Build.0 = Release|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Debug|x64.Build.0 = Debug|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Debug|x86.Build.0 = Debug|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Release|x64.ActiveCfg = Release|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Release|x64.Build.0 = Release|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Release|x86.ActiveCfg = Release|Any CPU
+		{3B205516-DB48-4B3E-8746-0F3E2A5422C5}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

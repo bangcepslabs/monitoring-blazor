@@ -1,5 +1,6 @@
-const leafletCssUrl = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-const leafletScriptUrl = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+const leafletAssetBaseUrl = new URL("lib/leaflet/", document.baseURI);
+const leafletCssUrl = new URL("leaflet.css?v=1.9.4", leafletAssetBaseUrl).href;
+const leafletScriptUrl = new URL("leaflet.js?v=1.9.4", leafletAssetBaseUrl).href;
 const maps = new Map();
 let leafletLoad;
 

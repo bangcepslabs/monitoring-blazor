@@ -61,7 +61,7 @@
 }
 html { font-size: 15px; }
 body, h1, h2, h3, h4, h5, h6, button, input, select, textarea {
-    font-family: "Noto Sans KR", "Segoe UI", system-ui, sans-serif;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", system-ui, sans-serif;
     letter-spacing: -.015em;
 }
 body { color: var(--text-primary); background: var(--bg-page); line-height: 1.65; }

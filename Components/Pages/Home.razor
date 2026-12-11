@@ -487,14 +487,16 @@ else if (SelectedHost is not null)
                             <strong>@Language.T("성능 차트", "Performance charts")</strong>
                             <div class="text-muted small">@Language.T("페이지를 이동하지 않고 네트워크 트래픽과 시스템 리소스 추이를 전환해 확인할 수 있습니다.", "Switch between network traffic and system resource trends without leaving the page.")</div>
                         </div>
-                        <div class="dashboard-chart-tabs" role="tablist" aria-label="@Language.T("차트 보기", "Chart views")">
+                        <div class="dashboard-chart-tabs" role="group" aria-label="@Language.T("차트 보기", "Chart views")">
                             <button type="button"
                                     class="btn btn-sm @(SelectedChartPanel == ChartPanel.Network ? "btn-primary" : "btn-outline-secondary")"
+                                    aria-pressed="@(SelectedChartPanel == ChartPanel.Network)"
                                     @onclick="() => SelectChartPanel(ChartPanel.Network)">
                                 @Language.T("네트워크", "Network")
                             </button>
                             <button type="button"
                                     class="btn btn-sm @(SelectedChartPanel == ChartPanel.Resource ? "btn-primary" : "btn-outline-secondary")"
+                                    aria-pressed="@(SelectedChartPanel == ChartPanel.Resource)"
                                     @onclick="() => SelectChartPanel(ChartPanel.Resource)">
                                 @Language.T("리소스", "Resources")
                             </button>

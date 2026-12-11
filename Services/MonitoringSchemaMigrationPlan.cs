@@ -31,7 +31,11 @@ internal static class MonitoringSchemaMigrationPlan
         new(
             2,
             "password-reset-email-outbox",
-            [SqlScripts.EnsurePasswordResetEmailOutboxTable])
+            [SqlScripts.EnsurePasswordResetEmailOutboxTable]),
+        new(
+            3,
+            "two-factor-totp-replay-protection",
+            [SqlScripts.EnsureMemberTwoFactorReplayProtection])
     ];
 
     public static int GetCurrentVersion(IReadOnlyList<int> appliedVersions)

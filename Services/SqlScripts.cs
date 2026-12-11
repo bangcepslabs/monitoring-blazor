@@ -486,6 +486,15 @@ BEGIN
 END;
 """;
 
+    internal const string EnsureMemberTwoFactorReplayProtection = """
+IF COL_LENGTH(N'[dbo].[Members]', N'LastTwoFactorTimeStep') IS NULL
+BEGIN
+    ALTER TABLE [dbo].[Members]
+        ADD [LastTwoFactorTimeStep] bigint NOT NULL
+        CONSTRAINT [DF_Members_LastTwoFactorTimeStep] DEFAULT(-1);
+END;
+""";
+
     internal const string EnsureEmailVerificationRequestsTable = """
 IF OBJECT_ID(N'[dbo].[EmailVerificationRequests]', N'U') IS NULL
 BEGIN

@@ -118,6 +118,7 @@ public sealed class MemberEntity
     public bool TwoFactorEnabled { get; set; }
     public string? TwoFactorSecret { get; set; }
     public DateTime? TwoFactorEnabledUtc { get; set; }
+    public long LastTwoFactorTimeStep { get; set; } = -1;
 }
 
 public sealed class MemberAuditLogEntity

@@ -198,6 +198,7 @@ public sealed class MemberAuthService(
         member.TwoFactorSecret = ProtectTwoFactorSecret(secret);
         member.TwoFactorEnabled = false;
         member.TwoFactorEnabledUtc = null;
+        member.LastTwoFactorTimeStep = -1;
         await db.SaveChangesAsync(ct);
         await WriteAuditAsync("two_factor_setup_start", member.UserName, true, "2fa secret generated", ct);
         return secret;
@@ -218,7 +219,7 @@ public sealed class MemberAuthService(
             throw new InvalidOperationException("Two-factor setup has not been started.");
         }
 
-        if (!VerifyTwoFactorCode(secret, code))
+        if (!TimeBasedOtp.TryVerify(secret, code, nowUtc: null, out var acceptedTimeStep))
         {
             await WriteAuditAsync("two_factor_setup_confirm", member.UserName, false, "invalid code", ct);
             throw new InvalidOperationException("Two-factor verification code is invalid.");
@@ -226,6 +227,7 @@ public sealed class MemberAuthService(
 
         member.TwoFactorEnabled = true;
         member.TwoFactorEnabledUtc = DateTime.UtcNow;
+        member.LastTwoFactorTimeStep = acceptedTimeStep;
         await db.SaveChangesAsync(ct);
         await WriteAuditAsync("two_factor_setup_confirm", member.UserName, true, "2fa enabled", ct);
     }
@@ -242,6 +244,7 @@ public sealed class MemberAuthService(
         member.TwoFactorEnabled = false;
         member.TwoFactorSecret = null;
         member.TwoFactorEnabledUtc = null;
+        member.LastTwoFactorTimeStep = -1;
         var activeRecoveryCodes = await db.MemberRecoveryCodes.Where(x => x.MemberId == memberId && x.UsedUtc == null).ToListAsync(ct);
         db.MemberRecoveryCodes.RemoveRange(activeRecoveryCodes);
         await db.SaveChangesAsync(ct);
@@ -258,7 +261,14 @@ public sealed class MemberAuthService(
             return false;
         }
 
-        var success = VerifyTwoFactorCode(secret, code);
+        var success = TimeBasedOtp.TryVerify(secret, code, nowUtc: null, out var acceptedTimeStep);
+        if (success)
+        {
+            var updated = await db.Members
+                .Where(x => x.Id == memberId && x.IsActive && x.TwoFactorEnabled && x.LastTwoFactorTimeStep < acceptedTimeStep)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastTwoFactorTimeStep, acceptedTimeStep), ct);
+            success = updated == 1;
+        }
         await WriteAuditAsync("two_factor_verify", member.UserName, success, success ? "2fa ok" : "invalid 2fa code", ct);
         return success;
     }
@@ -1130,6 +1140,4 @@ public sealed class MemberAuthService(
         return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 
-    private static bool VerifyTwoFactorCode(string secret, string code)
-        => TimeBasedOtp.Verify(secret, code);
 }

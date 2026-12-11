@@ -98,6 +98,7 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
             entity.Property(x => x.LastFailedLoginReason).HasMaxLength(200);
             entity.Property(x => x.LastFailedLoginIp).HasMaxLength(100);
             entity.Property(x => x.TwoFactorSecret).HasMaxLength(200);
+            entity.Property(x => x.LastTwoFactorTimeStep).HasDefaultValue(-1L);
         });
 
         modelBuilder.Entity<MemberAuditLogEntity>(entity =>

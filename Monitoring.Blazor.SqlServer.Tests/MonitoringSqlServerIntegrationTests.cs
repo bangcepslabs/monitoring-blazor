@@ -133,6 +133,27 @@ public sealed class MonitoringSqlServerIntegrationTests
                 authAudit,
                 new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider()));
 
+            var totpAudit = new AuditLogService(factory, httpContextAccessor, NullLogger<AuditLogService>.Instance);
+            var totpAuthService = new MemberAuthService(
+                factory,
+                passwordHasher,
+                httpContextAccessor,
+                dataProtectionProvider,
+                authConfiguration,
+                emailSettings,
+                totpAudit,
+                new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider()));
+            var totpSecret = await totpAuthService.BeginTwoFactorSetupAsync(1);
+            var totpTimeStep = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TimeBasedOtp.PeriodSeconds;
+            var totpCode = TimeBasedOtp.GenerateCode(TimeBasedOtp.DecodeBase32(totpSecret), totpTimeStep);
+            await totpAuthService.EnableTwoFactorAsync(1, totpCode);
+            Assert.False(await totpAuthService.VerifyTwoFactorCodeAsync(1, totpCode));
+            var nextTotpCode = TimeBasedOtp.GenerateCode(TimeBasedOtp.DecodeBase32(totpSecret), totpTimeStep + 1);
+            var totpReplayResults = await Task.WhenAll(
+                totpAuthService.VerifyTwoFactorCodeAsync(1, nextTotpCode),
+                totpAuthService.VerifyTwoFactorCodeAsync(1, nextTotpCode));
+            Assert.Single(totpReplayResults, success => success);
+
             var concurrentLoginResults = await Task.WhenAll(
                 authService.AuthenticateAsync(concurrentLoginUserName, "Wrong!Password123"),
                 authService.AuthenticateAsync(concurrentLoginUserName, "Wrong!Password123"));
@@ -237,7 +258,7 @@ public sealed class MonitoringSqlServerIntegrationTests
             await using var verificationCommand = verificationConnection.CreateCommand();
             verificationCommand.CommandText = """
                 SELECT
-                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] IN (1, 2)),
+                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] IN (1, 2, 3)),
                     (SELECT COUNT(*) FROM [dbo].[MemberSessions] WHERE [SessionId] = @sessionHash),
                     (SELECT COUNT(*) FROM [sys].[indexes] WHERE [name] = N'IX_MemberSessions_SessionId' AND [is_unique] = 1),
                     (SELECT COUNT(*) FROM [dbo].[AlertNotificationOutbox] WHERE [CompletedUtc] IS NOT NULL),
@@ -246,7 +267,7 @@ public sealed class MonitoringSqlServerIntegrationTests
             verificationCommand.Parameters.AddWithValue("@sessionHash", SessionTokenHash.Hash(token));
             await using var reader = await verificationCommand.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
-            Assert.Equal(2, reader.GetInt32(0));
+            Assert.Equal(3, reader.GetInt32(0));
             Assert.Equal(1, reader.GetInt32(1));
             Assert.Equal(1, reader.GetInt32(2));
             Assert.Equal(6, reader.GetInt32(3));

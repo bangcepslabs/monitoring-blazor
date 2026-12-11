@@ -141,6 +141,24 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         Assert.Empty(await verificationDb.MemberRecoveryCodes.Where(code => code.MemberId == member.Id).ToListAsync());
     }
 
+    [Fact]
+    public async Task VerifyTwoFactorCodeAsync_RejectsCodeAlreadyUsedToEnableTwoFactor()
+    {
+        var member = await _auth.RegisterMemberAsync("totp-replay-user", "TOTP Replay User", "Strong!Password123");
+        var secret = await _auth.BeginTwoFactorSetupAsync(member.Id);
+        var timeStep = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TimeBasedOtp.PeriodSeconds;
+        var code = TimeBasedOtp.GenerateCode(TimeBasedOtp.DecodeBase32(secret), timeStep);
+
+        await _auth.EnableTwoFactorAsync(member.Id, code);
+        await using (var db = await _dbFactory.CreateDbContextAsync())
+        {
+            Assert.Equal(timeStep, (await db.Members.SingleAsync(item => item.Id == member.Id)).LastTwoFactorTimeStep);
+        }
+        var replayAccepted = await _auth.VerifyTwoFactorCodeAsync(member.Id, code);
+
+        Assert.False(replayAccepted);
+    }
+
     private static string HashRecoveryCode(string code)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(new string(code.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant()))).ToLowerInvariant();
 

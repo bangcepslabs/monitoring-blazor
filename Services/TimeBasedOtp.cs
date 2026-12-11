@@ -17,7 +17,11 @@ internal static class TimeBasedOtp
     }
 
     internal static bool Verify(string secret, string code, DateTimeOffset? nowUtc = null)
+        => TryVerify(secret, code, nowUtc, out _);
+
+    internal static bool TryVerify(string secret, string code, DateTimeOffset? nowUtc, out long matchedTimeStep)
     {
+        matchedTimeStep = -1;
         if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(code))
         {
             return false;
@@ -34,14 +38,15 @@ internal static class TimeBasedOtp
         var timeStep = (nowUtc ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds() / PeriodSeconds;
         for (var offset = -1; offset <= 1; offset++)
         {
-            var candidateCodeBytes = Encoding.ASCII.GetBytes(GenerateCode(secretBytes, timeStep + offset));
+            var candidateTimeStep = timeStep + offset;
+            var candidateCodeBytes = Encoding.ASCII.GetBytes(GenerateCode(secretBytes, candidateTimeStep));
             if (CryptographicOperations.FixedTimeEquals(candidateCodeBytes, normalizedCodeBytes))
             {
-                return true;
+                matchedTimeStep = Math.Max(matchedTimeStep, candidateTimeStep);
             }
         }
 
-        return false;
+        return matchedTimeStep >= 0;
     }
 
     internal static string GenerateCode(byte[] key, long timestep)

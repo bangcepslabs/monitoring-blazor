@@ -700,7 +700,7 @@ else if (SelectedHost is not null)
                                 <div class="metric-label">@Language.T("현재 보기", "Current view")</div>
                                 <div class="dashboard-chart-title">@GetSelectedChartTitle()</div>
                             </div>
-                            <div class="text-muted small text-end">
+                            <div id="dashboardChartSummary" class="text-muted small text-end">
                                 @GetSelectedChartSummaryText()
                             </div>
                         </div>
@@ -708,7 +708,7 @@ else if (SelectedHost is not null)
 
                     <div class="card-body chart-wrap dashboard-chart-panel @(SelectedChartPanel == ChartPanel.Network ? "" : "d-none")">
                         <div class="chart-surface">
-                            <canvas id="networkChart"></canvas>
+                            <canvas id="networkChart" role="img" aria-label="@GetSelectedChartTitle()" aria-describedby="dashboardChartSummary"></canvas>
                             <div id="networkChartOverlay" class="chart-overlay"></div>
                             @if (IsChartLoading)
                             {
@@ -739,7 +739,7 @@ else if (SelectedHost is not null)
                     </div>
                     <div class="card-body chart-wrap dashboard-chart-panel @(SelectedChartPanel == ChartPanel.Resource ? "" : "d-none")">
                         <div class="chart-surface">
-                            <canvas id="resourceChart"></canvas>
+                            <canvas id="resourceChart" role="img" aria-label="@GetSelectedChartTitle()" aria-describedby="dashboardChartSummary"></canvas>
                             <div id="resourceChartOverlay" class="chart-overlay"></div>
                             @if (IsChartLoading)
                             {

@@ -20,7 +20,7 @@ public sealed class SettingsBackupService(
         var sqlTargets = sqlTargetSettingsRepository.LoadAll();
         var serverCatalog = serverCatalogRepository.LoadAll();
 
-        return new SettingsBackupPayload
+        return SettingsBackupSecretPolicy.RedactSecrets(new SettingsBackupPayload
         {
             Alerts = alerts,
             Email = email,
@@ -29,20 +29,24 @@ public sealed class SettingsBackupService(
             Security = security,
             SqlTargets = sqlTargets,
             ServerCatalog = serverCatalog
-        };
+        });
     }
 
     public void Restore(SettingsBackupPayload payload)
     {
+        var currentEmail = emailSettingsRepository.Load(configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings());
+        var currentNotifications = notificationSettingsRepository.Load(configuration.GetSection("Monitoring:Notifications").Get<NotificationSettings>() ?? new NotificationSettings());
+        var currentSqlTargets = sqlTargetSettingsRepository.LoadAll();
+
         alertSettingsRepository.Save(payload.Alerts ?? new AlertSettings());
-        emailSettingsRepository.Save(payload.Email ?? new EmailSettings());
-        notificationSettingsRepository.Save(payload.Notifications ?? new NotificationSettings());
+        emailSettingsRepository.Save(SettingsBackupSecretPolicy.PreserveLocalSecrets(payload.Email ?? new EmailSettings(), currentEmail));
+        notificationSettingsRepository.Save(SettingsBackupSecretPolicy.PreserveLocalSecrets(payload.Notifications ?? new NotificationSettings(), currentNotifications));
         runtimeSettingsRepository.SaveLogAnalysis(payload.LogAnalysis ?? new LogAnalysisRuntimeSettings());
         securitySettingsRepository.Save(payload.Security ?? new SecuritySettings());
 
-        sqlTargetSettingsRepository.ReplaceAll(new Dictionary<string, SqlTargetSettings>(
+        sqlTargetSettingsRepository.ReplaceAll(SettingsBackupSecretPolicy.PreserveLocalSecrets(
             payload.SqlTargets ?? new Dictionary<string, SqlTargetSettings>(StringComparer.OrdinalIgnoreCase),
-            StringComparer.OrdinalIgnoreCase));
+            currentSqlTargets));
 
         var currentServers = serverCatalogRepository.LoadAll();
         foreach (var key in currentServers.Keys.ToList())

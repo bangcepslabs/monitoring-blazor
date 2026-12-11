@@ -529,19 +529,6 @@ public partial class Home
         _ = JS.InvokeVoidAsync("monitorSettings.set", DashboardHostSettingKey, DashboardView);
     }
 
-    private void OpenAlertHistory()
-    {
-        NavigationManager.NavigateTo("/alerts/history");
-    }
-
-    private void HandleMetricCardKeyDown(KeyboardEventArgs args)
-    {
-        if (args.Key is "Enter" or " ")
-        {
-            OpenAlertHistory();
-        }
-    }
-
     private async Task SelectChartPanel(ChartPanel panel)
     {
         if (SelectedChartPanel == panel)

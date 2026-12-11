@@ -42,6 +42,8 @@
 
 .metric-link-card {
   cursor: pointer;
+  color: var(--text-primary);
+  text-decoration: none;
   transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
 }
 

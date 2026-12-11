@@ -12,7 +12,6 @@
 @inject AlertSuppressor AlertSuppressor
 @inject ILogger<Home> Logger
 @using System.Globalization
-@using Microsoft.AspNetCore.Components.Web
 @using Microsoft.EntityFrameworkCore
 @using Monitoring.Blazor.Models
 @using Monitoring.Blazor.Services
@@ -137,36 +136,36 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
 
     <div class="row g-3 mb-3">
         <div class="col-12 col-md-3">
-            <div class="card h-100 metric-card metric-link-card" role="button" tabindex="0" title="@Language.T("최근 알림 전체 보기", "View all recent alerts")" @onclick="OpenAlertHistory" @onkeydown="HandleMetricCardKeyDown">
+            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T("최근 알림 전체 보기", "View all recent alerts")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("최근 알림", "Recent Alerts")</div>
                     <div class="metric-value">@RecentAlerts.Count.ToString("N0")</div>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-12 col-md-3">
-            <div class="card h-100 metric-card metric-link-card" role="button" tabindex="0" title="@Language.T("임계값 알림 이력 보기", "View threshold alert history")" @onclick="OpenAlertHistory" @onkeydown="HandleMetricCardKeyDown">
+            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T("임계값 알림 이력 보기", "View threshold alert history")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("임계값 알림", "Threshold Alerts")</div>
                     <div class="metric-value">@overviewCounts.ThresholdAlerts.ToString("N0")</div>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-12 col-md-3">
-            <div class="card h-100 metric-card metric-link-card" role="button" tabindex="0" title="@Language.T("복구 알림 이력 보기", "View recovery alert history")" @onclick="OpenAlertHistory" @onkeydown="HandleMetricCardKeyDown">
+            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T("복구 알림 이력 보기", "View recovery alert history")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("복구 알림", "Recovery Alerts")</div>
                     <div class="metric-value">@overviewCounts.RecoveryAlerts.ToString("N0")</div>
                 </div>
-            </div>
+            </a>
         </div>
         <div class="col-12 col-md-3">
-            <div class="card h-100 metric-card metric-link-card" role="button" tabindex="0" title="@Language.T("이상 징후 알림 이력 보기", "View anomaly alert history")" @onclick="OpenAlertHistory" @onkeydown="HandleMetricCardKeyDown">
+            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T("이상 징후 알림 이력 보기", "View anomaly alert history")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("이상 징후 알림", "Anomaly Alerts")</div>
                     <div class="metric-value">@overviewCounts.AnomalyAlerts.ToString("N0")</div>
                 </div>
-            </div>
+            </a>
         </div>
     </div>
 

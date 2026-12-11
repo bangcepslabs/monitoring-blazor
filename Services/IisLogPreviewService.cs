@@ -26,19 +26,23 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
         CancellationToken cancellationToken,
         string ownerId,
         bool retainPreviewRows = true,
-        bool retainAggregates = true)
+        bool retainAggregates = true,
+        bool createWorkspaceOnlyWhenTruncated = true)
     {
         await reportProgressAsync("Waiting for another IIS log batch to finish", 0);
         await ParseGate.WaitAsync(cancellationToken);
         try
         {
-            var sourceBytes = files.Sum(file => (long)file.Size);
-            await using var writer = await workspaceStore.CreateAsync(sourceBytes, fallbackUtc, cancellationToken, ownerId);
-            var result = await ParseFilesCoreAsync(files, maxFileSize, fallbackUtc, writer, reportProgressAsync, cancellationToken, retainPreviewRows, retainAggregates);
-            await reportProgressAsync("Building searchable log workspace", 88);
-            await writer.CompleteAsync(cancellationToken);
-            await reportProgressAsync("Workspace ready", 94);
-            return result with { WorkspaceId = writer.Id };
+            return await ParseFilesCoreAsync(
+                files,
+                maxFileSize,
+                fallbackUtc,
+                reportProgressAsync,
+                cancellationToken,
+                ownerId,
+                retainPreviewRows,
+                retainAggregates,
+                createWorkspaceOnlyWhenTruncated);
         }
         finally
         {
@@ -50,41 +54,74 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
         IReadOnlyList<IBrowserFile> files,
         long maxFileSize,
         DateTime fallbackUtc,
-        IisLogWorkspaceStore.WorkspaceWriter writer,
         Func<string, double, Task> reportProgressAsync,
         CancellationToken cancellationToken,
+        string ownerId,
         bool retainPreviewRows,
-        bool retainAggregates)
+        bool retainAggregates,
+        bool createWorkspaceOnlyWhenTruncated)
     {
         var state = new ParseState(retainPreviewRows, retainAggregates);
         var totalBytes = files.Sum(file => (long)file.Size);
         var bytesBefore = 0L;
 
-        for (var index = 0; index < files.Count; index++)
+        async Task<IisLogWorkspaceStore.WorkspaceWriter> EnsureWorkspaceWriterAsync()
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var file = files[index];
-            await reportProgressAsync($"Parsing {file.Name}", 5 + (index * 80.0 / Math.Max(files.Count, 1)));
-
-            await ParseFileAsync(
-                file,
-                bytesBefore,
-                totalBytes,
-                maxFileSize,
-                fallbackUtc,
-                writer,
-                state,
-                reportProgressAsync,
-                cancellationToken);
-            bytesBefore += file.Size;
+            state.WorkspaceWriter ??= await workspaceStore.CreateAsync(totalBytes, fallbackUtc, cancellationToken, ownerId);
+            return state.WorkspaceWriter;
         }
 
-        return new ParseResult(
-            string.Empty,
-            state.PreviewRows,
-            state.Aggregates.Values.ToList(),
-            state.TotalRows,
-            state.TotalRows > state.PreviewRows.Count);
+        try
+        {
+            if (!createWorkspaceOnlyWhenTruncated)
+            {
+                await EnsureWorkspaceWriterAsync();
+            }
+
+            for (var index = 0; index < files.Count; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var file = files[index];
+                await reportProgressAsync($"Parsing {file.Name}", 5 + (index * 80.0 / Math.Max(files.Count, 1)));
+
+                await ParseFileAsync(
+                    file,
+                    bytesBefore,
+                    totalBytes,
+                    maxFileSize,
+                    fallbackUtc,
+                    state,
+                    EnsureWorkspaceWriterAsync,
+                    reportProgressAsync,
+                    cancellationToken);
+                bytesBefore += file.Size;
+            }
+
+            if (state.WorkspaceWriter is not null)
+            {
+                await reportProgressAsync("Building searchable log workspace", 88);
+                await state.WorkspaceWriter.CompleteAsync(cancellationToken);
+                await reportProgressAsync("Workspace ready", 94);
+            }
+            else
+            {
+                await reportProgressAsync("Preview ready", 94);
+            }
+
+            return new ParseResult(
+                state.WorkspaceWriter?.Id ?? string.Empty,
+                state.PreviewRows,
+                state.Aggregates.Values.ToList(),
+                state.TotalRows,
+                state.TotalRows > state.PreviewRows.Count);
+        }
+        finally
+        {
+            if (state.WorkspaceWriter is not null)
+            {
+                await state.WorkspaceWriter.DisposeAsync();
+            }
+        }
     }
 
     private async Task ParseFileAsync(
@@ -93,8 +130,8 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
         long totalBytes,
         long maxFileSize,
         DateTime fallbackUtc,
-        IisLogWorkspaceStore.WorkspaceWriter writer,
         ParseState state,
+        Func<Task<IisLogWorkspaceStore.WorkspaceWriter>> ensureWorkspaceWriterAsync,
         Func<string, double, Task> reportProgressAsync,
         CancellationToken cancellationToken)
     {
@@ -104,6 +141,26 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
 
         await using var stream = file.OpenReadStream(maxFileSize, cancellationToken);
         using var reader = new StreamReader(stream);
+
+        async Task ProcessAndAppendBatchAsync(List<string> batch)
+        {
+            var previewRowsBeforeBatch = state.PreviewRows.Count;
+            var rows = ProcessBatch(batch, ref fieldOrder, state, fallbackUtc);
+            if (state.WorkspaceWriter is { } currentWriter)
+            {
+                await currentWriter.AppendAsync(rows, cancellationToken);
+            }
+            else if (state.TotalRows > state.PreviewRows.Count)
+            {
+                var writer = await ensureWorkspaceWriterAsync();
+                await writer.AppendAsync(state.PreviewRows, cancellationToken);
+                var previewRowsAddedFromBatch = state.PreviewRows.Count - previewRowsBeforeBatch;
+                if (previewRowsAddedFromBatch < rows.Count)
+                {
+                    await writer.AppendAsync(rows.Skip(previewRowsAddedFromBatch).ToList(), cancellationToken);
+                }
+            }
+        }
 
         while (true)
         {
@@ -128,16 +185,14 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
 
             if (lines.Count >= ParseBatchSize)
             {
-                var rows = ProcessBatch(lines, ref fieldOrder, state, fallbackUtc);
-                await writer.AppendAsync(rows, cancellationToken);
+                await ProcessAndAppendBatchAsync(lines);
                 lines.Clear();
             }
         }
 
         if (lines.Count > 0)
         {
-            var rows = ProcessBatch(lines, ref fieldOrder, state, fallbackUtc);
-            await writer.AppendAsync(rows, cancellationToken);
+            await ProcessAndAppendBatchAsync(lines);
         }
     }
 
@@ -183,6 +238,7 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
         public List<ParsedLogRow> PreviewRows { get; } = retainPreviewRows ? new(MaxPreviewRows) : [];
         public Dictionary<(DateOnly LogDate, string Ip), LogIpAggregate> Aggregates { get; } = [];
         public bool RetainAggregates { get; } = retainAggregates;
+        public IisLogWorkspaceStore.WorkspaceWriter? WorkspaceWriter { get; set; }
         public long TotalRows { get; set; }
         public long PreviewCharacters { get; set; }
         public bool CanAddPreview { get; set; } = retainPreviewRows;

@@ -21,7 +21,7 @@
 - `LogParser.razor.cs`, `LogAnalysisPayloadBuilder.cs`, `MemberAuthService.cs`의 책임과 의존 관계를 먼저 문서화합니다.
 - 테스트가 보호하는 계산·정책 로직부터 별도 서비스로 이동하고, 사용자 인터페이스 동작은 그대로 유지합니다.
 - 파일 길이만 줄이기 위한 분할은 피하고, 각 추출의 독립 검증이 가능할 때 진행합니다.
-- 진행: 기본 탐지 토큰 병합과 분석 제외 IP 판정을 `LogAnalysisDetectionRules`로, 비밀번호 정책 검증을 `PasswordPolicy`로, 로컬 집계 fallback 보고서 생성을 `FallbackAnalysisReportBuilder`로, 질문별 집계 재평가를 `LogQuestionAnswerBuilder`로 분리했습니다. 질문 속 IP 행 검색도 반복 전체 스캔에서 1회 인덱싱으로 바꿨으며 전체 테스트로 확인했습니다.
+- 진행: 기본 탐지 토큰 병합과 분석 제외 IP 판정을 `LogAnalysisDetectionRules`로, 비밀번호 정책 검증을 `PasswordPolicy`로, 로컬 집계 fallback 보고서 생성을 `FallbackAnalysisReportBuilder`로, 질문별 집계 재평가를 `LogQuestionAnswerBuilder`로 분리했습니다. 질문 속 IP 행 검색은 1회 인덱싱으로 바꾸고, 작은 미리보기에서는 한도 초과 시점까지 SQLite 워크스페이스 생성을 미뤄 불필요한 디스크 쓰기를 줄였습니다. 전체 테스트로 확인했습니다.
 - 다음: `LogParser.razor.cs`의 업로드·워크스페이스·분석 흐름 간 경계를 조사하고, `MemberAuthService`에서는 남은 세션·2단계 인증 정책 중 독립 검증 가능한 부분을 확인합니다.
 
 ### P2 — 테스트 도구 패치 업데이트

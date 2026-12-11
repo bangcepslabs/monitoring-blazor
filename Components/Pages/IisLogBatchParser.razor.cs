@@ -137,6 +137,7 @@ public partial class IisLogBatchParser
                 operationCts.Token,
                 retainPreviewRows: false,
                 retainAggregates: false,
+                createWorkspaceOnlyWhenTruncated: false,
                 ownerId: WorkspaceOwnerId!);
 
             WorkspaceId = LoadedWorkspaceId = result.WorkspaceId;

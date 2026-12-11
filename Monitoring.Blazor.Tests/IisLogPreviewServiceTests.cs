@@ -9,6 +9,40 @@ namespace Monitoring.Blazor.Tests;
 public sealed class IisLogPreviewServiceTests
 {
     [Fact]
+    public async Task ParseFilesAsync_DoesNotCreateWorkspaceWhenPreviewFitsInMemory()
+    {
+        const string content = "#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken\n2026-12-11 01:02:03 10.0.0.2 GET /health - 80 - 192.0.2.1 - - 200 0 0 1\n";
+        var dataDirectory = Path.Combine(Path.GetTempPath(), $"iis-log-small-preview-test-{Guid.NewGuid():N}");
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Monitoring:DataDirectory"] = dataDirectory })
+            .Build();
+        var store = new IisLogWorkspaceStore(configuration);
+        var parser = new IisLogPreviewService(store);
+
+        try
+        {
+            var file = new MemoryBrowserFile("iis.log", Encoding.UTF8.GetBytes(content));
+            var result = await parser.ParseFilesAsync(
+                [file],
+                file.Size,
+                new DateTime(2026, 12, 11, 0, 0, 0, DateTimeKind.Utc),
+                (_, _) => Task.CompletedTask,
+                CancellationToken.None,
+                ownerId: "test-member");
+
+            Assert.False(result.IsPreviewTruncated, $"total={result.TotalRows}, preview={result.PreviewRows.Count}");
+            Assert.Empty(result.WorkspaceId);
+            Assert.Single(result.PreviewRows);
+            Assert.Single(result.Aggregates);
+            Assert.Empty(Directory.EnumerateFiles(dataDirectory));
+        }
+        finally
+        {
+            if (Directory.Exists(dataDirectory)) Directory.Delete(dataDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ParseFilesAsync_CanSkipTheMemoryPreviewForBatchWorkspaces()
     {
         const string content = "#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken\nbad-date 01:02:03 10.0.0.2 GET /batch - 80 - 192.168.0.5 - - 200 0 0 1\n";

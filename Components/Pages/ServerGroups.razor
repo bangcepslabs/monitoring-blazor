@@ -46,10 +46,10 @@
                                 <td>@row.Hostname</td>
                                 <td>@row.Ip</td>
                                 <td>
-                                    <input class="form-control form-control-sm" @bind="row.Group" placeholder="Prod / Web / DB" />
+                                    <input class="form-control form-control-sm" @bind="row.Group" aria-label="@Language.T($"그룹 이름 ({row.Hostname})", $"Group name ({row.Hostname})")" placeholder="Prod / Web / DB" />
                                 </td>
                                 <td>
-                                    <input class="form-control form-control-sm" @bind="row.Tags" placeholder="iis,linux,critical" />
+                                    <input class="form-control form-control-sm" @bind="row.Tags" aria-label="@Language.T($"서버 태그 ({row.Hostname})", $"Server tags ({row.Hostname})")" placeholder="iis,linux,critical" />
                                 </td>
                                 <td>
                                     <span class="badge @(row.IsOnline ? "text-bg-success" : "text-bg-danger")">@(row.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline"))</span>

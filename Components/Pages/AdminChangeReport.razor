@@ -59,10 +59,10 @@
         <div class="card-body">
             <div class="row g-2 mb-3">
                 <div class="col-12 col-md-4">
-                    <input class="form-control" placeholder="Search action / actor / details" @bind="SearchText" @bind:event="oninput" />
+                    <input class="form-control" aria-label="@Language.T("작업·수행자·세부 내용 검색", "Search action, actor, or details")" placeholder="Search action / actor / details" @bind="SearchText" @bind:event="oninput" />
                 </div>
                 <div class="col-6 col-md-2">
-                    <select class="form-select" @bind="CategoryFilter">
+                    <select class="form-select" aria-label="@Language.T("변경 유형 필터", "Change category filter")" @bind="CategoryFilter">
                         <option value="">@Language.T("모든 유형", "All types")</option>
                         <option value="config">@Language.T("구성", "Configuration")</option>
                         <option value="security">@Language.T("보안", "Security")</option>
@@ -71,10 +71,10 @@
                     </select>
                 </div>
                 <div class="col-6 col-md-2">
-                    <input class="form-control" type="date" @bind="FromDate" />
+                    <input class="form-control" type="date" aria-label="@Language.T("시작 날짜", "Start date")" @bind="FromDate" />
                 </div>
                 <div class="col-6 col-md-2">
-                    <input class="form-control" type="date" @bind="ToDate" />
+                    <input class="form-control" type="date" aria-label="@Language.T("종료 날짜", "End date")" @bind="ToDate" />
                 </div>
                 <div class="col-12 d-flex flex-wrap gap-2">
                     <button class="btn btn-outline-secondary" @onclick="ClearFilters">@Language.T("초기화", "Clear")</button>

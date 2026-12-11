@@ -23,10 +23,10 @@
         <div class="card-body">
             <div class="row g-2 mb-3">
                 <div class="col-12 col-md-4">
-                    <input class="form-control" placeholder="@Language.T("작업·수행자·대상 검색", "Search action, actor, or target")" @bind="SearchText" @bind:event="oninput" />
+                    <input class="form-control" aria-label="@Language.T("작업·수행자·대상 검색", "Search action, actor, or target")" placeholder="@Language.T("작업·수행자·대상 검색", "Search action, actor, or target")" @bind="SearchText" @bind:event="oninput" />
                 </div>
                 <div class="col-6 col-md-2">
-                    <select class="form-select" @bind="ActionFilter">
+                    <select class="form-select" aria-label="@Language.T("작업 필터", "Action filter")" @bind="ActionFilter">
                         <option value="">@Language.T("모든 작업", "All actions")</option>
                         <option value="member_create">@GetActionLabel("member_create")</option>
                         <option value="member_register">@GetActionLabel("member_register")</option>
@@ -51,17 +51,17 @@
                     </select>
                 </div>
                 <div class="col-6 col-md-2">
-                    <select class="form-select" @bind="StatusFilter">
+                    <select class="form-select" aria-label="@Language.T("상태 필터", "Status filter")" @bind="StatusFilter">
                         <option value="">@Language.T("모든 상태", "All statuses")</option>
                         <option value="success">@Language.T("성공", "Success")</option>
                         <option value="failed">@Language.T("실패", "Failed")</option>
                     </select>
                 </div>
                 <div class="col-6 col-md-2">
-                    <input class="form-control" type="date" @bind="FromDate" />
+                    <input class="form-control" type="date" aria-label="@Language.T("시작 날짜", "Start date")" @bind="FromDate" />
                 </div>
                 <div class="col-6 col-md-2">
-                    <input class="form-control" type="date" @bind="ToDate" />
+                    <input class="form-control" type="date" aria-label="@Language.T("종료 날짜", "End date")" @bind="ToDate" />
                 </div>
                 <div class="col-12 d-flex flex-wrap gap-2">
                     <button class="btn btn-outline-secondary" type="button" @onclick="ApplyFilters">@Language.T("적용", "Apply")</button>

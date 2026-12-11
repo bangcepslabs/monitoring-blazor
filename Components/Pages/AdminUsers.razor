@@ -85,7 +85,7 @@
                 </div>
                 <div class="card-body">
                     <div class="d-flex flex-wrap gap-2 mb-3">
-                        <input class="form-control flex-grow-1" style="min-width: 220px;" placeholder="@Language.T("사용자 ID 또는 표시 이름 검색", "Search by user ID or display name")" @bind="_searchText" @bind:event="oninput" />
+                        <input class="form-control flex-grow-1" style="min-width: 220px;" aria-label="@Language.T("사용자 ID 또는 표시 이름 검색", "Search by user ID or display name")" placeholder="@Language.T("사용자 ID 또는 표시 이름 검색", "Search by user ID or display name")" @bind="_searchText" @bind:event="oninput" />
                         <button type="button" class="btn btn-outline-secondary" @onclick="LoadMembersAsync">
                             <i class="bi bi-arrow-clockwise me-2"></i>@Language.T("새로고침", "Refresh")
                         </button>

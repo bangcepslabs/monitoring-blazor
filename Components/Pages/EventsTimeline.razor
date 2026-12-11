@@ -35,10 +35,10 @@
         <div class="card-body">
             <div class="row g-2 mb-3">
                 <div class="col-12 col-md-4">
-                    <input class="form-control" placeholder="@Language.T("제목 / 대상 / 메시지 검색", "Search title / subject / message")" @bind="SearchText" @bind:event="oninput" />
+                    <input class="form-control" aria-label="@Language.T("제목 / 대상 / 메시지 검색", "Search title / subject / message")" placeholder="@Language.T("제목 / 대상 / 메시지 검색", "Search title / subject / message")" @bind="SearchText" @bind:event="oninput" />
                 </div>
                 <div class="col-6 col-md-2">
-                    <select class="form-select" @bind="CategoryFilter">
+                    <select class="form-select" aria-label="@Language.T("이벤트 카테고리 필터", "Event category filter")" @bind="CategoryFilter">
                         <option value="">@Language.T("모든 카테고리", "All categories")</option>
                         <option value="Alert">@Language.T("알림", "Alert")</option>
                         <option value="Login">@Language.T("로그인", "Login")</option>
@@ -46,17 +46,17 @@
                     </select>
                 </div>
                 <div class="col-6 col-md-3">
-                    <input class="form-control" type="date" @bind="FromDate" />
+                    <input class="form-control" type="date" aria-label="@Language.T("시작 날짜", "Start date")" @bind="FromDate" />
                 </div>
                 <div class="col-6 col-md-3">
-                    <input class="form-control" type="date" @bind="ToDate" />
+                    <input class="form-control" type="date" aria-label="@Language.T("종료 날짜", "End date")" @bind="ToDate" />
                 </div>
                 <div class="col-12 d-flex flex-wrap gap-2">
                     <button class="btn btn-outline-secondary" @onclick="ReloadAsync">@Language.T("새로고침", "Refresh")</button>
                     <button class="btn btn-outline-secondary" @onclick="ClearFilters">@Language.T("초기화", "Clear")</button>
                     <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
                         <span class="text-muted small">@Language.T("페이지당 행 수", "Rows per page")</span>
-                        <select class="form-select form-select-sm w-auto" @bind="PageSize">
+                        <select class="form-select form-select-sm w-auto" aria-label="@Language.T("페이지당 이벤트 수", "Events per page")" @bind="PageSize">
                             <option value="10">10</option>
                             <option value="30">30</option>
                             <option value="50">50</option>

@@ -63,10 +63,10 @@
         <div class="card-body">
             <div class="row g-2 mb-3">
                 <div class="col-12 col-md-3">
-                    <input class="form-control" placeholder="@Language.T("호스트 / 지표 / 메시지 검색", "Search host / metric / message")" @bind="SearchText" @bind:event="oninput" />
+                    <input class="form-control" aria-label="@Language.T("호스트 / 지표 / 메시지 검색", "Search host / metric / message")" placeholder="@Language.T("호스트 / 지표 / 메시지 검색", "Search host / metric / message")" @bind="SearchText" @bind:event="oninput" />
                 </div>
                 <div class="col-6 col-md-2">
-                    <select class="form-select" @bind="HostFilter">
+                    <select class="form-select" aria-label="@Language.T("호스트 필터", "Host filter")" @bind="HostFilter">
                         <option value="">@Language.T("모든 호스트", "All hosts")</option>
                         @foreach (var host in Hosts)
                         {
@@ -75,7 +75,7 @@
                     </select>
                 </div>
                 <div class="col-6 col-md-2">
-                    <select class="form-select" @bind="TypeFilter">
+                    <select class="form-select" aria-label="@Language.T("알림 유형 필터", "Alert type filter")" @bind="TypeFilter">
                         <option value="">@Language.T("모든 유형", "All types")</option>
                         <option value="@AlertType.Threshold.ToString()">@Language.T("임계값", "Threshold")</option>
                         <option value="@AlertType.Recovery.ToString()">@Language.T("복구", "Recovery")</option>
@@ -83,13 +83,13 @@
                     </select>
                 </div>
                 <div class="col-6 col-md-2">
-                    <input class="form-control" type="date" @bind="FromDate" />
+                    <input class="form-control" type="date" aria-label="@Language.T("시작 날짜", "Start date")" @bind="FromDate" />
                 </div>
                 <div class="col-6 col-md-2">
-                    <input class="form-control" type="date" @bind="ToDate" />
+                    <input class="form-control" type="date" aria-label="@Language.T("종료 날짜", "End date")" @bind="ToDate" />
                 </div>
                 <div class="col-6 col-md-2">
-                    <select class="form-select" @bind="StatusFilter">
+                    <select class="form-select" aria-label="@Language.T("알림 상태 필터", "Alert status filter")" @bind="StatusFilter">
                         <option value="">@Language.T("모든 상태", "All statuses")</option>
                         <option value="open">@Language.T("미확인", "Open")</option>
                         <option value="acknowledged">@Language.T("확인 완료", "Acknowledged")</option>
@@ -100,7 +100,7 @@
                     <button class="btn btn-primary" @onclick="AcknowledgeSelectedAsync" disabled="@(SelectedAlertIds.Count == 0)">@Language.T($"선택한 알림 확인 ({SelectedAlertIds.Count})", $"Acknowledge selected ({SelectedAlertIds.Count})")</button>
                     <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
                         <span class="text-muted small">@Language.T("페이지당 행 수", "Rows per page")</span>
-                        <select class="form-select form-select-sm w-auto" @bind="PageSize">
+                        <select class="form-select form-select-sm w-auto" aria-label="@Language.T("페이지당 알림 수", "Alerts per page")" @bind="PageSize">
                             <option value="10">10</option>
                             <option value="30">30</option>
                             <option value="50">50</option>

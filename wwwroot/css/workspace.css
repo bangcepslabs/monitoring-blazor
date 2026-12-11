@@ -143,3 +143,16 @@ body { color: var(--text-primary); background: var(--bg-page); line-height: 1.65
     .auth-preferences { top: 1rem; left: 1rem; }
     .content .d-flex.gap-2 { flex-wrap: wrap; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-delay: 0ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-delay: 0ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}

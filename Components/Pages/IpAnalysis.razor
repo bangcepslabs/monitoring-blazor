@@ -38,8 +38,8 @@
         {
             <div class="row g-3 align-items-end">
                 <div class="col-12 col-lg-6">
-                    <label class="form-label">@Language.T("IP 조회", "Find IP")</label>
-                    <input class="form-control"
+                    <label class="form-label" for="ip-lookup-input">@Language.T("IP 조회", "Find IP")</label>
+                    <input id="ip-lookup-input" class="form-control"
                            @bind="IpInput"
                            @bind:event="oninput"
                            placeholder="@Language.T("예: 8.8.8.8", "e.g. 8.8.8.8")" />
@@ -70,8 +70,8 @@
         {
             <div class="row g-3">
                 <div class="col-12">
-                    <label class="form-label">@Language.T("IP 일괄 조회", "Batch IPs")</label>
-                    <textarea class="form-control batch-input"
+                    <label class="form-label" for="batch-ip-input">@Language.T("IP 일괄 조회", "Batch IPs")</label>
+                    <textarea id="batch-ip-input" class="form-control batch-input"
                               rows="7"
                               @bind="BatchInput"
                               @bind:event="oninput"

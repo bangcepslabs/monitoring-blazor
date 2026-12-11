@@ -42,12 +42,12 @@
     <div class="card-body">
         <div class="row g-2 mb-3">
             <div class="col-12 col-md-4">
-                <label class="form-label">@Language.T("서버 이름", "Server Name")</label>
-                <input class="form-control" @bind="ServerName" placeholder="HOST-01" />
+                <label class="form-label" for="server-name">@Language.T("서버 이름", "Server Name")</label>
+                <input id="server-name" class="form-control" @bind="ServerName" placeholder="HOST-01" />
             </div>
             <div class="col-12 col-md-2">
-                <label class="form-label">Ollama</label>
-                <select class="form-select" @bind="OllamaEnabledChoice">
+                <label class="form-label" for="ollama-enabled">Ollama</label>
+                <select id="ollama-enabled" class="form-select" @bind="OllamaEnabledChoice">
                     <option value="Y">@Language.T("사용", "Enabled")</option>
                     <option value="N">@Language.T("사용 안 함", "Disabled")</option>
                 </select>
@@ -132,8 +132,8 @@
         {
         <div class="row g-2">
             <div class="col-12 col-md-2">
-                <label class="form-label">@Language.T("상태 그룹", "Status Group")</label>
-                <select class="form-select" @bind="StatusGroup" @bind:after="QueueWorkspaceFilterSearch">
+                <label class="form-label" for="status-group">@Language.T("상태 그룹", "Status Group")</label>
+                <select id="status-group" class="form-select" @bind="StatusGroup" @bind:after="QueueWorkspaceFilterSearch">
                     <option value="">@Language.T("전체", "All")</option>
                     <option value="2">2xx</option>
                     <option value="3">3xx</option>
@@ -142,16 +142,16 @@
                 </select>
             </div>
             <div class="col-12 col-md-2">
-                <label class="form-label">@Language.T("상태 코드", "Status Code")</label>
-                <input class="form-control" @bind="StatusCode" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="@Language.T("예: 404", "e.g. 404")" />
+                <label class="form-label" for="status-code">@Language.T("상태 코드", "Status Code")</label>
+                <input id="status-code" class="form-control" @bind="StatusCode" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="@Language.T("예: 404", "e.g. 404")" />
             </div>
             <div class="col-12 col-md-3">
-                <label class="form-label">@Language.T("URL 포함", "URL Contains")</label>
-                <input class="form-control" @bind="UrlQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="/api/users" />
+                <label class="form-label" for="url-query">@Language.T("URL 포함", "URL Contains")</label>
+                <input id="url-query" class="form-control" @bind="UrlQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="/api/users" />
             </div>
             <div class="col-12 col-md-2">
-                <label class="form-label">@Language.T("메서드", "Method")</label>
-                <select class="form-select" @bind="MethodQuery" @bind:after="QueueWorkspaceFilterSearch">
+                <label class="form-label" for="http-method">@Language.T("메서드", "Method")</label>
+                <select id="http-method" class="form-select" @bind="MethodQuery" @bind:after="QueueWorkspaceFilterSearch">
                     <option value="">@Language.T("전체 메서드", "All methods")</option>
                     <option value="GET">GET</option>
                     <option value="POST">POST</option>
@@ -163,15 +163,15 @@
                 </select>
             </div>
             <div class="col-12 col-md-3">
-                <label class="form-label">@Language.T("IP / 텍스트 검색", "IP / Text Search")</label>
-                <input class="form-control" @bind="TextQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="@Language.T("192.168 또는 검색어", "192.168 or keyword")" />
+                <label class="form-label" for="text-query">@Language.T("IP / 텍스트 검색", "IP / Text Search")</label>
+                <input id="text-query" class="form-control" @bind="TextQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="@Language.T("192.168 또는 검색어", "192.168 or keyword")" />
             </div>
             <div class="col-12 col-md-3">
-                <label class="form-label">@Language.T("제외 IP", "Exclude IPs")</label>
-                <input class="form-control" @bind="ExcludeIpQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="192.168.0.1, 10.0.0.2" />
+                <label class="form-label" for="exclude-ip-query">@Language.T("제외 IP", "Exclude IPs")</label>
+                <input id="exclude-ip-query" class="form-control" @bind="ExcludeIpQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="192.168.0.1, 10.0.0.2" />
             </div>
             <div class="col-12 col-md-3">
-                <label class="form-label">@Language.T("프리셋", "Presets")</label>
+                <span class="form-label">@Language.T("프리셋", "Presets")</span>
                 <div class="d-flex gap-2 flex-wrap">
                     <button class="btn btn-sm btn-outline-secondary" @onclick='() => ApplyPreset("5xx")'>5xx</button>
                     <button class="btn btn-sm btn-outline-secondary" @onclick='() => ApplyPreset("/api")'>/api</button>
@@ -180,10 +180,10 @@
                 </div>
             </div>
             <div class="col-12 col-md-3">
-                <label class="form-label">@Language.T("표시 방식", "Display mode")</label>
+                <span class="form-label">@Language.T("표시 방식", "Display mode")</span>
                 <div class="d-flex align-items-center gap-2">
-                    <input type="checkbox" class="form-check-input" @bind="UseVirtualize" disabled="@IsWorkspaceMode" />
-                    <span class="text-muted">@Language.T("가상 스크롤", "Virtual scroll")</span>
+                    <input id="virtual-scroll" type="checkbox" class="form-check-input" @bind="UseVirtualize" disabled="@IsWorkspaceMode" />
+                    <label class="text-muted" for="virtual-scroll">@Language.T("가상 스크롤", "Virtual scroll")</label>
                 </div>
             </div>
         </div>
@@ -306,12 +306,12 @@
                 <button class="btn btn-sm btn-outline-dark" @onclick="CopyRateLimitCandidatesAsync" disabled="@(!CanCopyRateLimitCandidates)">@Language.T("속도 제한 대상 IP 복사", "Copy Rate-Limit IPs")</button>
             </div>
             <div class="log-entries-action-group log-entries-action-group--view" aria-label="@Language.T("표 옵션", "Table options")">
-                <label class="form-label mb-0">@Language.T("다중 정렬", "Multi-sort")</label>
-                <input type="checkbox" class="form-check-input" @bind="MultiSort" />
+                <label class="form-label mb-0" for="multi-sort">@Language.T("다중 정렬", "Multi-sort")</label>
+                <input id="multi-sort" type="checkbox" class="form-check-input" @bind="MultiSort" />
                 <span class="badge @(UseOllama ? "text-bg-success" : "text-bg-secondary")">Ollama: @(UseOllama ? Language.T("사용", "On") : Language.T("사용 안 함", "Off"))</span>
                 <span class="badge text-bg-info">@Language.T("제외 IP 필터 적용됨", "Excluded-IP filter active")</span>
-                <label class="form-label mb-0">@Language.T("행", "Rows")</label>
-                <select class="form-select form-select-sm w-auto" value="@PageSize" @onchange="OnPageSizeChanged" disabled="@(!IsWorkspaceMode && UseVirtualize)">
+                <label class="form-label mb-0" for="page-size">@Language.T("행", "Rows")</label>
+                <select id="page-size" class="form-select form-select-sm w-auto" value="@PageSize" @onchange="OnPageSizeChanged" disabled="@(!IsWorkspaceMode && UseVirtualize)">
                     <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>

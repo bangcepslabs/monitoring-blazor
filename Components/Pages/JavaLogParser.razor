@@ -15,12 +15,12 @@
         <div class="card-body">
             <div class="row g-2 align-items-end">
                 <div class="col-12 col-md-5">
-                    <label class="form-label">@Language.T("로그 파일 업로드", "Upload log files")</label>
+                    <span class="form-label">@Language.T("로그 파일 업로드", "Upload log files")</span>
                     <FilePicker OnChange="HandleFiles" Multiple="true" />
                 </div>
                 <div class="col-12 col-md-3">
-                    <label class="form-label">@Language.T("로그 레벨", "Log level")</label>
-                    <select class="form-select" @bind="LevelFilter">
+                    <label class="form-label" for="java-log-level">@Language.T("로그 레벨", "Log level")</label>
+                    <select id="java-log-level" class="form-select" @bind="LevelFilter">
                         <option value="">@Language.T("전체", "All")</option>
                         <option value="TRACE">TRACE</option>
                         <option value="DEBUG">DEBUG</option>
@@ -31,8 +31,8 @@
                     </select>
                 </div>
                 <div class="col-12 col-md-4">
-                    <label class="form-label">@Language.T("검색", "Search")</label>
-                    <input class="form-control" @bind="SearchText" @bind:event="oninput" placeholder="@Language.T("로거, 메시지, 스레드...", "Logger, message, thread...")" />
+                    <label class="form-label" for="java-log-search">@Language.T("검색", "Search")</label>
+                    <input id="java-log-search" class="form-control" @bind="SearchText" @bind:event="oninput" placeholder="@Language.T("로거, 메시지, 스레드...", "Logger, message, thread...")" />
                 </div>
             </div>
             <div class="d-flex flex-wrap gap-2 mt-3">

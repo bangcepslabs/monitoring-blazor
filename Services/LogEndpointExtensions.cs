@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Monitoring.Blazor.Models;
 
@@ -6,16 +7,26 @@ namespace Monitoring.Blazor.Services;
 
 public static class LogEndpointExtensions
 {
+    internal const int MaxUploadFiles = 5;
+    internal const long MaxUploadBytes = 512L * 1024 * 1024;
+    internal const long MaxRequestBytes = MaxUploadBytes + 1024L * 1024;
+
     public static WebApplication MapLogEndpoints(this WebApplication app)
     {
         app.MapPost("/api/monitor/parse-logs", async (HttpRequest request, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
         {
             return await ProcessLogUploadAsync(request, dbFactory, ct);
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .WithMetadata(
+              new RequestSizeLimitAttribute(MaxRequestBytes),
+              new RequestFormLimitsAttribute { MultipartBodyLengthLimit = MaxUploadBytes });
         app.MapPost("/parse-logs", async (HttpRequest request, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
         {
             return await ProcessLogUploadAsync(request, dbFactory, ct);
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .WithMetadata(
+              new RequestSizeLimitAttribute(MaxRequestBytes),
+              new RequestFormLimitsAttribute { MultipartBodyLengthLimit = MaxUploadBytes });
 
         app.MapPost("/api/log-export/run", async (LogAutoExportService exportService, CancellationToken ct) =>
         {
@@ -123,6 +134,11 @@ public static class LogEndpointExtensions
 
     static async Task<IResult> ProcessLogUploadAsync(HttpRequest request, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct)
     {
+        if (request.ContentLength > MaxRequestBytes)
+        {
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
         if (!request.HasFormContentType)
         {
             return Results.BadRequest("Expected multipart form.");
@@ -130,6 +146,22 @@ public static class LogEndpointExtensions
 
         var form = await request.ReadFormAsync(ct);
         var files = form.Files;
+        if (files.Count > MaxUploadFiles)
+        {
+            return Results.BadRequest($"A maximum of {MaxUploadFiles} files can be uploaded.");
+        }
+
+        long totalFileBytes = 0;
+        foreach (var file in files)
+        {
+            if (file.Length < 0 || file.Length > MaxUploadBytes - totalFileBytes)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+
+            totalFileBytes += file.Length;
+        }
+
         var serverName = string.IsNullOrWhiteSpace(form["serverName"]) ? "unknown" : form["serverName"].ToString().Trim();
         var nowUtc = DateTime.UtcNow;
         var aggregateMap = new Dictionary<(DateOnly LogDate, string Ip), LogIpAggregate>();

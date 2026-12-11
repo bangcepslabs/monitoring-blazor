@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Primitives;
@@ -12,6 +14,82 @@ namespace Monitoring.Blazor.Tests;
 
 public sealed class LogEndpointTests
 {
+    [Fact]
+    public async Task ParseLogsEndpoint_RejectsOversizedRequestBeforeParsingTheForm()
+    {
+        var factory = new CancellationRecordingDbContextFactory();
+        var app = BuildApp(factory);
+        try
+        {
+            app.MapLogEndpoints();
+            var endpoint = FindEndpoint(app, "/api/monitor/parse-logs");
+            var context = new DefaultHttpContext { RequestServices = app.Services };
+            context.Request.Method = "POST";
+            context.Request.ContentType = "multipart/form-data; boundary=test";
+            context.Request.ContentLength = LogEndpointExtensions.MaxRequestBytes + 1;
+
+            await endpoint.RequestDelegate!(context);
+
+            Assert.Equal(StatusCodes.Status413PayloadTooLarge, context.Response.StatusCode);
+            Assert.Equal(default, factory.LastCancellationToken);
+        }
+        finally
+        {
+            await app.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ParseLogsEndpoint_RejectsOversizedFormFiles()
+    {
+        var factory = new CancellationRecordingDbContextFactory();
+        var app = BuildApp(factory);
+        try
+        {
+            app.MapLogEndpoints();
+            var endpoint = FindEndpoint(app, "/api/monitor/parse-logs");
+            var context = new DefaultHttpContext { RequestServices = app.Services };
+            context.Request.Method = "POST";
+            context.Request.ContentType = "multipart/form-data; boundary=test";
+            var files = new FormFileCollection
+            {
+                new FormFile(new MemoryStream([1]), 0, LogEndpointExtensions.MaxUploadBytes + 1, "files", "large.log")
+            };
+            context.Request.Form = new FormCollection(new Dictionary<string, StringValues>(), files);
+
+            await endpoint.RequestDelegate!(context);
+
+            Assert.Equal(StatusCodes.Status413PayloadTooLarge, context.Response.StatusCode);
+            Assert.Equal(default, factory.LastCancellationToken);
+        }
+        finally
+        {
+            await app.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ParseLogsEndpoint_DeclaresRequestAndMultipartSizeLimits()
+    {
+        var app = BuildApp(new CancellationRecordingDbContextFactory());
+        try
+        {
+            app.MapLogEndpoints();
+            var endpoint = FindEndpoint(app, "/api/monitor/parse-logs");
+
+            Assert.Equal(
+                LogEndpointExtensions.MaxRequestBytes,
+                endpoint.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize);
+            Assert.Equal(
+                LogEndpointExtensions.MaxUploadBytes,
+                endpoint.Metadata.GetMetadata<IFormOptionsMetadata>()?.MultipartBodyLengthLimit);
+        }
+        finally
+        {
+            await app.DisposeAsync();
+        }
+    }
+
     [Fact]
     public async Task ParseLogsEndpoint_PassesRequestCancellationToDatabaseFactory()
     {
@@ -94,6 +172,24 @@ public sealed class LogEndpointTests
         Assert.Null(endpoint.Metadata.GetMetadata<IAllowAnonymous>());
         Assert.NotEmpty(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>());
     }
+
+    private static WebApplication BuildApp(IDbContextFactory<MonitoringDbContext> factory)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Services.AddAuthorization();
+        builder.Services.AddSingleton<IDbContextFactory<MonitoringDbContext>>(factory);
+        builder.Services.AddSingleton<LogAutoExportService>();
+        builder.Services.AddSingleton<LogAutoImportService>();
+        builder.Services.AddSingleton<IisLogWorkspaceStore>();
+        builder.Services.AddSingleton<MonitorStateService>();
+        return builder.Build();
+    }
+
+    private static RouteEndpoint FindEndpoint(WebApplication app, string route)
+        => ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Single(item => item.RoutePattern.RawText == route);
 
     private sealed class CancellationRecordingDbContextFactory : IDbContextFactory<MonitoringDbContext>
     {

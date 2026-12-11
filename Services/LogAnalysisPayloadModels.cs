@@ -27,11 +27,6 @@ internal sealed record CompactLogAnalysisPayload
 
 internal sealed record LogCountItem(string Value, int Count);
 
-internal sealed record ErrorIpItem(string Ip, int Count403, int Count404, int Count500)
-{
-    public int ErrorCount => Count403 + Count404 + Count500;
-}
-
 internal sealed record SuspiciousQueryItem(string QueryString, int Count, IReadOnlyList<string> Reasons);
 
 internal sealed record BotMatch(string Name, string Category);
@@ -148,14 +143,4 @@ internal sealed record NotFoundScanIpItem(
 {
     public int SensitiveProbeCount { get; init; }
     public int Score { get; init; }
-}
-
-internal sealed record IpRepeatItem(string Ip, IReadOnlyList<LogCountItem> Repeats)
-{
-    public int TotalCount => Repeats.Sum(x => x.Count);
-}
-
-internal sealed record IpUrlStatusRepeatItem(string Ip, IReadOnlyList<LogCountItem> Repeats)
-{
-    public int TotalCount => Repeats.Sum(x => x.Count);
 }

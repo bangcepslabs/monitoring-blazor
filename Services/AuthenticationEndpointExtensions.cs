@@ -16,173 +16,173 @@ public static class AuthenticationEndpointExtensions
 
     public static WebApplication MapAuthenticationEndpoints(this WebApplication app)
     {
-app.MapPost("/auth/bootstrap", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
-{
-    var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, environment, ct, bootstrapOnly: true);
-    return result;
-}).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
+        app.MapPost("/auth/bootstrap", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
+        {
+            var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, environment, ct, bootstrapOnly: true);
+            return result;
+        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
-app.MapPost("/auth/login", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberSessionService memberSessions, IDbContextFactory<MonitoringDbContext> dbFactory, SecuritySettingsRepository securitySettingsRepository, IConfiguration configuration, CancellationToken ct) =>
-{
-    if (!request.HasFormContentType)
-    {
-        return Results.BadRequest("Expected form post.");
-    }
+        app.MapPost("/auth/login", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberSessionService memberSessions, IDbContextFactory<MonitoringDbContext> dbFactory, SecuritySettingsRepository securitySettingsRepository, IConfiguration configuration, CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType)
+            {
+                return Results.BadRequest("Expected form post.");
+            }
 
-    var form = await request.ReadFormAsync(ct);
-    var userName = form["userName"].ToString();
-    var password = form["password"].ToString();
-    var rememberMe = form.ContainsKey("rememberMe");
-    var returnUrl = ReturnUrlPolicy.Normalize(form["returnUrl"].ToString());
+            var form = await request.ReadFormAsync(ct);
+            var userName = form["userName"].ToString();
+            var password = form["password"].ToString();
+            var rememberMe = form.ContainsKey("rememberMe");
+            var returnUrl = ReturnUrlPolicy.Normalize(form["returnUrl"].ToString());
 
-    if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(password))
-    {
-        await WriteMemberAuditAsync(dbFactory, "anonymous", MemberAuthService.NormalizeUserName(userName), "login", false, "required fields missing", ct);
-        return Results.Redirect($"/login?error=required{returnUrlQuery(returnUrl)}");
-    }
+            if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(password))
+            {
+                await WriteMemberAuditAsync(dbFactory, "anonymous", MemberAuthService.NormalizeUserName(userName), "login", false, "required fields missing", ct);
+                return Results.Redirect($"/login?error=required{returnUrlQuery(returnUrl)}");
+            }
 
-    var loginResult = await memberAuth.AuthenticateAsync(userName, password, ct);
-    if (!loginResult.Succeeded || loginResult.Member is null)
-    {
-        await WriteMemberAuditAsync(dbFactory, MemberAuthService.NormalizeUserName(userName), MemberAuthService.NormalizeUserName(userName), "login", false, loginResult.ErrorCode ?? "invalid credentials", ct);
-        var errorCode = loginResult.ErrorCode ?? "invalid";
-        return Results.Redirect($"/login?error={errorCode}{returnUrlQuery(returnUrl)}");
-    }
+            var loginResult = await memberAuth.AuthenticateAsync(userName, password, ct);
+            if (!loginResult.Succeeded || loginResult.Member is null)
+            {
+                await WriteMemberAuditAsync(dbFactory, MemberAuthService.NormalizeUserName(userName), MemberAuthService.NormalizeUserName(userName), "login", false, loginResult.ErrorCode ?? "invalid credentials", ct);
+                var errorCode = loginResult.ErrorCode ?? "invalid";
+                return Results.Redirect($"/login?error={errorCode}{returnUrlQuery(returnUrl)}");
+            }
 
-    var baseSecuritySettings = configuration.GetSection("Monitoring:Security").Get<SecuritySettings>() ?? new SecuritySettings();
-    var securitySettings = securitySettingsRepository.Load(baseSecuritySettings);
-    if (securitySettings.TwoFactorEnabled && loginResult.Member.TwoFactorEnabled)
-    {
-        context.Session.SetString(PendingTwoFactorMemberIdKey, loginResult.Member.Id.ToString(CultureInfo.InvariantCulture));
-        context.Session.SetString(PendingTwoFactorRememberMeKey, rememberMe ? "true" : "false");
-        context.Session.SetString(PendingTwoFactorReturnUrlKey, returnUrl);
-        context.Session.SetString(PendingTwoFactorUserNameKey, loginResult.Member.UserName);
-        return Results.Redirect($"/two-factor?returnUrl={Uri.EscapeDataString(returnUrl)}");
-    }
+            var baseSecuritySettings = configuration.GetSection("Monitoring:Security").Get<SecuritySettings>() ?? new SecuritySettings();
+            var securitySettings = securitySettingsRepository.Load(baseSecuritySettings);
+            if (securitySettings.TwoFactorEnabled && loginResult.Member.TwoFactorEnabled)
+            {
+                context.Session.SetString(PendingTwoFactorMemberIdKey, loginResult.Member.Id.ToString(CultureInfo.InvariantCulture));
+                context.Session.SetString(PendingTwoFactorRememberMeKey, rememberMe ? "true" : "false");
+                context.Session.SetString(PendingTwoFactorReturnUrlKey, returnUrl);
+                context.Session.SetString(PendingTwoFactorUserNameKey, loginResult.Member.UserName);
+                return Results.Redirect($"/two-factor?returnUrl={Uri.EscapeDataString(returnUrl)}");
+            }
 
-    var sessionId = await memberSessions.CreateSessionAsync(loginResult.Member, rememberMe, ct);
-    await SignInMemberAsync(context, loginResult.Member, rememberMe, sessionId);
-    await memberAuth.UpdateLastLoginUtcAsync(loginResult.Member.Id, DateTime.UtcNow, ct);
-    await WriteMemberAuditAsync(dbFactory, loginResult.Member.UserName, loginResult.Member.UserName, "login", true, rememberMe ? "remember me" : "session", ct);
-    return Results.Redirect(returnUrl);
-}).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
+            var sessionId = await memberSessions.CreateSessionAsync(loginResult.Member, rememberMe, ct);
+            await SignInMemberAsync(context, loginResult.Member, rememberMe, sessionId);
+            await memberAuth.UpdateLastLoginUtcAsync(loginResult.Member.Id, DateTime.UtcNow, ct);
+            await WriteMemberAuditAsync(dbFactory, loginResult.Member.UserName, loginResult.Member.UserName, "login", true, rememberMe ? "remember me" : "session", ct);
+            return Results.Redirect(returnUrl);
+        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
-app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberSessionService memberSessions, MemberTwoFactorService twoFactor, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
-{
-    if (!request.HasFormContentType)
-    {
-        return Results.BadRequest("Expected form post.");
-    }
+        app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberSessionService memberSessions, MemberTwoFactorService twoFactor, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType)
+            {
+                return Results.BadRequest("Expected form post.");
+            }
 
-    var form = await request.ReadFormAsync(ct);
-    var code = form["code"].ToString();
-    var returnUrl = ReturnUrlPolicy.Normalize(form["returnUrl"].ToString());
-    var pendingMemberId = context.Session.GetString(PendingTwoFactorMemberIdKey);
-    var pendingUserName = context.Session.GetString(PendingTwoFactorUserNameKey);
-    var rememberMe = string.Equals(context.Session.GetString(PendingTwoFactorRememberMeKey), "true", StringComparison.OrdinalIgnoreCase);
-    var pendingReturnUrl = ReturnUrlPolicy.Normalize(context.Session.GetString(PendingTwoFactorReturnUrlKey));
+            var form = await request.ReadFormAsync(ct);
+            var code = form["code"].ToString();
+            var returnUrl = ReturnUrlPolicy.Normalize(form["returnUrl"].ToString());
+            var pendingMemberId = context.Session.GetString(PendingTwoFactorMemberIdKey);
+            var pendingUserName = context.Session.GetString(PendingTwoFactorUserNameKey);
+            var rememberMe = string.Equals(context.Session.GetString(PendingTwoFactorRememberMeKey), "true", StringComparison.OrdinalIgnoreCase);
+            var pendingReturnUrl = ReturnUrlPolicy.Normalize(context.Session.GetString(PendingTwoFactorReturnUrlKey));
 
-    if (string.IsNullOrWhiteSpace(pendingMemberId) || !long.TryParse(pendingMemberId, out var memberId))
-    {
-        return Results.Redirect("/login?error=invalid");
-    }
+            if (string.IsNullOrWhiteSpace(pendingMemberId) || !long.TryParse(pendingMemberId, out var memberId))
+            {
+                return Results.Redirect("/login?error=invalid");
+            }
 
-    var verified = await twoFactor.VerifyCodeAsync(memberId, code, ct) ||
-                   await twoFactor.VerifyRecoveryCodeAsync(memberId, code, ct);
-    if (!verified)
-    {
-        await WriteMemberAuditAsync(dbFactory, pendingUserName ?? "anonymous", pendingUserName, "two_factor", false, "invalid code", ct);
-        return Results.Redirect($"/two-factor?error=invalid{returnUrlQuery(returnUrl)}");
-    }
+            var verified = await twoFactor.VerifyCodeAsync(memberId, code, ct) ||
+                           await twoFactor.VerifyRecoveryCodeAsync(memberId, code, ct);
+            if (!verified)
+            {
+                await WriteMemberAuditAsync(dbFactory, pendingUserName ?? "anonymous", pendingUserName, "two_factor", false, "invalid code", ct);
+                return Results.Redirect($"/two-factor?error=invalid{returnUrlQuery(returnUrl)}");
+            }
 
-    var member = await memberAuth.GetMemberByIdAsync(memberId, ct);
-    if (member is null)
-    {
-        return Results.Redirect("/login?error=invalid");
-    }
+            var member = await memberAuth.GetMemberByIdAsync(memberId, ct);
+            if (member is null)
+            {
+                return Results.Redirect("/login?error=invalid");
+            }
 
-    var sessionId = await memberSessions.CreateSessionAsync(member, rememberMe, ct);
-    await SignInMemberAsync(context, member, rememberMe, sessionId);
-    await memberAuth.UpdateLastLoginUtcAsync(member.Id, DateTime.UtcNow, ct);
-    context.Session.Remove(PendingTwoFactorMemberIdKey);
-    context.Session.Remove(PendingTwoFactorRememberMeKey);
-    context.Session.Remove(PendingTwoFactorReturnUrlKey);
-    context.Session.Remove(PendingTwoFactorUserNameKey);
-    await WriteMemberAuditAsync(dbFactory, member.UserName, member.UserName, "two_factor", true, "verified", ct);
-    return Results.Redirect(string.IsNullOrWhiteSpace(pendingReturnUrl) ? returnUrl : pendingReturnUrl);
-}).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("two-factor");
+            var sessionId = await memberSessions.CreateSessionAsync(member, rememberMe, ct);
+            await SignInMemberAsync(context, member, rememberMe, sessionId);
+            await memberAuth.UpdateLastLoginUtcAsync(member.Id, DateTime.UtcNow, ct);
+            context.Session.Remove(PendingTwoFactorMemberIdKey);
+            context.Session.Remove(PendingTwoFactorRememberMeKey);
+            context.Session.Remove(PendingTwoFactorReturnUrlKey);
+            context.Session.Remove(PendingTwoFactorUserNameKey);
+            await WriteMemberAuditAsync(dbFactory, member.UserName, member.UserName, "two_factor", true, "verified", ct);
+            return Results.Redirect(string.IsNullOrWhiteSpace(pendingReturnUrl) ? returnUrl : pendingReturnUrl);
+        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("two-factor");
 
-app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
-{
-    var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, environment, ct, bootstrapOnly: false);
-    return result;
-}).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
+        app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
+        {
+            var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, environment, ct, bootstrapOnly: false);
+            return result;
+        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
-app.MapPost("/auth/password-reset-request", async (
-    HttpRequest request,
-    HttpContext context,
-    MemberAccountRecoveryService accountRecovery,
-    IConfiguration configuration,
-    IHostEnvironment environment,
-    EmailSettingsRepository emailSettingsRepository,
-    ILoggerFactory loggerFactory,
-    CancellationToken ct) =>
-{
-    if (!request.HasFormContentType)
-    {
-        return Results.BadRequest("Expected form post.");
-    }
+        app.MapPost("/auth/password-reset-request", async (
+            HttpRequest request,
+            HttpContext context,
+            MemberAccountRecoveryService accountRecovery,
+            IConfiguration configuration,
+            IHostEnvironment environment,
+            EmailSettingsRepository emailSettingsRepository,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType)
+            {
+                return Results.BadRequest("Expected form post.");
+            }
 
-    var form = await request.ReadFormAsync(ct);
-    var email = form["email"].ToString();
-    var baseSettings = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
-    var emailSettings = emailSettingsRepository.Load(baseSettings);
-    if (!emailSettings.Enabled || !emailSettings.PasswordResetEnabled)
-    {
-        return Results.Redirect("/forgot-password?result=disabled");
-    }
+            var form = await request.ReadFormAsync(ct);
+            var email = form["email"].ToString();
+            var baseSettings = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
+            var emailSettings = emailSettingsRepository.Load(baseSettings);
+            if (!emailSettings.Enabled || !emailSettings.PasswordResetEnabled)
+            {
+                return Results.Redirect("/forgot-password?result=disabled");
+            }
 
-    if (string.IsNullOrWhiteSpace(email))
-    {
-        return Results.Redirect("/forgot-password?result=invalid");
-    }
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                return Results.Redirect("/forgot-password?result=invalid");
+            }
 
-    try
-    {
-        await accountRecovery.CreatePasswordResetRequestByEmailAsync(email, PublicUrlBuilder.BuildPublicOrigin(context, configuration, environment), ct);
-    }
-    catch (InvalidOperationException exception) when (
-        string.Equals(exception.Message, "Member not found.", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(exception.Message, "Please wait a few minutes before requesting another reset link.", StringComparison.OrdinalIgnoreCase))
-    {
-        // Do not distinguish unknown accounts or recently throttled requests in the public response.
-    }
-    catch (Exception exception)
-    {
-        loggerFactory.CreateLogger("PasswordResetRequest").LogWarning(
-            "Password reset request failed ({ErrorType}).",
-            exception.GetType().Name);
-        return Results.Redirect("/forgot-password?result=requested");
-    }
+            try
+            {
+                await accountRecovery.CreatePasswordResetRequestByEmailAsync(email, PublicUrlBuilder.BuildPublicOrigin(context, configuration, environment), ct);
+            }
+            catch (InvalidOperationException exception) when (
+                string.Equals(exception.Message, "Member not found.", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(exception.Message, "Please wait a few minutes before requesting another reset link.", StringComparison.OrdinalIgnoreCase))
+            {
+                // Do not distinguish unknown accounts or recently throttled requests in the public response.
+            }
+            catch (Exception exception)
+            {
+                loggerFactory.CreateLogger("PasswordResetRequest").LogWarning(
+                    "Password reset request failed ({ErrorType}).",
+                    exception.GetType().Name);
+                return Results.Redirect("/forgot-password?result=requested");
+            }
 
-    return Results.Redirect("/forgot-password?result=requested");
-}).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
+            return Results.Redirect("/forgot-password?result=requested");
+        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
-app.MapPost("/auth/logout", async (HttpContext context, IDbContextFactory<MonitoringDbContext> dbFactory) =>
-{
-    var actor = context.User.Identity?.Name ?? "anonymous";
-    await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-    await WriteMemberAuditAsync(dbFactory, actor, actor, "logout", true, null, CancellationToken.None);
-    return Results.Redirect("/login");
-}).DisableAntiforgery();
+        app.MapPost("/auth/logout", async (HttpContext context, IDbContextFactory<MonitoringDbContext> dbFactory) =>
+        {
+            var actor = context.User.Identity?.Name ?? "anonymous";
+            await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            await WriteMemberAuditAsync(dbFactory, actor, actor, "logout", true, null, CancellationToken.None);
+            return Results.Redirect("/login");
+        }).DisableAntiforgery();
 
 
         return app;
     }
 
-static async Task SignInMemberAsync(HttpContext context, MemberEntity member, bool rememberMe, string sessionId)
-{
-    var claims = new List<Claim>
+    static async Task SignInMemberAsync(HttpContext context, MemberEntity member, bool rememberMe, string sessionId)
+    {
+        var claims = new List<Claim>
     {
         new(ClaimTypes.NameIdentifier, member.Id.ToString(CultureInfo.InvariantCulture)),
         new(ClaimTypes.Name, string.IsNullOrWhiteSpace(member.DisplayName) ? member.UserName : member.DisplayName),
@@ -190,136 +190,181 @@ static async Task SignInMemberAsync(HttpContext context, MemberEntity member, bo
         new("sid", sessionId)
     };
 
-    var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-    var principal = new ClaimsPrincipal(identity);
-    var properties = new AuthenticationProperties
-    {
-        IsPersistent = rememberMe,
-        AllowRefresh = true,
-        ExpiresUtc = rememberMe ? DateTimeOffset.UtcNow.AddHours(8) : null
-    };
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        var principal = new ClaimsPrincipal(identity);
+        var properties = new AuthenticationProperties
+        {
+            IsPersistent = rememberMe,
+            AllowRefresh = true,
+            ExpiresUtc = rememberMe ? DateTimeOffset.UtcNow.AddHours(8) : null
+        };
 
-    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, properties);
-}
-
-static string returnUrlQuery(string returnUrl)
-{
-    return string.IsNullOrWhiteSpace(returnUrl) || returnUrl == "/"
-        ? string.Empty
-        : $"&returnUrl={Uri.EscapeDataString(returnUrl)}";
-}
-
-static async Task DeleteMemberAsync(IDbContextFactory<MonitoringDbContext> dbFactory, long memberId, CancellationToken ct)
-{
-    await using var db = await dbFactory.CreateDbContextAsync(ct);
-    var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-    if (member is null)
-    {
-        return;
+        await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, properties);
     }
 
-    var emailRequests = await db.EmailVerificationRequests.Where(x => x.MemberId == memberId).ToListAsync(ct);
-    var passwordResetRequests = await db.PasswordResetRequests.Where(x => x.UserName == member.UserName).ToListAsync(ct);
-    var sessions = await db.MemberSessions.Where(x => x.MemberId == memberId).ToListAsync(ct);
-    var recoveryCodes = await db.MemberRecoveryCodes.Where(x => x.MemberId == memberId).ToListAsync(ct);
+    static string returnUrlQuery(string returnUrl)
+    {
+        return string.IsNullOrWhiteSpace(returnUrl) || returnUrl == "/"
+            ? string.Empty
+            : $"&returnUrl={Uri.EscapeDataString(returnUrl)}";
+    }
 
-    db.EmailVerificationRequests.RemoveRange(emailRequests);
-    db.PasswordResetRequests.RemoveRange(passwordResetRequests);
-    db.MemberSessions.RemoveRange(sessions);
-    db.MemberRecoveryCodes.RemoveRange(recoveryCodes);
-    db.Members.Remove(member);
-    await db.SaveChangesAsync(ct);
-}
-
-static async Task WriteMemberAuditAsync(
-    IDbContextFactory<MonitoringDbContext> dbFactory,
-    string actorUserName,
-    string? targetUserName,
-    string action,
-    bool success,
-    string? details,
-    CancellationToken ct)
-{
-    try
+    static async Task DeleteMemberAsync(IDbContextFactory<MonitoringDbContext> dbFactory, long memberId, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        db.MemberAuditLogs.Add(new MemberAuditLogEntity
+        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
+        if (member is null)
         {
-            ActorUserName = string.IsNullOrWhiteSpace(actorUserName) ? "system" : actorUserName.Trim().ToLowerInvariant(),
-            TargetUserName = string.IsNullOrWhiteSpace(targetUserName) ? null : targetUserName.Trim().ToLowerInvariant(),
-            Action = action,
-            Details = details,
-            Success = success,
-            CreatedUtc = DateTime.UtcNow
-        });
+            return;
+        }
+
+        var emailRequests = await db.EmailVerificationRequests.Where(x => x.MemberId == memberId).ToListAsync(ct);
+        var passwordResetRequests = await db.PasswordResetRequests.Where(x => x.UserName == member.UserName).ToListAsync(ct);
+        var sessions = await db.MemberSessions.Where(x => x.MemberId == memberId).ToListAsync(ct);
+        var recoveryCodes = await db.MemberRecoveryCodes.Where(x => x.MemberId == memberId).ToListAsync(ct);
+
+        db.EmailVerificationRequests.RemoveRange(emailRequests);
+        db.PasswordResetRequests.RemoveRange(passwordResetRequests);
+        db.MemberSessions.RemoveRange(sessions);
+        db.MemberRecoveryCodes.RemoveRange(recoveryCodes);
+        db.Members.Remove(member);
         await db.SaveChangesAsync(ct);
     }
-    catch
-    {
-        // Audit logs must not break authentication flows.
-    }
-}
 
-static async Task<IResult> ProcessRegisterAsync(
-    HttpRequest request,
-    HttpContext context,
-    MemberAuthService memberAuth,
-    MemberAdministrationService memberAdministration,
-    MemberAccountRecoveryService accountRecovery,
-    IDbContextFactory<MonitoringDbContext> dbFactory,
-    EmailSenderService emailSender,
-    IConfiguration configuration,
-    IHostEnvironment environment,
-    CancellationToken ct,
-    bool bootstrapOnly)
-{
-    if (!request.HasFormContentType)
+    static async Task WriteMemberAuditAsync(
+        IDbContextFactory<MonitoringDbContext> dbFactory,
+        string actorUserName,
+        string? targetUserName,
+        string action,
+        bool success,
+        string? details,
+        CancellationToken ct)
     {
-        return Results.BadRequest("Expected form post.");
-    }
-
-    var form = await request.ReadFormAsync(ct);
-    var userName = form["userName"].ToString();
-    var displayName = form["displayName"].ToString();
-    var emailAddress = form["email"].ToString();
-    var password = form["password"].ToString();
-    var confirmPassword = form["confirmPassword"].ToString();
-    var returnUrl = ReturnUrlPolicy.Normalize(form["returnUrl"].ToString());
-    var isBootstrap = bootstrapOnly || string.Equals(form["isBootstrap"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
-    var emailSettings = emailSender.GetSettings();
-    var emailAddressRequired = emailSettings.Enabled && (emailSettings.VerificationEnabled || emailSettings.PasswordResetEnabled);
-
-    if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(displayName) || string.IsNullOrWhiteSpace(password))
-    {
-        await WriteMemberAuditAsync(dbFactory, "anonymous", MemberAuthService.NormalizeUserName(userName), bootstrapOnly ? "bootstrap_register" : "register", false, "required fields missing", ct);
-        return Results.Redirect($"/register?error=required{returnUrlQuery(returnUrl)}");
-    }
-
-    if (emailAddressRequired && string.IsNullOrWhiteSpace(emailAddress))
-    {
-        return Results.Redirect($"/register?error=email_required{returnUrlQuery(returnUrl)}");
-    }
-
-    if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
-    {
-        return Results.Redirect($"/register?error=password_mismatch{returnUrlQuery(returnUrl)}");
-    }
-
-    if (isBootstrap)
-    {
-        if (await memberAuth.HasMembersAsync(ct))
+        try
         {
-            await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", false, "members already exist", ct);
-            return Results.Redirect($"/register?error=configured{returnUrlQuery(returnUrl)}");
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            db.MemberAuditLogs.Add(new MemberAuditLogEntity
+            {
+                ActorUserName = string.IsNullOrWhiteSpace(actorUserName) ? "system" : actorUserName.Trim().ToLowerInvariant(),
+                TargetUserName = string.IsNullOrWhiteSpace(targetUserName) ? null : targetUserName.Trim().ToLowerInvariant(),
+                Action = action,
+                Details = details,
+                Success = success,
+                CreatedUtc = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            // Audit logs must not break authentication flows.
+        }
+    }
+
+    static async Task<IResult> ProcessRegisterAsync(
+        HttpRequest request,
+        HttpContext context,
+        MemberAuthService memberAuth,
+        MemberAdministrationService memberAdministration,
+        MemberAccountRecoveryService accountRecovery,
+        IDbContextFactory<MonitoringDbContext> dbFactory,
+        EmailSenderService emailSender,
+        IConfiguration configuration,
+        IHostEnvironment environment,
+        CancellationToken ct,
+        bool bootstrapOnly)
+    {
+        if (!request.HasFormContentType)
+        {
+            return Results.BadRequest("Expected form post.");
+        }
+
+        var form = await request.ReadFormAsync(ct);
+        var userName = form["userName"].ToString();
+        var displayName = form["displayName"].ToString();
+        var emailAddress = form["email"].ToString();
+        var password = form["password"].ToString();
+        var confirmPassword = form["confirmPassword"].ToString();
+        var returnUrl = ReturnUrlPolicy.Normalize(form["returnUrl"].ToString());
+        var isBootstrap = bootstrapOnly || string.Equals(form["isBootstrap"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        var emailSettings = emailSender.GetSettings();
+        var emailAddressRequired = emailSettings.Enabled && (emailSettings.VerificationEnabled || emailSettings.PasswordResetEnabled);
+
+        if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(displayName) || string.IsNullOrWhiteSpace(password))
+        {
+            await WriteMemberAuditAsync(dbFactory, "anonymous", MemberAuthService.NormalizeUserName(userName), bootstrapOnly ? "bootstrap_register" : "register", false, "required fields missing", ct);
+            return Results.Redirect($"/register?error=required{returnUrlQuery(returnUrl)}");
+        }
+
+        if (emailAddressRequired && string.IsNullOrWhiteSpace(emailAddress))
+        {
+            return Results.Redirect($"/register?error=email_required{returnUrlQuery(returnUrl)}");
+        }
+
+        if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
+        {
+            return Results.Redirect($"/register?error=password_mismatch{returnUrlQuery(returnUrl)}");
+        }
+
+        if (isBootstrap)
+        {
+            if (await memberAuth.HasMembersAsync(ct))
+            {
+                await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", false, "members already exist", ct);
+                return Results.Redirect($"/register?error=configured{returnUrlQuery(returnUrl)}");
+            }
+
+            try
+            {
+                var verifyUrlBase = emailSettings.VerificationEnabled
+                    ? PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration, environment)
+                    : null;
+                var member = await memberAdministration.CreateBootstrapMemberAsync(userName, displayName, password, "Admin", emailAddress, ct);
+                if (emailSettings.VerificationEnabled)
+                {
+                    var token = await accountRecovery.CreateEmailVerificationRequestAsync(member.Id, emailAddress, ct);
+                    var verifyUrl = $"{verifyUrlBase!}?token={Uri.EscapeDataString(token)}";
+                    try
+                    {
+                        await emailSender.SendVerificationEmailAsync(emailAddress, verifyUrl, displayName, ct);
+                    }
+                    catch (Exception sendEx)
+                    {
+                        await DeleteMemberAsync(dbFactory, member.Id, ct);
+                        await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "email_verification_send", false, $"Email delivery failed ({sendEx.GetType().Name}).", ct);
+                        return Results.Redirect($"/register?error=email_send_failed{returnUrlQuery(returnUrl)}");
+                    }
+                }
+
+                await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", true, "role=Admin", ct);
+                return Results.Redirect($"/login?success={(emailSettings.VerificationEnabled ? "verification_sent" : "registered")}{returnUrlQuery(returnUrl)}");
+            }
+            catch (Exception ex)
+            {
+                if (ex.Message.Contains("exists", StringComparison.OrdinalIgnoreCase))
+                {
+                    await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", false, "duplicate user", ct);
+                    return Results.Redirect($"/register?error=duplicate{returnUrlQuery(returnUrl)}");
+                }
+
+                if (ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
+                {
+                    await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", false, "password policy", ct);
+                    return Results.Redirect($"/register?error=password_policy{returnUrlQuery(returnUrl)}");
+                }
+
+                await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", false, "bootstrap failed", ct);
+                return Results.Redirect($"/register?error=bootstrap{returnUrlQuery(returnUrl)}");
+            }
         }
 
         try
         {
-            var verifyUrlBase = emailSettings.VerificationEnabled
+            var needsVerification = emailAddressRequired && emailSettings.VerificationEnabled;
+            var verifyUrlBase = needsVerification
                 ? PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration, environment)
                 : null;
-            var member = await memberAdministration.CreateBootstrapMemberAsync(userName, displayName, password, "Admin", emailAddress, ct);
-            if (emailSettings.VerificationEnabled)
+            var member = await memberAdministration.RegisterMemberAsync(userName, displayName, password, emailAddress, ct);
+            if (needsVerification)
             {
                 var token = await accountRecovery.CreateEmailVerificationRequestAsync(member.Id, emailAddress, ct);
                 var verifyUrl = $"{verifyUrlBase!}?token={Uri.EscapeDataString(token)}";
@@ -335,72 +380,27 @@ static async Task<IResult> ProcessRegisterAsync(
                 }
             }
 
-            await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", true, "role=Admin", ct);
+            await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "register", true, "role=User", ct);
             return Results.Redirect($"/login?success={(emailSettings.VerificationEnabled ? "verification_sent" : "registered")}{returnUrlQuery(returnUrl)}");
         }
         catch (Exception ex)
         {
             if (ex.Message.Contains("exists", StringComparison.OrdinalIgnoreCase))
             {
-                await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", false, "duplicate user", ct);
+                await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "register", false, "duplicate user", ct);
                 return Results.Redirect($"/register?error=duplicate{returnUrlQuery(returnUrl)}");
             }
 
             if (ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
             {
-                await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", false, "password policy", ct);
+                await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "register", false, "password policy", ct);
                 return Results.Redirect($"/register?error=password_policy{returnUrlQuery(returnUrl)}");
             }
 
-            await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", false, "bootstrap failed", ct);
-            return Results.Redirect($"/register?error=bootstrap{returnUrlQuery(returnUrl)}");
+            await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "register", false, "register failed", ct);
+            return Results.Redirect($"/register?error=register_failed{returnUrlQuery(returnUrl)}");
         }
     }
-
-    try
-    {
-        var needsVerification = emailAddressRequired && emailSettings.VerificationEnabled;
-        var verifyUrlBase = needsVerification
-            ? PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration, environment)
-            : null;
-        var member = await memberAdministration.RegisterMemberAsync(userName, displayName, password, emailAddress, ct);
-        if (needsVerification)
-        {
-            var token = await accountRecovery.CreateEmailVerificationRequestAsync(member.Id, emailAddress, ct);
-            var verifyUrl = $"{verifyUrlBase!}?token={Uri.EscapeDataString(token)}";
-            try
-            {
-                await emailSender.SendVerificationEmailAsync(emailAddress, verifyUrl, displayName, ct);
-            }
-            catch (Exception sendEx)
-            {
-                await DeleteMemberAsync(dbFactory, member.Id, ct);
-                await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "email_verification_send", false, $"Email delivery failed ({sendEx.GetType().Name}).", ct);
-                return Results.Redirect($"/register?error=email_send_failed{returnUrlQuery(returnUrl)}");
-            }
-        }
-
-        await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "register", true, "role=User", ct);
-        return Results.Redirect($"/login?success={(emailSettings.VerificationEnabled ? "verification_sent" : "registered")}{returnUrlQuery(returnUrl)}");
-    }
-    catch (Exception ex)
-    {
-        if (ex.Message.Contains("exists", StringComparison.OrdinalIgnoreCase))
-        {
-            await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "register", false, "duplicate user", ct);
-            return Results.Redirect($"/register?error=duplicate{returnUrlQuery(returnUrl)}");
-        }
-
-        if (ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
-        {
-            await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "register", false, "password policy", ct);
-            return Results.Redirect($"/register?error=password_policy{returnUrlQuery(returnUrl)}");
-        }
-
-        await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "register", false, "register failed", ct);
-        return Results.Redirect($"/register?error=register_failed{returnUrlQuery(returnUrl)}");
-    }
-}
 
 
 }

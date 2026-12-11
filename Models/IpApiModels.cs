@@ -1,6 +1,6 @@
 namespace Monitoring.Blazor.Models;
-    
-public class IpApiResult    
+
+public class IpApiResult
 {
     public string Ip
     {

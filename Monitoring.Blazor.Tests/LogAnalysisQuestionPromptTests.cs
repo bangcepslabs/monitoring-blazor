@@ -63,12 +63,23 @@ public sealed class LogAnalysisQuestionPromptTests
             await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None, "test-member");
             var rows = Enumerable.Range(1, 11).Select(index => new ParsedLogRow
             {
-                Date = "2026-11-24", Time = "10:00:00", Ip = $"192.0.2.{index}", Method = "GET",
-                Uri = $"/Board/Inform.aspx?bno={index}", Status = "200", Referrer = "-", UserAgent = $"ExampleAgent/{index}"
+                Date = "2026-11-24",
+                Time = "10:00:00",
+                Ip = $"192.0.2.{index}",
+                Method = "GET",
+                Uri = $"/Board/Inform.aspx?bno={index}",
+                Status = "200",
+                Referrer = "-",
+                UserAgent = $"ExampleAgent/{index}"
             }).Append(new ParsedLogRow
             {
-                Date = "2026-11-24", Time = "10:01:00", Ip = "192.0.2.50", Method = "GET",
-                Uri = "/Board/Inform.aspx?bno=50", Status = "200", Referrer = "-",
+                Date = "2026-11-24",
+                Time = "10:01:00",
+                Ip = "192.0.2.50",
+                Method = "GET",
+                Uri = "/Board/Inform.aspx?bno=50",
+                Status = "200",
+                Referrer = "-",
                 UserAgent = "Mozilla/5.0+(Linux;+Android+15;+CPH2653)+AppleWebKit/537.36"
             }).ToArray();
             await writer.AppendAsync(rows, CancellationToken.None);

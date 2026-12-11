@@ -284,9 +284,9 @@ public partial class Home
         var info = SelectedHost.Info;
         await JS.InvokeVoidAsync("monitorCharts.updateGauges", new
         {
-            cpu    = info.Dynamic.CpuInfo.Usage,
+            cpu = info.Dynamic.CpuInfo.Usage,
             memory = info.Dynamic.MemoryInfo.Usage,
-            disk   = info.Dynamic.DiskInfo.Percent
+            disk = info.Dynamic.DiskInfo.Percent
         });
 
         if (_pendingNetworkChartUpdate || NetworkRangePreset == "realtime")

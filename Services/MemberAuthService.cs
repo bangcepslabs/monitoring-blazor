@@ -294,14 +294,18 @@ public sealed class MemberAuthService(
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is null)
+        if (member is null || !member.TwoFactorEnabled)
         {
-            throw new InvalidOperationException("Member not found.");
+            throw new InvalidOperationException("Two-factor authentication must be enabled before generating recovery codes.");
         }
 
         var codeCount = count <= 0 ? 8 : Math.Min(count, 16);
         var nowUtc = DateTime.UtcNow;
         var codes = new List<string>(codeCount);
+        var unusedCodes = await db.MemberRecoveryCodes
+            .Where(code => code.MemberId == memberId && code.UsedUtc == null)
+            .ToListAsync(ct);
+        db.MemberRecoveryCodes.RemoveRange(unusedCodes);
 
         for (var i = 0; i < codeCount; i++)
         {

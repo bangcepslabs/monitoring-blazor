@@ -1,4 +1,6 @@
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -102,6 +104,43 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         Assert.Null(sessions.Single(session => session.SessionId == SessionTokenHash.Hash(currentToken)).RevokedUtc);
         Assert.All(sessions.Where(session => session.SessionId != SessionTokenHash.Hash(currentToken)), session => Assert.NotNull(session.RevokedUtc));
     }
+
+    [Fact]
+    public async Task GenerateRecoveryCodesAsync_InvalidatesThePreviousUnusedSet()
+    {
+        var member = await _auth.RegisterMemberAsync("recovery-user", "Recovery User", "Strong!Password123");
+        await using (var db = await _dbFactory.CreateDbContextAsync())
+        {
+            var storedMember = await db.Members.SingleAsync(item => item.Id == member.Id);
+            storedMember.TwoFactorEnabled = true;
+            await db.SaveChangesAsync();
+        }
+
+        var previousCodes = await _auth.GenerateRecoveryCodesAsync(member.Id, count: 2);
+        var replacementCodes = await _auth.GenerateRecoveryCodesAsync(member.Id, count: 3);
+
+        await using var verificationDb = await _dbFactory.CreateDbContextAsync();
+        var activeCodeHashes = await verificationDb.MemberRecoveryCodes
+            .Where(code => code.MemberId == member.Id && code.UsedUtc == null)
+            .Select(code => code.CodeHash)
+            .ToListAsync();
+        Assert.Equal(replacementCodes.Select(HashRecoveryCode).Order().ToArray(), activeCodeHashes.Order().ToArray());
+        Assert.DoesNotContain(HashRecoveryCode(previousCodes[0]), activeCodeHashes);
+    }
+
+    [Fact]
+    public async Task GenerateRecoveryCodesAsync_RequiresTwoFactorToBeEnabled()
+    {
+        var member = await _auth.RegisterMemberAsync("recovery-user", "Recovery User", "Strong!Password123");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _auth.GenerateRecoveryCodesAsync(member.Id));
+
+        await using var verificationDb = await _dbFactory.CreateDbContextAsync();
+        Assert.Empty(await verificationDb.MemberRecoveryCodes.Where(code => code.MemberId == member.Id).ToListAsync());
+    }
+
+    private static string HashRecoveryCode(string code)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(new string(code.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant()))).ToLowerInvariant();
 
     [Fact]
     public async Task PasswordResetRequest_PersistsTokenHashAndProtectedEmailPayloadTogether()

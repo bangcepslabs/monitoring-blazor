@@ -100,6 +100,7 @@ builder.Services.AddSingleton<SystemInfoCollector>();
 builder.Services.AddSingleton<AlertEvaluator>();
 builder.Services.AddSingleton<AlertDispatcher>();
 builder.Services.AddSingleton<AlertNotificationSender>();
+builder.Services.AddSingleton<AlertPersistenceService>();
 builder.Services.AddSingleton<AlertSuppressor>();
 builder.Services.AddSingleton<AlertSettingsRepository>();
 builder.Services.AddSingleton<SecuritySettingsRepository>();
@@ -168,6 +169,7 @@ using (var scope = app.Services.CreateScope())
         await db.Database.EnsureCreatedAsync();
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureMonitoringRetentionIndexes);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureApiMetricBucketsTable);
+        await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertIdempotency);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertAcknowledgementColumns);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertSuppressionsTable);
         await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureLogIpDailyStatsTable);

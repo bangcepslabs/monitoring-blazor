@@ -44,6 +44,25 @@ BEGIN
     ALTER TABLE [dbo].[AlertEvents] ADD [AcknowledgedBy] nvarchar(100) NULL;
 END;
 """;
+
+    internal const string EnsureAlertIdempotency = """
+IF COL_LENGTH(N'[dbo].[AlertEvents]', N'AlertId') IS NULL
+BEGIN
+    ALTER TABLE [dbo].[AlertEvents] ADD [AlertId] uniqueidentifier NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_AlertEvents_AlertId'
+      AND object_id = OBJECT_ID(N'[dbo].[AlertEvents]')
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_AlertEvents_AlertId]
+        ON [dbo].[AlertEvents] ([AlertId])
+        WHERE [AlertId] IS NOT NULL;
+END;
+""";
     internal const string EnsureAlertSuppressionsTable = """
 IF OBJECT_ID(N'[dbo].[AlertSuppressions]', N'U') IS NULL
 BEGIN

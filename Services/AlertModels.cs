@@ -19,7 +19,10 @@ public sealed record AlertMessage(
     DateTime TimestampUtc,
     long Id = 0,
     DateTime? AcknowledgedUtc = null,
-    string? AcknowledgedBy = null);
+    string? AcknowledgedBy = null)
+{
+    public Guid PersistenceId { get; init; } = Guid.NewGuid();
+}
 
 public sealed class AlertSettings
 {

@@ -45,6 +45,9 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.Hostname, x.TimestampUtc });
             entity.HasIndex(x => x.TimestampUtc);
+            entity.HasIndex(x => x.AlertId)
+                .IsUnique()
+                .HasFilter("[AlertId] IS NOT NULL");
             entity.Property(x => x.Hostname).HasMaxLength(200);
             entity.Property(x => x.Ip).HasMaxLength(200);
             entity.Property(x => x.Os).HasMaxLength(200);

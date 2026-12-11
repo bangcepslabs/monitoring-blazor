@@ -23,6 +23,7 @@ public sealed class HostSnapshotEntity
 public sealed class AlertEventEntity
 {
     public long Id { get; set; }
+    public Guid? AlertId { get; set; }
     public string Hostname { get; set; } = string.Empty;
     public string Ip { get; set; } = string.Empty;
     public string Os { get; set; } = string.Empty;

@@ -16,9 +16,9 @@ public static class AuthenticationEndpointExtensions
 
     public static WebApplication MapAuthenticationEndpoints(this WebApplication app)
     {
-app.MapPost("/auth/bootstrap", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, CancellationToken ct) =>
+app.MapPost("/auth/bootstrap", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, CancellationToken ct) =>
 {
-    var result = await ProcessRegisterAsync(request, context, memberAuth, accountRecovery, dbFactory, emailSender, ct, bootstrapOnly: true);
+    var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, ct, bootstrapOnly: true);
     return result;
 }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
@@ -112,9 +112,9 @@ app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context,
     return Results.Redirect(string.IsNullOrWhiteSpace(pendingReturnUrl) ? returnUrl : pendingReturnUrl);
 }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("two-factor");
 
-app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, CancellationToken ct) =>
+app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, CancellationToken ct) =>
 {
-    var result = await ProcessRegisterAsync(request, context, memberAuth, accountRecovery, dbFactory, emailSender, ct, bootstrapOnly: false);
+    var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, ct, bootstrapOnly: false);
     return result;
 }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
@@ -278,6 +278,7 @@ static async Task<IResult> ProcessRegisterAsync(
     HttpRequest request,
     HttpContext context,
     MemberAuthService memberAuth,
+    MemberAdministrationService memberAdministration,
     MemberAccountRecoveryService accountRecovery,
     IDbContextFactory<MonitoringDbContext> dbFactory,
     EmailSenderService emailSender,
@@ -326,7 +327,7 @@ static async Task<IResult> ProcessRegisterAsync(
 
         try
         {
-            var member = await memberAuth.CreateBootstrapMemberAsync(userName, displayName, password, "Admin", emailAddress, ct);
+            var member = await memberAdministration.CreateBootstrapMemberAsync(userName, displayName, password, "Admin", emailAddress, ct);
             if (emailSettings.VerificationEnabled)
             {
                 var token = await accountRecovery.CreateEmailVerificationRequestAsync(member.Id, emailAddress, ct);
@@ -367,7 +368,7 @@ static async Task<IResult> ProcessRegisterAsync(
 
     try
     {
-        var member = await memberAuth.RegisterMemberAsync(userName, displayName, password, emailAddress, ct);
+        var member = await memberAdministration.RegisterMemberAsync(userName, displayName, password, emailAddress, ct);
         if (emailAddressRequired && emailSettings.VerificationEnabled)
         {
             var token = await accountRecovery.CreateEmailVerificationRequestAsync(member.Id, emailAddress, ct);

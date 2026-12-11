@@ -18,6 +18,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
 {
     private TestDbContextFactory _dbFactory = null!;
     private MemberAuthService _auth = null!;
+    private MemberAdministrationService _members = null!;
     private MemberSessionService _sessions = null!;
     private MemberTwoFactorService _twoFactor = null!;
     private MemberAccountRecoveryService _recovery = null!;
@@ -47,6 +48,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         var emailRepo = new EmailSettingsRepository(configuration, new SettingsSecretProtector(dataProtectionProvider));
         var passwordResetEmailOutboxService = new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider());
         var audit = new AuditLogService(_dbFactory, httpAccessor, NullLogger<AuditLogService>.Instance);
+        _members = new MemberAdministrationService(_dbFactory, new PasswordHasher<MemberEntity>(), audit);
         _twoFactor = new MemberTwoFactorService(_dbFactory, dataProtectionProvider, audit);
         _sessions = new MemberSessionService(_dbFactory, httpAccessor, audit);
         _recovery = new MemberAccountRecoveryService(
@@ -60,8 +62,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
             new PasswordHasher<MemberEntity>(),
             httpAccessor,
             configuration,
-            emailRepo,
-            audit);
+            emailRepo);
     }
 
     public Task DisposeAsync()
@@ -78,7 +79,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     [Fact]
     public async Task RegisterThenAuthenticate_SucceedsAndNormalizesUserName()
     {
-        var member = await _auth.RegisterMemberAsync("  TestUser ", "Test User", "Strong!Password123");
+        var member = await _members.RegisterMemberAsync("  TestUser ", "Test User", "Strong!Password123");
         var result = await _auth.AuthenticateAsync("TESTUSER", "Strong!Password123");
 
         Assert.Equal("testuser", member.UserName);
@@ -87,9 +88,20 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SetMemberActiveAsync_RejectsDeactivatingTheLastActiveAdmin()
+    {
+        var admin = await _members.CreateBootstrapMemberAsync("only-admin", "Only Admin", "Strong!Password123");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _members.SetMemberActiveAsync(admin.Id, false));
+
+        var storedAdmin = await _auth.GetMemberByIdAsync(admin.Id);
+        Assert.True(storedAdmin?.IsActive);
+    }
+
+    [Fact]
     public async Task CreateSessionAsync_StoresOnlyTheSessionTokenHash()
     {
-        var member = await _auth.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");
+        var member = await _members.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");
 
         var token = await _sessions.CreateSessionAsync(member, rememberMe: false);
 
@@ -102,7 +114,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     [Fact]
     public async Task RevokeOtherSessionsAsync_KeepsCurrentSessionActive()
     {
-        var member = await _auth.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");
+        var member = await _members.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");
         var currentToken = await _sessions.CreateSessionAsync(member, rememberMe: false);
         await _sessions.CreateSessionAsync(member, rememberMe: false);
         await _sessions.CreateSessionAsync(member, rememberMe: false);
@@ -119,7 +131,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     [Fact]
     public async Task GenerateRecoveryCodesAsync_InvalidatesThePreviousUnusedSet()
     {
-        var member = await _auth.RegisterMemberAsync("recovery-user", "Recovery User", "Strong!Password123");
+        var member = await _members.RegisterMemberAsync("recovery-user", "Recovery User", "Strong!Password123");
         await using (var db = await _dbFactory.CreateDbContextAsync())
         {
             var storedMember = await db.Members.SingleAsync(item => item.Id == member.Id);
@@ -142,7 +154,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     [Fact]
     public async Task GenerateRecoveryCodesAsync_RequiresTwoFactorToBeEnabled()
     {
-        var member = await _auth.RegisterMemberAsync("recovery-user", "Recovery User", "Strong!Password123");
+        var member = await _members.RegisterMemberAsync("recovery-user", "Recovery User", "Strong!Password123");
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => _twoFactor.GenerateRecoveryCodesAsync(member.Id));
 
@@ -153,7 +165,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     [Fact]
     public async Task VerifyTwoFactorCodeAsync_RejectsCodeAlreadyUsedToEnableTwoFactor()
     {
-        var member = await _auth.RegisterMemberAsync("totp-replay-user", "TOTP Replay User", "Strong!Password123");
+        var member = await _members.RegisterMemberAsync("totp-replay-user", "TOTP Replay User", "Strong!Password123");
         var secret = await _twoFactor.BeginSetupAsync(member.Id);
         var timeStep = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TimeBasedOtp.PeriodSeconds;
         var code = TimeBasedOtp.GenerateCode(TimeBasedOtp.DecodeBase32(secret), timeStep);
@@ -186,7 +198,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     [Fact]
     public async Task PasswordResetRequest_PersistsTokenHashAndProtectedEmailPayloadTogether()
     {
-        await _auth.RegisterMemberAsync("reset-user", "Reset User", "Strong!Password123", "reset-user@example.test");
+        await _members.RegisterMemberAsync("reset-user", "Reset User", "Strong!Password123", "reset-user@example.test");
 
         await _recovery.CreatePasswordResetRequestByEmailAsync("reset-user@example.test", "https://opseye.example");
 
@@ -203,7 +215,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     [Fact]
     public async Task ResetPasswordWithTokenAsync_ChangesPasswordAndConsumesTheToken()
     {
-        await _auth.RegisterMemberAsync("reset-token-user", "Reset Token User", "Strong!Password123");
+        await _members.RegisterMemberAsync("reset-token-user", "Reset Token User", "Strong!Password123");
         var (token, _) = await _recovery.CreatePasswordResetRequestAsync("RESET-TOKEN-USER");
 
         await _recovery.ResetPasswordWithTokenAsync(token, "Different!Password456");
@@ -216,7 +228,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     [Fact]
     public async Task ConfirmEmailVerificationAsync_AcceptsTokenOnlyOnce()
     {
-        var member = await _auth.RegisterMemberAsync("verify-token-user", "Verify Token User", "Strong!Password123");
+        var member = await _members.RegisterMemberAsync("verify-token-user", "Verify Token User", "Strong!Password123");
         var token = await _recovery.CreateEmailVerificationRequestAsync(member.Id, "verified@example.test");
 
         Assert.True(await _recovery.ConfirmEmailVerificationAsync(token));
@@ -231,7 +243,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     [Fact]
     public async Task FailedAuthentication_FifthAttemptLocksAccount()
     {
-        await _auth.RegisterMemberAsync("locked-user", "Locked User", "Strong!Password123");
+        await _members.RegisterMemberAsync("locked-user", "Locked User", "Strong!Password123");
 
         LoginResult result = default!;
         for (var attempt = 0; attempt < 5; attempt++)

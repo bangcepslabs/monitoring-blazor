@@ -73,7 +73,7 @@ public partial class Account
 
         try
         {
-            await MemberAuthService.UpdateDisplayNameAsync(_currentMember.Id, _currentDisplayName);
+            await MemberAdministrationService.UpdateDisplayNameAsync(_currentMember.Id, _currentDisplayName);
             _currentMember.DisplayName = _currentDisplayName.Trim();
             SetSuccess(Language.T("프로필을 수정했습니다.", "Your profile has been updated."));
         }
@@ -113,7 +113,7 @@ public partial class Account
 
         try
         {
-            await MemberAuthService.ChangeOwnPasswordAsync(_currentMember.UserName, _currentPassword, _newPassword);
+            await MemberAdministrationService.ChangeOwnPasswordAsync(_currentMember.UserName, _currentPassword, _newPassword);
             _currentPassword = string.Empty;
             _newPassword = string.Empty;
             _confirmPassword = string.Empty;

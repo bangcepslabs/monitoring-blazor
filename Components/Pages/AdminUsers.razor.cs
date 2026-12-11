@@ -94,7 +94,7 @@ public partial class AdminUsers
     private async Task LoadMembersAsync()
     {
         _members.Clear();
-        _members.AddRange(await MemberAuthService.GetMembersAsync());
+        _members.AddRange(await MemberAdministrationService.GetMembersAsync());
 
         if (_selectedMember is not null)
         {
@@ -124,7 +124,7 @@ public partial class AdminUsers
 
         try
         {
-            await MemberAuthService.CreateMemberAsync(_newUserName, _newDisplayName, _newPasswordForCreate, _newRole);
+            await MemberAdministrationService.CreateMemberAsync(_newUserName, _newDisplayName, _newPasswordForCreate, _newRole);
             _newUserName = string.Empty;
             _newDisplayName = string.Empty;
             _newRole = "User";
@@ -169,12 +169,12 @@ public partial class AdminUsers
                 }
             }
 
-            await MemberAuthService.UpdateDisplayNameAsync(_selectedMember.Id, _selectedMember.DisplayName);
+            await MemberAdministrationService.UpdateDisplayNameAsync(_selectedMember.Id, _selectedMember.DisplayName);
 
             if (!IsCurrentUserSelected())
             {
-                await MemberAuthService.UpdateRoleAsync(_selectedMember.Id, _selectedMember.Role);
-                await MemberAuthService.SetMemberActiveAsync(_selectedMember.Id, _selectedMember.IsActive);
+                await MemberAdministrationService.UpdateRoleAsync(_selectedMember.Id, _selectedMember.Role);
+                await MemberAdministrationService.SetMemberActiveAsync(_selectedMember.Id, _selectedMember.IsActive);
             }
 
             SetSuccess(Language.T("사용자 정보를 수정했습니다.", "User details have been updated."));
@@ -209,7 +209,7 @@ public partial class AdminUsers
 
         try
         {
-            await MemberAuthService.ChangePasswordAsync(_selectedMember.Id, _selectedPassword);
+            await MemberAdministrationService.ChangePasswordAsync(_selectedMember.Id, _selectedPassword);
             _selectedPassword = string.Empty;
             _selectedPasswordConfirm = string.Empty;
             SetSuccess(Language.T("비밀번호를 재설정했습니다.", "The password has been reset."));
@@ -324,7 +324,7 @@ public partial class AdminUsers
             return;
         }
 
-        var attempts = await MemberAuthService.GetRecentLoginAttemptsAsync(_selectedMember.UserName, 10);
+        var attempts = await MemberAdministrationService.GetRecentLoginAttemptsAsync(_selectedMember.UserName, 10);
         _loginAttempts.AddRange(attempts);
     }
 
@@ -357,7 +357,7 @@ public partial class AdminUsers
 
         try
         {
-            await MemberAuthService.LockMemberAsync(_selectedMember.Id, "manual admin lock");
+            await MemberAdministrationService.LockMemberAsync(_selectedMember.Id, "manual admin lock");
             SetSuccess(Language.T("계정을 잠갔습니다.", "The account has been locked."));
             await LoadMembersAsync();
             await LoadSelectedMemberSecurityAsync();
@@ -384,7 +384,7 @@ public partial class AdminUsers
 
         try
         {
-            await MemberAuthService.UnlockMemberAsync(_selectedMember.Id);
+            await MemberAdministrationService.UnlockMemberAsync(_selectedMember.Id);
             SetSuccess(Language.T("계정 잠금을 해제했습니다.", "The account has been unlocked."));
             await LoadMembersAsync();
             await LoadSelectedMemberSecurityAsync();

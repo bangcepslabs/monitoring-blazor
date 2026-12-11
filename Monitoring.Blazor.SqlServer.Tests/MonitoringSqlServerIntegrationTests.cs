@@ -136,8 +136,7 @@ public sealed class MonitoringSqlServerIntegrationTests
                 passwordHasher,
                 httpContextAccessor,
                 authConfiguration,
-                emailSettings,
-                authAudit);
+                emailSettings);
 
             var accountRecoveryService = new MemberAccountRecoveryService(
                 authFactory,

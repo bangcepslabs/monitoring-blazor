@@ -19,4 +19,18 @@ public sealed class PasswordResetFeedbackTests
         Assert.DoesNotContain("user@example.com", korean, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void ResetFailureMessageDoesNotExposeBackendExceptionDetails()
+    {
+        var language = new LanguageState();
+
+        var korean = PasswordResetFeedback.ResetFailed(language);
+        language.SetLanguage("en");
+        var english = language.Localize(korean);
+
+        Assert.Equal("비밀번호를 변경하지 못했습니다. 링크를 확인하거나 새 재설정 링크를 요청하세요.", korean);
+        Assert.Equal("The password could not be changed. Check the link or request a new reset link.", english);
+        Assert.DoesNotContain("SQL", korean, StringComparison.OrdinalIgnoreCase);
+    }
+
 }

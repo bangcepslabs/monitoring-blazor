@@ -48,7 +48,7 @@
 
 - NuGet 취약점 검사에서 현재 취약 패키지는 발견되지 않았습니다.
 - .NET 10 대상 운영 패키지는 호환 가능한 최신 패치가 확인되지 않았습니다. 최신 목록에 나온 EF Core 11 등 주요 버전은 .NET 10 프로젝트에 바로 적용하지 않습니다.
-- 테스트 도구 `Microsoft.NET.Test.Sdk` 17.14.2와 `xunit.runner.visualstudio` 3.1.5를 적용했습니다. 전체 Release 테스트 결과는 아래 변경 이력에서 추적합니다.
+- 테스트 도구 `Microsoft.NET.Test.Sdk` 18.13.0과 `xunit.runner.visualstudio` 4.0.2를 적용했습니다. 일반 Release 테스트 230/230, SQL Server 통합 테스트 3/3 통과를 확인했습니다.
 
 ### P3 — 기존 개선 기록 복구
 

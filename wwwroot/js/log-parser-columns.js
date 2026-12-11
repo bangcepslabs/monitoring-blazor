@@ -33,6 +33,10 @@
     });
   }
 
+  function clampWidth(width) {
+    return Math.min(maxWidth, Math.max(minWidth, Math.round(width)));
+  }
+
   function bindResizer(table, resizer, storageKey, state) {
     if (resizer.dataset.bound === "true") {
       return;
@@ -45,6 +49,41 @@
     }
 
     resizer.dataset.bound = "true";
+    resizer.setAttribute("aria-valuemin", String(minWidth));
+    resizer.setAttribute("aria-valuemax", String(maxWidth));
+
+    const getCurrentWidth = () => clampWidth(targetCol.getBoundingClientRect().width);
+    const setWidth = (width, persist = false) => {
+      const nextWidth = clampWidth(width);
+      targetCol.style.width = `${nextWidth}px`;
+      resizer.setAttribute("aria-valuenow", String(nextWidth));
+      state[columnKey] = nextWidth;
+      if (persist) {
+        saveState(storageKey, state);
+      }
+    };
+
+    setWidth(getCurrentWidth());
+
+    resizer.addEventListener("keydown", (event) => {
+      const step = event.shiftKey ? 32 : 8;
+      let nextWidth;
+      if (event.key === "ArrowLeft") {
+        nextWidth = getCurrentWidth() - step;
+      } else if (event.key === "ArrowRight") {
+        nextWidth = getCurrentWidth() + step;
+      } else if (event.key === "Home") {
+        nextWidth = minWidth;
+      } else if (event.key === "End") {
+        nextWidth = maxWidth;
+      } else {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      setWidth(nextWidth, true);
+    });
 
     resizer.addEventListener("mousedown", (event) => {
       event.preventDefault();
@@ -55,9 +94,7 @@
       resizer.classList.add("is-resizing");
 
       const onMove = (moveEvent) => {
-        const nextWidth = Math.min(maxWidth, Math.max(minWidth, Math.round(startWidth + (moveEvent.clientX - startX))));
-        targetCol.style.width = `${nextWidth}px`;
-        state[columnKey] = nextWidth;
+        setWidth(startWidth + (moveEvent.clientX - startX));
       };
 
       const onUp = () => {

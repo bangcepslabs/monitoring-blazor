@@ -14,11 +14,20 @@ internal static class IpRateLimitBucket
             return UnknownAddressBucket;
         }
 
-        var address = remoteIpAddress.IsIPv4MappedToIPv6
-            ? remoteIpAddress.MapToIPv4()
-            : remoteIpAddress;
+        Span<byte> addressBytes = stackalloc byte[16];
+        if (!remoteIpAddress.TryWriteBytes(addressBytes, out var bytesWritten))
+        {
+            return UnknownAddressBucket;
+        }
+
+        var bytesToHash = addressBytes[..bytesWritten];
+        if (remoteIpAddress.IsIPv4MappedToIPv6)
+        {
+            bytesToHash = bytesToHash[^4..];
+        }
+
         var hash = 2166136261u;
-        foreach (var octet in address.GetAddressBytes())
+        foreach (var octet in bytesToHash)
         {
             hash = unchecked((hash ^ octet) * 16777619u);
         }

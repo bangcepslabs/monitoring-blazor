@@ -29,6 +29,32 @@ public sealed class IpRateLimitBucketTests
     }
 
     [Fact]
+    public void GetBucket_DoesNotAllocateForIpv4OrMappedIpv6Address()
+    {
+        var ipv4 = IPAddress.Parse("192.0.2.1");
+        var ipv4MappedIpv6 = ipv4.MapToIPv6();
+        var checksum = 0;
+
+        for (var index = 0; index < 100; index++)
+        {
+            checksum ^= IpRateLimitBucket.GetBucket(ipv4);
+            checksum ^= IpRateLimitBucket.GetBucket(ipv4MappedIpv6);
+        }
+
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < 100; index++)
+        {
+            checksum ^= IpRateLimitBucket.GetBucket(ipv4);
+            checksum ^= IpRateLimitBucket.GetBucket(ipv4MappedIpv6);
+        }
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        GC.KeepAlive(checksum);
+
+        Assert.Equal(0, allocatedBytes);
+    }
+
+    [Fact]
     public void PartitionedLimiter_IpsWithSameBucketShareQuota()
     {
         var addressesByBucket = new Dictionary<int, IPAddress>();

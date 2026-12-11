@@ -52,12 +52,11 @@ Health endpoints:
 관리 화면에서 저장하는 SMTP 비밀번호, Webhook URL·토큰, SQL 대상 비밀번호는 Data Protection으로 암호화됩니다. 기존 평문 설정 파일은 처음 읽을 때 암호화 형식으로 전환됩니다. 키 링은 `<Monitoring:DataDirectory>/protection-keys`에 보관되므로 배포 간 같은 데이터 경로를 유지하고 호스트 백업에 키 폴더를 포함하세요. Docker 구성에서는 `docker-data/app` 볼륨 안에 저장됩니다. Windows 키는 DPAPI와 실행 계정에 묶이므로 다른 호스트나 계정으로 이전할 때는 키 보호 방식을 함께 계획하세요. 설정 내보내기 파일에는 비밀값과 키 링이 포함되지 않습니다.
 
 ## Database
-앱 시작 시 스키마가 없으면 `EnsureCreated()`로 자동 생성됩니다.
+앱 시작 시 SQL Server 애플리케이션 잠금을 획득해 스키마 초기화를 한 번에 한 인스턴스만 수행합니다. 새 데이터베이스는 EF Core `EnsureCreated()`로 기본 스키마를 만들고, `OpsEyeSchemaMigrations` 이력 테이블의 미적용 버전별 SQL을 각각 트랜잭션으로 실행한 뒤 적용 버전을 기록합니다. 이력이 없는 기존 설치는 호환용 기준 버전으로 등록됩니다. 스키마 버전을 낮추는 자동 롤백은 제공하지 않으므로 배포 전 데이터베이스 백업을 권장합니다.
 
-생성되는 테이블:
-- `HostSnapshots` (스냅샷)
-- `AlertEvents` (알림 이력)
-- `LogIpDailyStats` (일별 IP 집계)
+주요 테이블에는 `HostSnapshots`, `AlertEvents`, `ApiMetricBuckets`, `AlertNotificationOutbox`, `AlertSuppressions`, `LogIpDailyStats`, `Members`, `MemberAuditLogs`, `MemberLoginAttempts`, `MemberSessions`, `PasswordResetRequests`, `MemberRecoveryCodes`, `EmailVerificationRequests`가 있습니다.
+
+DB 초기화가 실패하면 앱은 경고를 기록하고 데이터베이스 기능 없이 계속 실행합니다. `/health/ready`는 DB 연결, 모니터링 워커 상태, Agent API 키 설정을 확인하며 준비되지 않은 경우 HTTP 503을 반환합니다.
 
 ## API (요약)
 - `POST /api/monitor/client-message` : 클라이언트 상태 수신

@@ -15,7 +15,7 @@ public sealed class MonitoringSnapshotWorker(
     {
         while (await queue.Reader.WaitToReadAsync(stoppingToken))
         {
-            var batch = new List<MonitoringInfo>(MaxBatchSize);
+            var batch = new List<MonitoringSnapshotQueueItem>(MaxBatchSize);
             while (batch.Count < MaxBatchSize && queue.Reader.TryRead(out var info))
             {
                 batch.Add(info);
@@ -41,8 +41,9 @@ public sealed class MonitoringSnapshotWorker(
         }
     }
 
-    private static HostSnapshotEntity ToEntity(MonitoringInfo info)
+    private static HostSnapshotEntity ToEntity(MonitoringSnapshotQueueItem item)
     {
+        var info = item.Info;
         return new HostSnapshotEntity
         {
             Hostname = info.Hostname,
@@ -57,7 +58,7 @@ public sealed class MonitoringSnapshotWorker(
             RecvMbps = info.Dynamic.NetworkInfo.RecvMbps,
             BytesSent = unchecked((long)info.Dynamic.NetworkInfo.BytesSent),
             BytesRecv = unchecked((long)info.Dynamic.NetworkInfo.BytesRecv),
-            CreatedUtc = DateTime.UtcNow
+            CreatedUtc = item.CollectedUtc
         };
     }
 }

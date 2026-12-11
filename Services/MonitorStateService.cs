@@ -86,7 +86,7 @@ public sealed class MonitorStateService(AlertEvaluator alertEvaluator, Monitorin
                 IsOnline = true
             });
 
-        snapshotQueue.Enqueue(info);
+        snapshotQueue.Enqueue(info, now);
         alertEvaluator.Evaluate(info);
         Changed?.Invoke();
     }

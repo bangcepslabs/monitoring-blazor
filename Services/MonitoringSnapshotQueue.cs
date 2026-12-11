@@ -3,17 +3,19 @@ using Monitoring.Blazor.Models;
 
 namespace Monitoring.Blazor.Services;
 
+public sealed record MonitoringSnapshotQueueItem(MonitoringInfo Info, DateTime CollectedUtc);
+
 public sealed class MonitoringSnapshotQueue
 {
     public const int BufferCapacity = 5_000;
 
     private long _droppedCount;
 
-    private readonly Channel<MonitoringInfo> _channel;
+    private readonly Channel<MonitoringSnapshotQueueItem> _channel;
 
     public MonitoringSnapshotQueue()
     {
-        _channel = Channel.CreateBounded<MonitoringInfo>(
+        _channel = Channel.CreateBounded<MonitoringSnapshotQueueItem>(
             new BoundedChannelOptions(BufferCapacity)
             {
                 FullMode = BoundedChannelFullMode.DropOldest,
@@ -23,9 +25,10 @@ public sealed class MonitoringSnapshotQueue
             _ => Interlocked.Increment(ref _droppedCount));
     }
 
-    public bool Enqueue(MonitoringInfo info) => _channel.Writer.TryWrite(info);
+    public bool Enqueue(MonitoringInfo info, DateTime collectedUtc) =>
+        _channel.Writer.TryWrite(new MonitoringSnapshotQueueItem(info, collectedUtc));
 
-    public ChannelReader<MonitoringInfo> Reader => _channel.Reader;
+    public ChannelReader<MonitoringSnapshotQueueItem> Reader => _channel.Reader;
 
     public int PendingCount => _channel.Reader.Count;
 

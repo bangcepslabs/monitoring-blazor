@@ -33,7 +33,7 @@
 
     @if (!string.IsNullOrWhiteSpace(_message))
     {
-        <div class="alert @( _isError ? "alert-danger" : "alert-success") shadow-sm" role="alert">
+        <div class="alert @( _isError ? "alert-danger" : "alert-success") shadow-sm" role="@(_isError ? "alert" : "status")" aria-live="@(_isError ? "assertive" : "polite")">
             @_message
         </div>
     }

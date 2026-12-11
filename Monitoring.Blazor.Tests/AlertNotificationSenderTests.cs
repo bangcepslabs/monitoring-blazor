@@ -1,5 +1,6 @@
 using System.Net;
 using System.Collections.Concurrent;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Services;
@@ -22,7 +23,9 @@ public sealed class AlertNotificationSenderTests
                     ["Monitoring:DataDirectory"] = directory
                 })
                 .Build();
-            var settingsRepository = new NotificationSettingsRepository(configuration);
+            var settingsRepository = new NotificationSettingsRepository(
+                configuration,
+                new SettingsSecretProtector(new EphemeralDataProtectionProvider()));
             settingsRepository.Save(new NotificationSettings
             {
                 Enabled = true,

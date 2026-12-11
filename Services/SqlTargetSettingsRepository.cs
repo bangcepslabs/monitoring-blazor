@@ -6,12 +6,14 @@ namespace Monitoring.Blazor.Services;
 public sealed class SqlTargetSettingsRepository
 {
     private readonly string _path;
+    private readonly SettingsSecretProtector _secretProtector;
     private readonly JsonSerializerOptions _options = new() { WriteIndented = true };
     private readonly object _lock = new();
 
-    public SqlTargetSettingsRepository(IConfiguration configuration)
+    public SqlTargetSettingsRepository(IConfiguration configuration, SettingsSecretProtector secretProtector)
     {
         _path = Path.Combine(ResolveDataDirectory(configuration), "sql-target-settings.json");
+        _secretProtector = secretProtector;
     }
 
     public Dictionary<string, SqlTargetSettings> LoadAll()
@@ -25,9 +27,22 @@ public sealed class SqlTargetSettingsRepository
 
             var json = File.ReadAllText(_path);
             var loaded = JsonSerializer.Deserialize<Dictionary<string, SqlTargetSettings>>(json, _options);
-            return loaded is not null
-                ? new Dictionary<string, SqlTargetSettings>(loaded, StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, SqlTargetSettings>(StringComparer.OrdinalIgnoreCase);
+            if (loaded is null)
+            {
+                return new Dictionary<string, SqlTargetSettings>(StringComparer.OrdinalIgnoreCase);
+            }
+
+            var migrateLegacySecrets = loaded.Values.Any(settings => _secretProtector.NeedsProtection(settings.Password));
+            var result = loaded.ToDictionary(
+                pair => pair.Key,
+                pair => CopyWithPlaintextPassword(pair.Value),
+                StringComparer.OrdinalIgnoreCase);
+            if (migrateLegacySecrets)
+            {
+                WriteAll(result);
+            }
+
+            return result;
         }
     }
 
@@ -82,9 +97,37 @@ public sealed class SqlTargetSettingsRepository
             Directory.CreateDirectory(directory);
         }
 
-        var json = JsonSerializer.Serialize(settings, _options);
+        var stored = settings.ToDictionary(
+            pair => pair.Key,
+            pair => CopyWithProtectedPassword(pair.Value),
+            StringComparer.OrdinalIgnoreCase);
+        var json = JsonSerializer.Serialize(stored, _options);
         File.WriteAllText(_path, json);
     }
+
+    private SqlTargetSettings CopyWithPlaintextPassword(SqlTargetSettings settings) => new()
+    {
+        Server = settings.Server,
+        Port = settings.Port,
+        Database = settings.Database,
+        Username = settings.Username,
+        Password = _secretProtector.Unprotect(settings.Password),
+        IntegratedSecurity = settings.IntegratedSecurity,
+        Encrypt = settings.Encrypt,
+        TrustServerCertificate = settings.TrustServerCertificate
+    };
+
+    private SqlTargetSettings CopyWithProtectedPassword(SqlTargetSettings settings) => new()
+    {
+        Server = settings.Server,
+        Port = settings.Port,
+        Database = settings.Database,
+        Username = settings.Username,
+        Password = _secretProtector.Protect(settings.Password),
+        IntegratedSecurity = settings.IntegratedSecurity,
+        Encrypt = settings.Encrypt,
+        TrustServerCertificate = settings.TrustServerCertificate
+    };
 
     private static string ResolveDataDirectory(IConfiguration configuration)
     {

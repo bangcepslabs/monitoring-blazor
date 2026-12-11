@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Monitoring.Blazor.Services;
@@ -76,12 +77,13 @@ public sealed class SettingsBackupServiceTests
             })
             .Build();
         var environment = new TestHostEnvironment(root);
+        var secretProtector = new SettingsSecretProtector(new EphemeralDataProtectionProvider());
         var alertSettings = new AlertSettingsRepository(environment);
-        var emailSettings = new EmailSettingsRepository(configuration);
-        var notificationSettings = new NotificationSettingsRepository(configuration);
+        var emailSettings = new EmailSettingsRepository(configuration, secretProtector);
+        var notificationSettings = new NotificationSettingsRepository(configuration, secretProtector);
         var runtimeSettings = new RuntimeSettingsRepository(configuration);
         var securitySettings = new SecuritySettingsRepository(configuration);
-        var sqlTargetSettings = new SqlTargetSettingsRepository(configuration);
+        var sqlTargetSettings = new SqlTargetSettingsRepository(configuration, secretProtector);
         var serverCatalog = new ServerCatalogRepository(configuration);
         var service = new SettingsBackupService(
             alertSettings,

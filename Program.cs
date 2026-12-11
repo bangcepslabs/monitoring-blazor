@@ -17,6 +17,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: true);
 builder.Configuration.AddJsonFile("appsettings.private.json", optional: true, reloadOnChange: true);
 builder.Configuration.AddEnvironmentVariables();
+builder.Services.AddOpsEyeDataProtection(builder.Configuration, builder.Environment.ApplicationName);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()

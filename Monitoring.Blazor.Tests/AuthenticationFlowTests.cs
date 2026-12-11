@@ -15,6 +15,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
 {
     private TestDbContextFactory _dbFactory = null!;
     private MemberAuthService _auth = null!;
+    private string _dataDirectory = null!;
 
     public async Task InitializeAsync()
     {
@@ -24,23 +25,26 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
             await db.Database.EnsureCreatedAsync();
         }
 
+        _dataDirectory = Path.Combine(Path.GetTempPath(), $"opseye-auth-tests-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_dataDirectory);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Monitoring:DataDirectory"] = Path.Combine(Path.GetTempPath(), "opseye-tests")
+                ["Monitoring:DataDirectory"] = _dataDirectory
             })
             .Build();
         var httpContext = new DefaultHttpContext();
         httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
         httpContext.Request.Headers.UserAgent = "OpsEye.Tests";
         var httpAccessor = new HttpContextAccessor { HttpContext = httpContext };
-        var emailRepo = new EmailSettingsRepository(configuration);
+        var dataProtectionProvider = DataProtectionProvider.Create("OpsEye.Tests");
+        var emailRepo = new EmailSettingsRepository(configuration, new SettingsSecretProtector(dataProtectionProvider));
         var audit = new AuditLogService(_dbFactory, httpAccessor, NullLogger<AuditLogService>.Instance);
         _auth = new MemberAuthService(
             _dbFactory,
             new PasswordHasher<MemberEntity>(),
             httpAccessor,
-            DataProtectionProvider.Create("OpsEye.Tests"),
+            dataProtectionProvider,
             configuration,
             emailRepo,
             audit);
@@ -48,6 +52,11 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
 
     public Task DisposeAsync()
     {
+        if (Directory.Exists(_dataDirectory))
+        {
+            Directory.Delete(_dataDirectory, recursive: true);
+        }
+
         return Task.CompletedTask;
     }
 

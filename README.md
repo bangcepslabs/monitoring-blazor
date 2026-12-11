@@ -33,7 +33,7 @@ Health endpoints:
 - 로컬에서는 `Monitoring:Ollama`, `Monitoring:LogExport`, `Monitoring:LogImport`, `Monitoring:Email`, `Monitoring:Dooray`, `Monitoring:Alerts`를 끄는 것을 권장합니다.
 
 ## Configuration
-설정 파일은 `appsettings.json`/`appsettings.Development.json`에 있습니다. 비밀값은 추적되지 않는 `appsettings.private.json` 또는 환경 변수로 주입하세요.
+설정 파일은 `appsettings.json`/`appsettings.Development.json`에 있습니다. `appsettings.private.json`은 Git에서 제외되지만 값 자체는 평문이므로 운영 비밀값은 환경 변수나 플랫폼 Secret 저장소로 주입하세요.
 
 필수 설정:
 - `ConnectionStrings:MonitoringDb`
@@ -47,8 +47,9 @@ Health endpoints:
 }
 ```
 
-개인별 실제 값은 `appsettings.private.json`에 넣는 방식을 더 권장합니다.  
-이 파일은 Git에 올라가지 않으며, `appsettings.private.example.json`을 복사해서 사용하면 됩니다.
+로컬 개발에서는 `appsettings.private.json`을 사용할 수 있습니다. 이 파일은 Git에 올라가지 않으며, `appsettings.private.example.json`을 복사해서 사용하면 됩니다.
+
+관리 화면에서 저장하는 SMTP 비밀번호, Webhook URL·토큰, SQL 대상 비밀번호는 Data Protection으로 암호화됩니다. 기존 평문 설정 파일은 처음 읽을 때 암호화 형식으로 전환됩니다. 키 링은 `<Monitoring:DataDirectory>/protection-keys`에 보관되므로 배포 간 같은 데이터 경로를 유지하고 호스트 백업에 키 폴더를 포함하세요. Docker 구성에서는 `docker-data/app` 볼륨 안에 저장됩니다. 설정 내보내기 파일에는 비밀값과 키 링이 포함되지 않습니다.
 
 ## Database
 앱 시작 시 스키마가 없으면 `EnsureCreated()`로 자동 생성됩니다.
@@ -103,6 +104,7 @@ cd dashboard\monitoring-blazor
 
 ## Operations checklist
 - 운영 DB 비밀번호와 외부 Webhook/API 토큰은 저장소에 커밋하지 않습니다.
+- 운영에서는 `appsettings.private.json` 대신 환경 변수나 Secret 저장소를 사용하고, Data Protection 키 폴더의 접근을 애플리케이션 계정으로 제한합니다.
 - 운영에서는 `dotnet watch`가 아닌 Release publish 결과물을 사용합니다.
 - 배포 전 `Monitoring:UseHttpsRedirection`, 인증 쿠키, 백업 경로와 로그 저장 경로를 확인합니다.
 - DB 연결 실패 시 `appsettings.private.json` 또는 환경 변수의 SQL 정보를 확인하세요.

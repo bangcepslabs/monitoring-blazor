@@ -5,17 +5,29 @@ namespace Monitoring.Blazor.Services;
 
 public sealed class MonitoringSnapshotQueue
 {
-    private const int Capacity = 5_000;
+    public const int BufferCapacity = 5_000;
 
-    private readonly Channel<MonitoringInfo> _channel = Channel.CreateBounded<MonitoringInfo>(
-        new BoundedChannelOptions(Capacity)
-        {
-            FullMode = BoundedChannelFullMode.DropOldest,
-            SingleReader = true,
-            SingleWriter = false
-        });
+    private long _droppedCount;
+
+    private readonly Channel<MonitoringInfo> _channel;
+
+    public MonitoringSnapshotQueue()
+    {
+        _channel = Channel.CreateBounded<MonitoringInfo>(
+            new BoundedChannelOptions(BufferCapacity)
+            {
+                FullMode = BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+                SingleWriter = false
+            },
+            _ => Interlocked.Increment(ref _droppedCount));
+    }
 
     public bool Enqueue(MonitoringInfo info) => _channel.Writer.TryWrite(info);
 
     public ChannelReader<MonitoringInfo> Reader => _channel.Reader;
+
+    public int PendingCount => _channel.Reader.Count;
+
+    public long DroppedCount => Interlocked.Read(ref _droppedCount);
 }

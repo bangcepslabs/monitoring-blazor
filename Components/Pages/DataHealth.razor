@@ -10,6 +10,7 @@
 @inject MonitoringHealthState MonitoringHealthState
 @inject MonitorStateService MonitorState
 @inject AlertDispatcher AlertDispatcher
+@inject MonitoringSnapshotQueue SnapshotQueue
 
 <PageTitle>OpsEye | @Language.T("데이터 상태", "Data health")</PageTitle>
 
@@ -56,6 +57,15 @@
                                     @Language.T("거절 누계", "Dropped total") @AlertDispatcher.DroppedCount.ToString("N0")
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                    <div class="border rounded p-3 h-100 mb-3">
+                        <div class="fw-semibold">@Language.T("스냅샷 큐", "Snapshot queue")</div>
+                        <div class="small text-secondary">
+                            @Language.T("대기 중", "Queued") @SnapshotQueue.PendingCount / @MonitoringSnapshotQueue.BufferCapacity
+                        </div>
+                        <div class="small @(SnapshotQueue.DroppedCount > 0 ? "text-warning" : "text-secondary")">
+                            @Language.T("누적 폐기", "Dropped total") @SnapshotQueue.DroppedCount.ToString("N0")
                         </div>
                     </div>
                     @if (StaleHosts.Count > 0)

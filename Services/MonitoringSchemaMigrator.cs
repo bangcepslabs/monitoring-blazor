@@ -43,15 +43,10 @@ internal static class MonitoringSchemaMigrator
         }
         finally
         {
-            if (lockAcquired)
-            {
-                await ReleaseApplicationLockAsync(connection, cancellationToken);
-            }
-
-            if (!wasOpen)
-            {
-                await db.Database.CloseConnectionAsync();
-            }
+            await MonitoringSchemaMigrationCleanup.ReleaseLockAndCloseAsync(
+                token => ReleaseApplicationLockAsync(connection, token),
+                lockAcquired,
+                wasOpen ? null : () => db.Database.CloseConnectionAsync());
         }
     }
 

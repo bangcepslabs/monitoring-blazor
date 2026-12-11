@@ -24,4 +24,37 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Equal(1, first.GetType().GetProperty("Version")!.GetValue(first));
         Assert.Equal("legacy-schema-baseline", first.GetType().GetProperty("Name")!.GetValue(first));
     }
+
+    [Fact]
+    public async Task CleanupReleasesWithoutCancellationAndClosesAfterReleaseFailure()
+    {
+        var cleanupType = typeof(MonitoringDbContext).Assembly.GetType(
+            "Monitoring.Blazor.Services.MonitoringSchemaMigrationCleanup");
+        Assert.NotNull(cleanupType);
+
+        var cleanup = cleanupType!.GetMethod(
+            "ReleaseLockAndCloseAsync",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(cleanup);
+
+        var releaseTokenWasCancelable = true;
+        var connectionWasClosed = false;
+        Task Release(CancellationToken token)
+        {
+            releaseTokenWasCancelable = token.CanBeCanceled;
+            return Task.FromException(new InvalidOperationException("Simulated release failure."));
+        }
+        Task Close()
+        {
+            connectionWasClosed = true;
+            return Task.CompletedTask;
+        }
+
+        var cleanupTask = Assert.IsAssignableFrom<Task>(cleanup!.Invoke(null,
+            [(Func<CancellationToken, Task>)Release, true, (Func<Task>)Close]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cleanupTask);
+
+        Assert.False(releaseTokenWasCancelable);
+        Assert.True(connectionWasClosed);
+    }
 }

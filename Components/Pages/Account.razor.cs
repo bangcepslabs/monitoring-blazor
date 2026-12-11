@@ -144,8 +144,8 @@ public partial class Account
 
         try
         {
-            _twoFactorSetupSecret = await MemberAuthService.BeginTwoFactorSetupAsync(_currentMember.Id);
-            _twoFactorQrCodeDataUrl = MemberAuthService.GenerateTwoFactorQrCodeDataUrl(_currentMember.UserName, _twoFactorSetupSecret);
+            _twoFactorSetupSecret = await MemberTwoFactorService.BeginSetupAsync(_currentMember.Id);
+            _twoFactorQrCodeDataUrl = MemberTwoFactorService.GenerateQrCodeDataUrl(_currentMember.UserName, _twoFactorSetupSecret);
             _twoFactorCode = string.Empty;
             _recoveryCodes.Clear();
             SetSuccess(Language.T("2차 인증 설정을 시작했습니다. QR 코드를 스캔하거나 설정 키를 인증 앱에 입력하세요.", "Two-factor setup has started. Scan the QR code or enter the setup key in your authenticator app."));
@@ -174,7 +174,7 @@ public partial class Account
 
         try
         {
-            await MemberAuthService.EnableTwoFactorAsync(_currentMember.Id, _twoFactorCode);
+            await MemberTwoFactorService.EnableAsync(_currentMember.Id, _twoFactorCode);
             _twoFactorSetupSecret = null;
             _twoFactorQrCodeDataUrl = null;
             _twoFactorCode = string.Empty;
@@ -204,7 +204,7 @@ public partial class Account
 
         try
         {
-            await MemberAuthService.DisableTwoFactorAsync(_currentMember.Id);
+            await MemberTwoFactorService.DisableAsync(_currentMember.Id);
             _twoFactorSetupSecret = null;
             _twoFactorQrCodeDataUrl = null;
             _twoFactorCode = string.Empty;
@@ -275,7 +275,7 @@ public partial class Account
         try
         {
             _recoveryCodes.Clear();
-            _recoveryCodes.AddRange(await MemberAuthService.GenerateRecoveryCodesAsync(_currentMember.Id));
+            _recoveryCodes.AddRange(await MemberTwoFactorService.GenerateRecoveryCodesAsync(_currentMember.Id));
             SetSuccess(Language.T("복구 코드를 생성했습니다. 다시 표시되지 않으니 지금 안전한 곳에 저장하세요.", "Recovery codes have been generated. Save them now; they will not be shown again."));
         }
         catch (Exception ex)
@@ -316,7 +316,7 @@ public partial class Account
     private string? _twoFactorOtpUri =>
         _currentMember is null || string.IsNullOrWhiteSpace(_twoFactorSetupSecret)
             ? null
-            : MemberAuthService.GenerateTwoFactorOtpUri(_currentMember.UserName, _twoFactorSetupSecret);
+            : MemberTwoFactorService.GenerateOtpUri(_currentMember.UserName, _twoFactorSetupSecret);
 
     private void SetExceptionError(Exception exception, string operation)
     {

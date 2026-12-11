@@ -411,7 +411,7 @@ public partial class AdminUsers
 
         try
         {
-            await MemberAuthService.DisableTwoFactorAsync(_selectedMember.Id);
+            await MemberTwoFactorService.DisableAsync(_selectedMember.Id);
             SetSuccess(Language.T("2차 인증을 해제했습니다.", "Two-factor authentication has been disabled."));
             await LoadMembersAsync();
             await LoadSelectedMemberSecurityAsync();

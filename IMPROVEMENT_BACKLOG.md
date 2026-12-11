@@ -66,3 +66,4 @@
 
 - 2차 인증 코드 재사용 방지: TOTP 승인 시간 단계를 회원 레코드에 저장하고, 설정 확인 코드도 사용 처리합니다. 이후 검증은 SQL 조건부 UPDATE로 더 높은 미사용 단계만 원자적으로 승인해 순차·동시 재전송을 차단했습니다. SQL Server 버전 3 스키마 마이그레이션과 동시 요청 통합 테스트를 추가했습니다. 전체 Release 테스트 212/212, SQL Server 통합 테스트 1/1 통과.
 - 로그 파서 코드 분리: `LogParser.razor.cs`의 업로드·워크스페이스 처리, 필터·페이지 이동, 내보내기, 분석 흐름을 `LogParser.Upload.cs`, `LogParser.Filtering.cs`, `LogParser.Export.cs`, `LogParser.Analysis.cs` partial 파일로 나눴습니다. 컴포넌트 상태와 마크업 계약은 유지했고, 전체 Release 테스트 212/212 통과.
+- 2차 인증 책임 분리: TOTP 설정·검증·재사용 방지·복구 코드와 SVG OTP/QR 생성을 `MemberTwoFactorService`로 옮겼습니다. 해시 방식, Data Protection 목적 문자열, 감사 이벤트, 호출 시점과 SVG 데이터 URL을 유지했고, SQL Server 동시 코드 소비 검증을 통과했습니다. 전체 Release 테스트 213/213, SQL Server 통합 테스트 1/1 통과.

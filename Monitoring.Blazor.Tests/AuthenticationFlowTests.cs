@@ -18,6 +18,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
 {
     private TestDbContextFactory _dbFactory = null!;
     private MemberAuthService _auth = null!;
+    private MemberTwoFactorService _twoFactor = null!;
     private string _dataDirectory = null!;
 
     public async Task InitializeAsync()
@@ -44,11 +45,11 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         var emailRepo = new EmailSettingsRepository(configuration, new SettingsSecretProtector(dataProtectionProvider));
         var passwordResetEmailOutboxService = new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider());
         var audit = new AuditLogService(_dbFactory, httpAccessor, NullLogger<AuditLogService>.Instance);
+        _twoFactor = new MemberTwoFactorService(_dbFactory, dataProtectionProvider, audit);
         _auth = new MemberAuthService(
             _dbFactory,
             new PasswordHasher<MemberEntity>(),
             httpAccessor,
-            dataProtectionProvider,
             configuration,
             emailRepo,
             audit,
@@ -118,8 +119,8 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
             await db.SaveChangesAsync();
         }
 
-        var previousCodes = await _auth.GenerateRecoveryCodesAsync(member.Id, count: 2);
-        var replacementCodes = await _auth.GenerateRecoveryCodesAsync(member.Id, count: 3);
+        var previousCodes = await _twoFactor.GenerateRecoveryCodesAsync(member.Id, count: 2);
+        var replacementCodes = await _twoFactor.GenerateRecoveryCodesAsync(member.Id, count: 3);
 
         await using var verificationDb = await _dbFactory.CreateDbContextAsync();
         var activeCodeHashes = await verificationDb.MemberRecoveryCodes
@@ -135,7 +136,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     {
         var member = await _auth.RegisterMemberAsync("recovery-user", "Recovery User", "Strong!Password123");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _auth.GenerateRecoveryCodesAsync(member.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _twoFactor.GenerateRecoveryCodesAsync(member.Id));
 
         await using var verificationDb = await _dbFactory.CreateDbContextAsync();
         Assert.Empty(await verificationDb.MemberRecoveryCodes.Where(code => code.MemberId == member.Id).ToListAsync());
@@ -145,18 +146,30 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     public async Task VerifyTwoFactorCodeAsync_RejectsCodeAlreadyUsedToEnableTwoFactor()
     {
         var member = await _auth.RegisterMemberAsync("totp-replay-user", "TOTP Replay User", "Strong!Password123");
-        var secret = await _auth.BeginTwoFactorSetupAsync(member.Id);
+        var secret = await _twoFactor.BeginSetupAsync(member.Id);
         var timeStep = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TimeBasedOtp.PeriodSeconds;
         var code = TimeBasedOtp.GenerateCode(TimeBasedOtp.DecodeBase32(secret), timeStep);
 
-        await _auth.EnableTwoFactorAsync(member.Id, code);
+        await _twoFactor.EnableAsync(member.Id, code);
         await using (var db = await _dbFactory.CreateDbContextAsync())
         {
             Assert.Equal(timeStep, (await db.Members.SingleAsync(item => item.Id == member.Id)).LastTwoFactorTimeStep);
         }
-        var replayAccepted = await _auth.VerifyTwoFactorCodeAsync(member.Id, code);
+        var replayAccepted = await _twoFactor.VerifyCodeAsync(member.Id, code);
 
         Assert.False(replayAccepted);
+    }
+
+    [Fact]
+    public void GenerateQrCodeDataUrl_PreservesSvgAuthenticatorCode()
+    {
+        const string secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+
+        var dataUrl = _twoFactor.GenerateQrCodeDataUrl("test-user", secret);
+
+        Assert.StartsWith("data:image/svg+xml;base64,", dataUrl, StringComparison.Ordinal);
+        var svg = Encoding.UTF8.GetString(Convert.FromBase64String(dataUrl[(dataUrl.IndexOf(',') + 1)..]));
+        Assert.Contains("<svg", svg, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string HashRecoveryCode(string code)

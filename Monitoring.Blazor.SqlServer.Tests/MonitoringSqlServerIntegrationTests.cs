@@ -127,31 +127,22 @@ public sealed class MonitoringSqlServerIntegrationTests
                 authFactory,
                 passwordHasher,
                 httpContextAccessor,
-                dataProtectionProvider,
                 authConfiguration,
                 emailSettings,
                 authAudit,
                 new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider()));
 
             var totpAudit = new AuditLogService(factory, httpContextAccessor, NullLogger<AuditLogService>.Instance);
-            var totpAuthService = new MemberAuthService(
-                factory,
-                passwordHasher,
-                httpContextAccessor,
-                dataProtectionProvider,
-                authConfiguration,
-                emailSettings,
-                totpAudit,
-                new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider()));
-            var totpSecret = await totpAuthService.BeginTwoFactorSetupAsync(1);
+            var totpService = new MemberTwoFactorService(factory, dataProtectionProvider, totpAudit);
+            var totpSecret = await totpService.BeginSetupAsync(1);
             var totpTimeStep = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TimeBasedOtp.PeriodSeconds;
             var totpCode = TimeBasedOtp.GenerateCode(TimeBasedOtp.DecodeBase32(totpSecret), totpTimeStep);
-            await totpAuthService.EnableTwoFactorAsync(1, totpCode);
-            Assert.False(await totpAuthService.VerifyTwoFactorCodeAsync(1, totpCode));
+            await totpService.EnableAsync(1, totpCode);
+            Assert.False(await totpService.VerifyCodeAsync(1, totpCode));
             var nextTotpCode = TimeBasedOtp.GenerateCode(TimeBasedOtp.DecodeBase32(totpSecret), totpTimeStep + 1);
             var totpReplayResults = await Task.WhenAll(
-                totpAuthService.VerifyTwoFactorCodeAsync(1, nextTotpCode),
-                totpAuthService.VerifyTwoFactorCodeAsync(1, nextTotpCode));
+                totpService.VerifyCodeAsync(1, nextTotpCode),
+                totpService.VerifyCodeAsync(1, nextTotpCode));
             Assert.Single(totpReplayResults, success => success);
 
             var concurrentLoginResults = await Task.WhenAll(
@@ -165,9 +156,10 @@ public sealed class MonitoringSqlServerIntegrationTests
                 Assert.Equal(2, await db.MemberLoginAttempts.CountAsync(attempt => attempt.UserName == concurrentLoginUserName && !attempt.Success));
             }
 
+            var recoveryService = new MemberTwoFactorService(authFactory, dataProtectionProvider, authAudit);
             var recoveryResults = await Task.WhenAll(
-                authService.VerifyTwoFactorRecoveryCodeAsync(1, recoveryCode),
-                authService.VerifyTwoFactorRecoveryCodeAsync(1, recoveryCode));
+                recoveryService.VerifyRecoveryCodeAsync(1, recoveryCode),
+                recoveryService.VerifyRecoveryCodeAsync(1, recoveryCode));
             Assert.Single(recoveryResults, success => success);
 
             var alertLookupBarrier = new AlertExistenceLookupBarrier();

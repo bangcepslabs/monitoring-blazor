@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Monitoring.Blazor.Models;
-using QRCoder;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Claims;
@@ -21,7 +19,6 @@ public sealed class MemberAuthService(
     IDbContextFactory<MonitoringDbContext> dbFactory,
     IPasswordHasher<MemberEntity> passwordHasher,
     IHttpContextAccessor httpContextAccessor,
-    IDataProtectionProvider dataProtectionProvider,
     IConfiguration configuration,
     EmailSettingsRepository emailSettingsRepository,
     AuditLogService auditLogService,
@@ -33,8 +30,6 @@ public sealed class MemberAuthService(
     private static readonly TimeSpan PersistentSessionDuration = TimeSpan.FromDays(30);
     private static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan EmailVerificationTokenLifetime = TimeSpan.FromHours(24);
-    private readonly IDataProtector _twoFactorProtector = dataProtectionProvider.CreateProtector("Monitoring.Blazor.MemberAuthService.TwoFactorSecret");
-
     public async Task<bool> HasMembersAsync(CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -183,159 +178,6 @@ public sealed class MemberAuthService(
         var normalized = NormalizeUserName(userName);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.Members.AnyAsync(x => x.UserName == normalized && x.IsActive && x.TwoFactorEnabled, ct);
-    }
-
-    public async Task<string> BeginTwoFactorSetupAsync(long memberId, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is null)
-        {
-            throw new InvalidOperationException("Member not found.");
-        }
-
-        var secret = GenerateTwoFactorSecret();
-        member.TwoFactorSecret = ProtectTwoFactorSecret(secret);
-        member.TwoFactorEnabled = false;
-        member.TwoFactorEnabledUtc = null;
-        member.LastTwoFactorTimeStep = -1;
-        await db.SaveChangesAsync(ct);
-        await WriteAuditAsync("two_factor_setup_start", member.UserName, true, "2fa secret generated", ct);
-        return secret;
-    }
-
-    public async Task EnableTwoFactorAsync(long memberId, string code, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is null)
-        {
-            throw new InvalidOperationException("Member not found.");
-        }
-
-        var secret = UnprotectTwoFactorSecret(member.TwoFactorSecret);
-        if (string.IsNullOrWhiteSpace(secret))
-        {
-            throw new InvalidOperationException("Two-factor setup has not been started.");
-        }
-
-        if (!TimeBasedOtp.TryVerify(secret, code, nowUtc: null, out var acceptedTimeStep))
-        {
-            await WriteAuditAsync("two_factor_setup_confirm", member.UserName, false, "invalid code", ct);
-            throw new InvalidOperationException("Two-factor verification code is invalid.");
-        }
-
-        member.TwoFactorEnabled = true;
-        member.TwoFactorEnabledUtc = DateTime.UtcNow;
-        member.LastTwoFactorTimeStep = acceptedTimeStep;
-        await db.SaveChangesAsync(ct);
-        await WriteAuditAsync("two_factor_setup_confirm", member.UserName, true, "2fa enabled", ct);
-    }
-
-    public async Task DisableTwoFactorAsync(long memberId, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is null)
-        {
-            return;
-        }
-
-        member.TwoFactorEnabled = false;
-        member.TwoFactorSecret = null;
-        member.TwoFactorEnabledUtc = null;
-        member.LastTwoFactorTimeStep = -1;
-        var activeRecoveryCodes = await db.MemberRecoveryCodes.Where(x => x.MemberId == memberId && x.UsedUtc == null).ToListAsync(ct);
-        db.MemberRecoveryCodes.RemoveRange(activeRecoveryCodes);
-        await db.SaveChangesAsync(ct);
-        await WriteAuditAsync("two_factor_disabled", member.UserName, true, "2fa disabled", ct);
-    }
-
-    public async Task<bool> VerifyTwoFactorCodeAsync(long memberId, string code, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        var secret = member is null ? null : UnprotectTwoFactorSecret(member.TwoFactorSecret);
-        if (member is null || !member.IsActive || !member.TwoFactorEnabled || string.IsNullOrWhiteSpace(secret))
-        {
-            return false;
-        }
-
-        var success = TimeBasedOtp.TryVerify(secret, code, nowUtc: null, out var acceptedTimeStep);
-        if (success)
-        {
-            var updated = await db.Members
-                .Where(x => x.Id == memberId && x.IsActive && x.TwoFactorEnabled && x.LastTwoFactorTimeStep < acceptedTimeStep)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastTwoFactorTimeStep, acceptedTimeStep), ct);
-            success = updated == 1;
-        }
-        await WriteAuditAsync("two_factor_verify", member.UserName, success, success ? "2fa ok" : "invalid 2fa code", ct);
-        return success;
-    }
-
-    public async Task<bool> VerifyTwoFactorRecoveryCodeAsync(long memberId, string code, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is null || !member.IsActive || !member.TwoFactorEnabled)
-        {
-            return false;
-        }
-
-        var normalized = NormalizeRecoveryCode(code);
-        if (string.IsNullOrWhiteSpace(normalized))
-        {
-            return false;
-        }
-
-        var codeHash = HashToken(normalized);
-        var usedUtc = DateTime.UtcNow;
-        var updated = await db.MemberRecoveryCodes
-            .Where(x => x.MemberId == memberId && x.CodeHash == codeHash && x.UsedUtc == null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.UsedUtc, usedUtc), ct);
-
-        if (updated == 0)
-        {
-            await WriteAuditAsync("two_factor_recovery", member.UserName, false, "invalid recovery code", ct);
-            return false;
-        }
-
-        await WriteAuditAsync("two_factor_recovery", member.UserName, true, "recovery code used", ct);
-        return true;
-    }
-
-    public async Task<List<string>> GenerateRecoveryCodesAsync(long memberId, int count = 8, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is null || !member.TwoFactorEnabled)
-        {
-            throw new InvalidOperationException("Two-factor authentication must be enabled before generating recovery codes.");
-        }
-
-        var codeCount = count <= 0 ? 8 : Math.Min(count, 16);
-        var nowUtc = DateTime.UtcNow;
-        var codes = new List<string>(codeCount);
-        var unusedCodes = await db.MemberRecoveryCodes
-            .Where(code => code.MemberId == memberId && code.UsedUtc == null)
-            .ToListAsync(ct);
-        db.MemberRecoveryCodes.RemoveRange(unusedCodes);
-
-        for (var i = 0; i < codeCount; i++)
-        {
-            var code = GenerateRecoveryCode();
-            codes.Add(code);
-            db.MemberRecoveryCodes.Add(new MemberRecoveryCodeEntity
-            {
-                MemberId = memberId,
-                CodeHash = HashToken(NormalizeRecoveryCode(code)),
-                CreatedUtc = nowUtc
-            });
-        }
-
-        await db.SaveChangesAsync(ct);
-        await WriteAuditAsync("two_factor_recovery_generate", member.UserName, true, $"count={codes.Count}", ct);
-        return codes;
     }
 
     public async Task<string> CreateSessionAsync(MemberEntity member, bool rememberMe, CancellationToken ct = default)
@@ -871,22 +713,6 @@ public sealed class MemberAuthService(
         await db.SaveChangesAsync(ct);
     }
 
-    public string GenerateTwoFactorOtpUri(string userName, string secret, string issuer = "OpsEye")
-    {
-        return $"otpauth://totp/{Uri.EscapeDataString(issuer)}:{Uri.EscapeDataString(userName)}?secret={secret}&issuer={Uri.EscapeDataString(issuer)}&digits={TimeBasedOtp.Digits}&period={TimeBasedOtp.PeriodSeconds}";
-    }
-
-    public string GenerateTwoFactorQrCodeDataUrl(string userName, string secret, string issuer = "OpsEye")
-    {
-        var otpUri = GenerateTwoFactorOtpUri(userName, secret, issuer);
-        using var generator = new QRCodeGenerator();
-        using var qrData = generator.CreateQrCode(otpUri, QRCodeGenerator.ECCLevel.Q);
-        var svgQrCode = new SvgQRCode(qrData);
-        var svg = svgQrCode.GetGraphic(6);
-        var bytes = Encoding.UTF8.GetBytes(svg);
-        return $"data:image/svg+xml;base64,{Convert.ToBase64String(bytes)}";
-    }
-
     public async Task<List<MemberLoginAttemptEntity>> GetRecentLoginAttemptsAsync(string? userName = null, int take = 20, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -1074,54 +900,6 @@ public sealed class MemberAuthService(
     {
         var baseSettings = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
         return emailSettingsRepository.Load(baseSettings);
-    }
-
-    private static string GenerateTwoFactorSecret()
-        => TimeBasedOtp.GenerateSecret();
-
-    private string ProtectTwoFactorSecret(string secret)
-    {
-        var bytes = Encoding.UTF8.GetBytes(secret);
-        var protectedBytes = _twoFactorProtector.Protect(bytes);
-        return Convert.ToBase64String(protectedBytes);
-    }
-
-    private string UnprotectTwoFactorSecret(string? storedValue)
-    {
-        if (string.IsNullOrWhiteSpace(storedValue))
-        {
-            return string.Empty;
-        }
-
-        try
-        {
-            var protectedBytes = Convert.FromBase64String(storedValue);
-            var bytes = _twoFactorProtector.Unprotect(protectedBytes);
-            return Encoding.UTF8.GetString(bytes);
-        }
-        catch
-        {
-            return storedValue;
-        }
-    }
-
-    private static string GenerateRecoveryCode()
-    {
-        Span<byte> bytes = stackalloc byte[10];
-        RandomNumberGenerator.Fill(bytes);
-        var raw = Convert.ToHexString(bytes).ToLowerInvariant();
-        return $"{raw[..4]}-{raw[4..8]}-{raw[8..12]}";
-    }
-
-    private static string NormalizeRecoveryCode(string? code)
-    {
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            return string.Empty;
-        }
-
-        var cleaned = new string(code.Where(char.IsLetterOrDigit).ToArray());
-        return cleaned.ToUpperInvariant();
     }
 
     private static string NormalizeEmailAddress(string? emailAddress)

@@ -67,7 +67,7 @@ app.MapPost("/auth/login", async (HttpRequest request, HttpContext context, Memb
     return Results.Redirect(returnUrl);
 }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
-app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
+app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberTwoFactorService twoFactor, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
 {
     if (!request.HasFormContentType)
     {
@@ -87,8 +87,8 @@ app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context,
         return Results.Redirect("/login?error=invalid");
     }
 
-    var verified = await memberAuth.VerifyTwoFactorCodeAsync(memberId, code, ct) ||
-                   await memberAuth.VerifyTwoFactorRecoveryCodeAsync(memberId, code, ct);
+    var verified = await twoFactor.VerifyCodeAsync(memberId, code, ct) ||
+                   await twoFactor.VerifyRecoveryCodeAsync(memberId, code, ct);
     if (!verified)
     {
         await WriteMemberAuditAsync(dbFactory, pendingUserName ?? "anonymous", pendingUserName, "two_factor", false, "invalid code", ct);

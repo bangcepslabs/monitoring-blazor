@@ -12,4 +12,8 @@ test('SQL access panel uses a persistent native dialog controlled by its trigger
   assert.match(styles, /\.sql-modal:not\(\[open\]\)\s*\{[^}]*display:\s*none/);
   assert.match(codeBehind, /accessibleDialog\.bind"\s*,\s*_sqlAccessDialog\s*,\s*_sqlDialogRef\s*,\s*nameof\(OnSqlAccessDialogClosedAsync\)/);
   assert.match(codeBehind, /\[JSInvokable\][\s\S]*OnSqlAccessDialogClosedAsync\(\)/);
+
+  const sqlToggle = codeBehind.match(/private void ToggleSqlAccessPanel\(\)[\s\S]*?\n    \}/)?.[0];
+  assert.ok(sqlToggle, 'SQL dialog trigger handler exists');
+  assert.doesNotMatch(sqlToggle, /ShowManageMenu\s*=\s*false/, 'the dialog opener stays mounted for focus restoration');
 });

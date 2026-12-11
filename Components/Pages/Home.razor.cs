@@ -34,6 +34,8 @@ public partial class Home
     private DateTime LastRefreshLocal { get; set; } = DateTime.Now;
     private bool ShowAlertPanel { get; set; } = false;
     private bool ShowSqlAccessPanel { get; set; } = false;
+    private ElementReference _alertDialog;
+    private DotNetObjectReference<Home>? _alertDialogRef;
     private ElementReference _sqlAccessDialog;
     private DotNetObjectReference<Home>? _sqlDialogRef;
     private bool ShowManageMenu { get; set; } = false;
@@ -218,10 +220,13 @@ public partial class Home
     {
         if (firstRender)
         {
+            _alertDialogRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("accessibleDialog.bind", _alertDialog, _alertDialogRef, nameof(OnAlertDialogClosedAsync));
             _sqlDialogRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("accessibleDialog.bind", _sqlAccessDialog, _sqlDialogRef, nameof(OnSqlAccessDialogClosedAsync));
         }
 
+        await JS.InvokeVoidAsync("accessibleDialog.sync", _alertDialog, ShowAlertPanel);
         await JS.InvokeVoidAsync("accessibleDialog.sync", _sqlAccessDialog, ShowSqlAccessPanel);
 
         if (!_settingsLoaded)
@@ -590,13 +595,19 @@ public partial class Home
     private void ToggleAlertPanel()
     {
         ShowAlertPanel = !ShowAlertPanel;
-        ShowManageMenu = false;
     }
+
+    private void CloseAlertPanel()
+    {
+        ShowAlertPanel = false;
+    }
+
+    [JSInvokable]
+    public Task OnAlertDialogClosedAsync() => InvokeAsync(CloseAlertPanel);
 
     private void ToggleSqlAccessPanel()
     {
         ShowSqlAccessPanel = !ShowSqlAccessPanel;
-        ShowManageMenu = false;
         if (ShowSqlAccessPanel && SelectedSqlHost is null && Hosts.Count > 0)
         {
             _ = SelectSqlHost(OrderedHosts.First().Info.Hostname);
@@ -1226,6 +1237,7 @@ public partial class Home
         _timerCts?.Cancel();
         _refreshTimer?.Dispose();
         _timerCts?.Dispose();
+        _alertDialogRef?.Dispose();
         _sqlDialogRef?.Dispose();
     }
 

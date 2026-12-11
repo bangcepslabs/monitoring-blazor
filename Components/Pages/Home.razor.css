@@ -446,6 +446,11 @@
   background: transparent;
 }
 
+.dashboard-menu-backdrop[hidden],
+.dashboard-menu-popover[hidden] {
+  display: none;
+}
+
 .dashboard-menu-popover {
   position: absolute;
   top: calc(100% + 0.5rem);
@@ -534,22 +539,24 @@
   background: var(--bg-overlay);
 }
 
-.alert-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1050;
+.alert-modal::backdrop {
   background: rgba(13, 17, 23, 0.68);
   backdrop-filter: blur(2px);
-  display: grid;
-  place-items: center;
-  padding: 1rem;
+}
+
+.alert-modal:not([open]) {
+  display: none;
 }
 
 .alert-modal {
   width: min(1120px, 100%);
+  max-width: calc(100% - 2rem);
   max-height: min(88vh, 900px);
+  margin: auto;
   overflow: hidden;
+  padding: 0;
   background: var(--card-bg);
+  color: var(--text-primary);
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
   box-shadow: var(--card-shadow);
@@ -575,7 +582,7 @@
   background: rgba(31, 35, 40, 0.45);
 }
 
-[data-theme="light"] .alert-modal-backdrop {
+[data-theme="light"] .alert-modal::backdrop {
   background: rgba(31, 35, 40, 0.45);
 }
 

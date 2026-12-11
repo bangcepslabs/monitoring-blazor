@@ -57,30 +57,27 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
         </button>
         <button class="btn btn-outline-primary" @onclick="ManualRefreshAsync"><i class="bi bi-arrow-clockwise me-1"></i>@Language.T("지금 새로고침", "Refresh Now")</button>
         <div class="dashboard-menu">
-            <button type="button" class="btn btn-outline-secondary" aria-expanded="@ShowManageMenu" @onclick="ToggleManageMenu">@Language.T("관리", "Manage") <i class="bi bi-chevron-down ms-1"></i></button>
-            @if (ShowManageMenu)
-            {
-                <div class="dashboard-menu-backdrop" @onclick="CloseManageMenu"></div>
-                <div class="dashboard-menu-popover" role="menu" aria-label="@Language.T("관리 메뉴", "Manage menu")" @onclick:stopPropagation="true">
-                    <AuthorizeView Roles="Admin">
-                        <Authorized>
-                            <button type="button" class="dashboard-menu-item" @onclick="ToggleAlertPanel">
-                                <i class="bi bi-bell me-2"></i>@Language.T("알림 규칙", "Alert rules")
-                            </button>
-                            <button type="button" class="dashboard-menu-item" @onclick="ToggleSqlAccessPanel" aria-expanded="@ShowSqlAccessPanel" aria-controls="sql-access-dialog">
-                                <i class="bi bi-database-lock me-2"></i>@Language.T("SQL 접근", "SQL access")
-                            </button>
-                            <a class="dashboard-menu-item" href="/admin/data-health" @onclick="CloseManageMenu">
-                                <i class="bi bi-hdd-stack me-2"></i>@Language.T("데이터 상태", "Data health")
-                            </a>
-                        </Authorized>
-                    </AuthorizeView>
-                    <a class="dashboard-menu-item" href="/api/reports/dashboard" @onclick="CloseManageMenu"><i class="bi bi-download me-2"></i>@Language.T("보고서 내보내기", "Export Report")</a>
-                    <a class="dashboard-menu-item" href="/server-groups" @onclick="CloseManageMenu"><i class="bi bi-tags me-2"></i>@Language.T("서버 그룹", "Server Groups")</a>
-                    <a class="dashboard-menu-item" href="/events" @onclick="CloseManageMenu"><i class="bi bi-clock-history me-2"></i>@Language.T("이벤트 타임라인", "Event Timeline")</a>
-                    <a class="dashboard-menu-item" href="/dependencies" @onclick="CloseManageMenu"><i class="bi bi-diagram-3 me-2"></i>@Language.T("연결 서비스", "Dependencies")</a>
-                </div>
-            }
+            <button type="button" class="btn btn-outline-secondary" aria-expanded="@ShowManageMenu" aria-controls="dashboard-manage-menu" @onclick="ToggleManageMenu">@Language.T("관리", "Manage") <i class="bi bi-chevron-down ms-1"></i></button>
+            <div class="dashboard-menu-backdrop" hidden="@(!ShowManageMenu)" @onclick="CloseManageMenu"></div>
+            <div class="dashboard-menu-popover" id="dashboard-manage-menu" role="group" aria-label="@Language.T("관리 메뉴", "Manage menu")" hidden="@(!ShowManageMenu)" @onclick:stopPropagation="true">
+                <AuthorizeView Roles="Admin">
+                    <Authorized>
+                        <button type="button" class="dashboard-menu-item" @onclick="ToggleAlertPanel" aria-expanded="@ShowAlertPanel" aria-controls="alert-rules-dialog">
+                            <i class="bi bi-bell me-2"></i>@Language.T("알림 규칙", "Alert rules")
+                        </button>
+                        <button type="button" class="dashboard-menu-item" @onclick="ToggleSqlAccessPanel" aria-expanded="@ShowSqlAccessPanel" aria-controls="sql-access-dialog">
+                            <i class="bi bi-database-lock me-2"></i>@Language.T("SQL 접근", "SQL access")
+                        </button>
+                        <a class="dashboard-menu-item" href="/admin/data-health" @onclick="CloseManageMenu">
+                            <i class="bi bi-hdd-stack me-2"></i>@Language.T("데이터 상태", "Data health")
+                        </a>
+                    </Authorized>
+                </AuthorizeView>
+                <a class="dashboard-menu-item" href="/api/reports/dashboard" @onclick="CloseManageMenu"><i class="bi bi-download me-2"></i>@Language.T("보고서 내보내기", "Export Report")</a>
+                <a class="dashboard-menu-item" href="/server-groups" @onclick="CloseManageMenu"><i class="bi bi-tags me-2"></i>@Language.T("서버 그룹", "Server Groups")</a>
+                <a class="dashboard-menu-item" href="/events" @onclick="CloseManageMenu"><i class="bi bi-clock-history me-2"></i>@Language.T("이벤트 타임라인", "Event Timeline")</a>
+                <a class="dashboard-menu-item" href="/dependencies" @onclick="CloseManageMenu"><i class="bi bi-diagram-3 me-2"></i>@Language.T("연결 서비스", "Dependencies")</a>
+            </div>
         </div>
     </div>
 
@@ -264,93 +261,88 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
         </div>
     </div>
 
-    @if (ShowAlertPanel)
-    {
-        <div class="alert-modal-backdrop" @onclick="ToggleAlertPanel">
-            <div class="alert-modal" role="dialog" aria-modal="true" aria-labelledby="alert-rules-title" @onclick:stopPropagation="true">
-                <div class="alert-modal-header">
-                    <div>
-                        <div class="settings-kicker">@Language.T("설정", "Configuration")</div>
-                        <h2 id="alert-rules-title">@Language.T("알림 규칙", "Alert rules")</h2>
-                        <div class="text-muted small">@Language.T("임계값, 복구, 이상 징후 및 점검 시간 규칙을 설정합니다.", "Configure threshold, recovery, anomaly, and maintenance-window rules.")</div>
-                    </div>
-                    <button type="button" class="modal-close-button" aria-label="@Language.T("닫기", "Close")" @onclick="ToggleAlertPanel">&times;</button>
+    <dialog class="alert-modal" id="alert-rules-dialog" aria-labelledby="alert-rules-title" @ref="_alertDialog">
+        <div class="alert-modal-header">
+            <div>
+                <div class="settings-kicker">@Language.T("설정", "Configuration")</div>
+                <h2 id="alert-rules-title">@Language.T("알림 규칙", "Alert rules")</h2>
+                <div class="text-muted small">@Language.T("임계값, 복구, 이상 징후 및 점검 시간 규칙을 설정합니다.", "Configure threshold, recovery, anomaly, and maintenance-window rules.")</div>
+            </div>
+            <button type="button" class="modal-close-button" aria-label="@Language.T("닫기", "Close")" autofocus @onclick="CloseAlertPanel">&times;</button>
+        </div>
+        <div class="alert-modal-body">
+            <div class="row g-2">
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="alert-enabled">@Language.T("사용", "Enabled")</label>
+                    <input id="alert-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.Enabled" />
                 </div>
-                <div class="alert-modal-body">
-                    <div class="row g-2">
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="alert-enabled">@Language.T("사용", "Enabled")</label>
-                            <input id="alert-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.Enabled" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="cpu-threshold">CPU %</label>
-                            <input id="cpu-threshold" class="form-control" type="number" @bind="AlertSettings.CpuThreshold" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="cpu-duration-minutes">@Language.T("CPU 임계값 유지 시간(분)", "CPU duration (min)")</label>
-                            <input id="cpu-duration-minutes" class="form-control" type="number" @bind="AlertSettings.CpuDurationMinutes" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="memory-threshold">@Language.T("메모리 %", "Memory %")</label>
-                            <input id="memory-threshold" class="form-control" type="number" @bind="AlertSettings.RamThreshold" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="disk-threshold">@Language.T("디스크 %", "Disk %")</label>
-                            <input id="disk-threshold" class="form-control" type="number" @bind="AlertSettings.DiskThreshold" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="alert-cooldown-minutes">@Language.T("재알림 대기(분)", "Alert cooldown (min)")</label>
-                            <input id="alert-cooldown-minutes" class="form-control" type="number" @bind="AlertSettings.CooldownMinutes" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="recovery-enabled">@Language.T("복구 알림", "Recovery alerts")</label>
-                            <input id="recovery-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.RecoveryEnabled" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="recovery-cooldown-minutes">@Language.T("복구 알림 대기(분)", "Recovery cooldown (min)")</label>
-                            <input id="recovery-cooldown-minutes" class="form-control" type="number" @bind="AlertSettings.RecoveryCooldownMinutes" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="anomaly-enabled">@Language.T("이상 징후 감지", "Anomaly detection")</label>
-                            <input id="anomaly-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.AnomalyEnabled" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="anomaly-window">@Language.T("분석 구간", "Analysis window")</label>
-                            <input id="anomaly-window" class="form-control" type="number" @bind="AlertSettings.AnomalyWindow" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="anomaly-std-dev">@Language.T("표준편차", "Std. deviation")</label>
-                            <input id="anomaly-std-dev" class="form-control" type="number" step="0.1" @bind="AlertSettings.AnomalyStdDev" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="anomaly-min-delta">@Language.T("최소 변화량", "Minimum change")</label>
-                            <input id="anomaly-min-delta" class="form-control" type="number" step="0.1" @bind="AlertSettings.AnomalyMinDelta" />
-                        </div>
-                        <div class="col-12 col-md-2">
-                            <label class="form-label" for="anomaly-cooldown-minutes">@Language.T("이상 징후 알림 대기(분)", "Anomaly cooldown (min)")</label>
-                            <input id="anomaly-cooldown-minutes" class="form-control" type="number" @bind="AlertSettings.AnomalyCooldownMinutes" />
-                        </div>
-                        <div class="col-12 col-md-3">
-                            <label class="form-label" for="maintenance-window-enabled">@Language.T("점검 시간", "Maintenance window")</label>
-                            <input id="maintenance-window-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.MaintenanceWindowEnabled" />
-                        </div>
-                        <div class="col-12 col-md-3">
-                            <label class="form-label" for="maintenance-window-start">@Language.T("시작", "Start")</label>
-                            <input id="maintenance-window-start" class="form-control" type="time" @bind="MaintenanceWindowStartValue" />
-                        </div>
-                        <div class="col-12 col-md-3">
-                            <label class="form-label" for="maintenance-window-end">@Language.T("종료", "End")</label>
-                            <input id="maintenance-window-end" class="form-control" type="time" @bind="MaintenanceWindowEndValue" />
-                        </div>
-                    </div>
-                    <div class="mt-3 d-flex gap-2">
-                        <button class="btn btn-primary" @onclick="SaveAlertSettings">@Language.T("저장", "Save")</button>
-                        <button class="btn btn-outline-secondary" @onclick="LoadAlertSettings">@Language.T("다시 불러오기", "Reload")</button>
-                    </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="cpu-threshold">CPU %</label>
+                    <input id="cpu-threshold" class="form-control" type="number" @bind="AlertSettings.CpuThreshold" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="cpu-duration-minutes">@Language.T("CPU 임계값 유지 시간(분)", "CPU duration (min)")</label>
+                    <input id="cpu-duration-minutes" class="form-control" type="number" @bind="AlertSettings.CpuDurationMinutes" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="memory-threshold">@Language.T("메모리 %", "Memory %")</label>
+                    <input id="memory-threshold" class="form-control" type="number" @bind="AlertSettings.RamThreshold" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="disk-threshold">@Language.T("디스크 %", "Disk %")</label>
+                    <input id="disk-threshold" class="form-control" type="number" @bind="AlertSettings.DiskThreshold" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="alert-cooldown-minutes">@Language.T("재알림 대기(분)", "Alert cooldown (min)")</label>
+                    <input id="alert-cooldown-minutes" class="form-control" type="number" @bind="AlertSettings.CooldownMinutes" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="recovery-enabled">@Language.T("복구 알림", "Recovery alerts")</label>
+                    <input id="recovery-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.RecoveryEnabled" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="recovery-cooldown-minutes">@Language.T("복구 알림 대기(분)", "Recovery cooldown (min)")</label>
+                    <input id="recovery-cooldown-minutes" class="form-control" type="number" @bind="AlertSettings.RecoveryCooldownMinutes" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="anomaly-enabled">@Language.T("이상 징후 감지", "Anomaly detection")</label>
+                    <input id="anomaly-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.AnomalyEnabled" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="anomaly-window">@Language.T("분석 구간", "Analysis window")</label>
+                    <input id="anomaly-window" class="form-control" type="number" @bind="AlertSettings.AnomalyWindow" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="anomaly-std-dev">@Language.T("표준편차", "Std. deviation")</label>
+                    <input id="anomaly-std-dev" class="form-control" type="number" step="0.1" @bind="AlertSettings.AnomalyStdDev" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="anomaly-min-delta">@Language.T("최소 변화량", "Minimum change")</label>
+                    <input id="anomaly-min-delta" class="form-control" type="number" step="0.1" @bind="AlertSettings.AnomalyMinDelta" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="anomaly-cooldown-minutes">@Language.T("이상 징후 알림 대기(분)", "Anomaly cooldown (min)")</label>
+                    <input id="anomaly-cooldown-minutes" class="form-control" type="number" @bind="AlertSettings.AnomalyCooldownMinutes" />
+                </div>
+                <div class="col-12 col-md-3">
+                    <label class="form-label" for="maintenance-window-enabled">@Language.T("점검 시간", "Maintenance window")</label>
+                    <input id="maintenance-window-enabled" type="checkbox" class="form-check-input ms-2" @bind="AlertSettings.MaintenanceWindowEnabled" />
+                </div>
+                <div class="col-12 col-md-3">
+                    <label class="form-label" for="maintenance-window-start">@Language.T("시작", "Start")</label>
+                    <input id="maintenance-window-start" class="form-control" type="time" @bind="MaintenanceWindowStartValue" />
+                </div>
+                <div class="col-12 col-md-3">
+                    <label class="form-label" for="maintenance-window-end">@Language.T("종료", "End")</label>
+                    <input id="maintenance-window-end" class="form-control" type="time" @bind="MaintenanceWindowEndValue" />
                 </div>
             </div>
+            <div class="mt-3 d-flex gap-2">
+                <button class="btn btn-primary" @onclick="SaveAlertSettings">@Language.T("저장", "Save")</button>
+                <button class="btn btn-outline-secondary" @onclick="LoadAlertSettings">@Language.T("다시 불러오기", "Reload")</button>
+            </div>
         </div>
-    }
+    </dialog>
 
     <div class="dashboard-section-heading">
         <div>

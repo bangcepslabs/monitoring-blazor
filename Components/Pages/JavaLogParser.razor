@@ -53,8 +53,8 @@
 
     @{
         var filtered = GetFilteredRows();
-        var levelSummary = GetLevelSummary(filtered);
-        var loggerSummary = GetLoggerSummary(filtered, 8);
+        var levelSummary = JavaLogSummaryBuilder.BuildLevelSummary(filtered);
+        var loggerSummary = JavaLogSummaryBuilder.BuildLoggerSummary(filtered, 8);
         var totalLines = ParsedRows.Count;
     }
 

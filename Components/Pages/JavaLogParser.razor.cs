@@ -90,24 +90,6 @@ public partial class JavaLogParser
         return query.ToList();
     }
 
-    private static List<KeyValuePair<string, int>> GetLevelSummary(List<JavaLogEntry> rows)
-        => rows
-            .GroupBy(x => string.IsNullOrWhiteSpace(x.Level) ? "UNKNOWN" : x.Level.ToUpperInvariant())
-            .Select(g => new KeyValuePair<string, int>(g.Key, g.Count()))
-            .OrderByDescending(x => x.Value)
-            .ThenBy(x => x.Key)
-            .ToList();
-
-    private static List<KeyValuePair<string, int>> GetLoggerSummary(List<JavaLogEntry> rows, int take)
-        => rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.Logger))
-            .GroupBy(x => x.Logger)
-            .Select(g => new KeyValuePair<string, int>(g.Key, g.Count()))
-            .OrderByDescending(x => x.Value)
-            .ThenBy(x => x.Key)
-            .Take(take)
-            .ToList();
-
     private static string GetLevelBadgeClass(string? level)
     {
         return (level ?? string.Empty).ToUpperInvariant() switch

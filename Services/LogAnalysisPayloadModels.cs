@@ -34,14 +34,6 @@ internal sealed record ErrorIpItem(string Ip, int Count403, int Count404, int Co
 
 internal sealed record SuspiciousQueryItem(string QueryString, int Count, IReadOnlyList<string> Reasons);
 
-internal sealed record BotSummary(
-    int SearchEngineRequestCount,
-    int AiRequestCount,
-    int CrawlerRequestCount,
-    IReadOnlyList<BotItem> Breakdown);
-
-internal sealed record BotItem(string Name, string Category, int Count);
-
 internal sealed record BotMatch(string Name, string Category);
 
 internal sealed record ScoredIpItem(

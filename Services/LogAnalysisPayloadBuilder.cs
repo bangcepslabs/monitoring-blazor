@@ -464,29 +464,6 @@ internal sealed class LogAnalysisPayloadBuilder
         return suspiciousEntries;
     }
 
-    private static BotSummary GetBotSummary(List<ParsedLogRow> rows, int take)
-    {
-        var matches = rows
-            .Select(row => LogAnalysisBotClassifier.Classify(row.UserAgent))
-            .Where(match => match is not null)
-            .Select(match => match!)
-            .ToList();
-
-        var breakdown = matches
-            .GroupBy(x => new { x.Name, x.Category })
-            .Select(g => new BotItem(g.Key.Name, g.Key.Category, g.Count()))
-            .OrderByDescending(x => x.Count)
-            .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
-            .Take(take)
-            .ToList();
-
-        return new BotSummary(
-            matches.Count(x => string.Equals(x.Category, "search-engine", StringComparison.OrdinalIgnoreCase)),
-            matches.Count(x => string.Equals(x.Category, "ai", StringComparison.OrdinalIgnoreCase)),
-            matches.Count(x => string.Equals(x.Category, "crawler", StringComparison.OrdinalIgnoreCase)),
-            breakdown);
-    }
-
     internal static DateOnly? GetLogDate(List<ParsedLogRow> rows)
     {
         var dates = rows

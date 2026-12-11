@@ -157,5 +157,13 @@
                 </tbody>
             </table>
         </div>
+        @if (summary.IsPreviewTruncated)
+        {
+            <div class="border-top px-3 py-2 small text-muted">
+                @Language.T(
+                    $"전체 필터 결과 {summary.FilteredCount:N0}행 중 처음 {summary.PreviewRows.Count:N0}행만 표시합니다.",
+                    $"Showing the first {summary.PreviewRows.Count:N0} of {summary.FilteredCount:N0} matching rows.")
+            </div>
+        }
     </div>
 </div>

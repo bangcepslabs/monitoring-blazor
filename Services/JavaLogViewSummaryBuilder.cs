@@ -7,7 +7,10 @@ internal sealed record JavaLogViewSummary(
     int UniqueLoggerCount,
     IReadOnlyList<KeyValuePair<string, int>> LevelSummary,
     IReadOnlyList<KeyValuePair<string, int>> LoggerSummary,
-    IReadOnlyList<JavaLogEntry> PreviewRows);
+    IReadOnlyList<JavaLogEntry> PreviewRows)
+{
+    public bool IsPreviewTruncated => FilteredCount > PreviewRows.Count;
+}
 
 internal static class JavaLogViewSummaryBuilder
 {

@@ -28,11 +28,25 @@ public sealed class JavaLogViewSummaryBuilderTests
 
         Assert.Equal(2, result.FilteredCount);
         Assert.Equal(1, result.UniqueLoggerCount);
+        Assert.True(result.IsPreviewTruncated);
         Assert.Equal(new KeyValuePair<string, int>("ERROR", 2), Assert.Single(result.LevelSummary));
         Assert.Equal(2, result.LoggerSummary.Count);
         Assert.Contains(new KeyValuePair<string, int>("alpha", 1), result.LoggerSummary);
         Assert.Contains(new KeyValuePair<string, int>("ALPHA", 1), result.LoggerSummary);
         Assert.Equal("alpha", Assert.Single(result.PreviewRows).Logger);
         Assert.Equal(1, enumerationCount);
+    }
+
+    [Fact]
+    public void Build_MarksPreviewCompleteWhenItContainsEveryFilteredRow()
+    {
+        var result = JavaLogViewSummaryBuilder.Build(
+            [new JavaLogEntry { Level = "INFO", Logger = "alpha" }],
+            levelFilter: null,
+            searchText: null,
+            loggerTake: 8,
+            previewTake: 500);
+
+        Assert.False(result.IsPreviewTruncated);
     }
 }

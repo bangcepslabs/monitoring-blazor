@@ -115,6 +115,26 @@ public sealed class MonitoringSqlServerIntegrationTests
                 authService.VerifyTwoFactorRecoveryCodeAsync(1, recoveryCode));
             Assert.Single(recoveryResults, success => success);
 
+            var alertLookupBarrier = new AlertExistenceLookupBarrier();
+            var alertOptions = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .AddInterceptors(alertLookupBarrier)
+                .Options;
+            var alertFactory = new SqlServerTestDbContextFactory(alertOptions);
+            var alertPersistence = new AlertPersistenceService(
+                alertFactory,
+                NullLogger<AlertPersistenceService>.Instance,
+                new MonitoringHealthState());
+            var duplicateAlert = CreateAlert();
+            var persistenceResults = await Task.WhenAll(
+                alertPersistence.PersistAsync(duplicateAlert, CancellationToken.None),
+                alertPersistence.PersistAsync(duplicateAlert, CancellationToken.None));
+            Assert.All(persistenceResults, Assert.True);
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                Assert.Equal(1, await db.AlertEvents.CountAsync(alert => alert.AlertId == duplicateAlert.PersistenceId));
+            }
+
             await using (var db = await factory.CreateDbContextAsync())
             {
                 var nowUtc = DateTime.UtcNow.AddSeconds(-1);
@@ -287,6 +307,34 @@ public sealed class MonitoringSqlServerIntegrationTests
                     _bothQueriesReached.TrySetResult();
                 }
                 await _bothQueriesReached.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class AlertExistenceLookupBarrier : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _bothQueriesReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrivals;
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("AlertEvents", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Interlocked.Increment(ref _arrivals) == 2)
+                {
+                    _bothQueriesReached.TrySetResult();
+                }
+                if (_arrivals <= 2)
+                {
+                    await _bothQueriesReached.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+                }
             }
 
             return result;

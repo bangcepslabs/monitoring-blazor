@@ -29,6 +29,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Remove="Monitoring.Blazor.SqlServer.Tests\**\*.cs" />
+    <Content Remove="Monitoring.Blazor.SqlServer.Tests\**\*" />
+    <None Remove="Monitoring.Blazor.SqlServer.Tests\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Remove="monitoring-blazor.AppHost\**\*.cs" />
     <Content Remove="monitoring-blazor.AppHost\**\*" />
     <None Remove="monitoring-blazor.AppHost\**\*" />

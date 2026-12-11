@@ -1,0 +1,228 @@
+using System.Net.Http;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Monitoring.Blazor.Models;
+using Monitoring.Blazor.Services;
+using Xunit;
+
+namespace Monitoring.Blazor.SqlServer.Tests;
+
+public sealed class MonitoringSqlServerIntegrationTests
+{
+    [Fact]
+    public async Task ConcurrentSchemaMigrations_AreSerializedAndPersistSessionData()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeIntegration_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .Options;
+            await using (var firstContext = new MonitoringDbContext(options))
+            await using (var secondContext = new MonitoringDbContext(options))
+            {
+                await Task.WhenAll(
+                    MonitoringSchemaMigrator.MigrateAsync(firstContext),
+                    MonitoringSchemaMigrator.MigrateAsync(secondContext));
+            }
+
+            var factory = new SqlServerTestDbContextFactory(options);
+            const string token = "sql-server-integration-session-token";
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                var nowUtc = DateTime.UtcNow;
+                db.Members.Add(new MemberEntity
+                {
+                    UserName = "integration-user",
+                    DisplayName = "Integration User",
+                    PasswordHash = "test-hash",
+                    CreatedUtc = nowUtc,
+                    IsActive = true
+                });
+                await db.SaveChangesAsync();
+                var member = await db.Members.SingleAsync();
+                db.MemberSessions.Add(new MemberSessionEntity
+                {
+                    SessionId = SessionTokenHash.Hash(token),
+                    MemberId = member.Id,
+                    CreatedUtc = nowUtc,
+                    LastSeenUtc = nowUtc,
+                    ExpiresUtc = nowUtc.AddHours(1)
+                });
+                await db.SaveChangesAsync();
+            }
+
+            var validator = new MemberSessionValidator(factory);
+            Assert.True(await validator.IsValidAsync(token, 1));
+
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                var nowUtc = DateTime.UtcNow.AddSeconds(-1);
+                for (var index = 0; index < 5; index++)
+                {
+                    var alert = CreateAlert();
+                    db.AlertNotificationOutbox.Add(new AlertNotificationOutboxEntity
+                    {
+                        AlertId = alert.PersistenceId,
+                        Channel = "Slack",
+                        PayloadJson = JsonSerializer.Serialize(alert),
+                        AttemptCount = 0,
+                        NextAttemptUtc = nowUtc,
+                        CreatedUtc = nowUtc
+                    });
+                }
+                await db.SaveChangesAsync();
+            }
+
+            var parallelSender = new CountingAlertSender();
+            var firstProcessor = CreateOutboxProcessor(factory, parallelSender);
+            var secondProcessor = CreateOutboxProcessor(factory, parallelSender);
+            var processedCounts = await Task.WhenAll(
+                firstProcessor.ProcessDueAsync(CancellationToken.None),
+                secondProcessor.ProcessDueAsync(CancellationToken.None));
+            Assert.Equal(5, processedCounts.Sum());
+            Assert.Equal(5, parallelSender.SendCount);
+
+            var retryAlert = CreateAlert();
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                var nowUtc = DateTime.UtcNow.AddSeconds(-1);
+                db.AlertNotificationOutbox.Add(new AlertNotificationOutboxEntity
+                {
+                    AlertId = retryAlert.PersistenceId,
+                    Channel = "Slack",
+                    PayloadJson = JsonSerializer.Serialize(retryAlert),
+                    AttemptCount = 0,
+                    NextAttemptUtc = nowUtc,
+                    CreatedUtc = nowUtc
+                });
+                await db.SaveChangesAsync();
+            }
+
+            var retryProcessor = CreateOutboxProcessor(factory, new CountingAlertSender(new HttpRequestException("offline")));
+            Assert.Equal(1, await retryProcessor.ProcessDueAsync(CancellationToken.None));
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                var failedDelivery = await db.AlertNotificationOutbox.SingleAsync(item => item.AlertId == retryAlert.PersistenceId);
+                Assert.Equal(1, failedDelivery.AttemptCount);
+                Assert.True(failedDelivery.NextAttemptUtc > DateTime.UtcNow);
+                Assert.NotNull(failedDelivery.LastError);
+                Assert.Null(failedDelivery.LeaseId);
+                Assert.Null(failedDelivery.LockedUntilUtc);
+                failedDelivery.NextAttemptUtc = DateTime.UtcNow.AddSeconds(-1);
+                await db.SaveChangesAsync();
+            }
+
+            var successAfterRetrySender = new CountingAlertSender();
+            var successAfterRetryProcessor = CreateOutboxProcessor(factory, successAfterRetrySender);
+            Assert.Equal(1, await successAfterRetryProcessor.ProcessDueAsync(CancellationToken.None));
+            Assert.Equal(1, successAfterRetrySender.SendCount);
+
+            await using var verificationConnection = new SqlConnection(databaseConnectionString);
+            await verificationConnection.OpenAsync();
+            await using var verificationCommand = verificationConnection.CreateCommand();
+            verificationCommand.CommandText = """
+                SELECT
+                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] IN (1, 2)),
+                    (SELECT COUNT(*) FROM [dbo].[MemberSessions] WHERE [SessionId] = @sessionHash),
+                    (SELECT COUNT(*) FROM [sys].[indexes] WHERE [name] = N'IX_MemberSessions_SessionId' AND [is_unique] = 1),
+                    (SELECT COUNT(*) FROM [dbo].[AlertNotificationOutbox] WHERE [CompletedUtc] IS NOT NULL),
+                    (SELECT COUNT(*) FROM [dbo].[AlertNotificationOutbox] WHERE [LeaseId] IS NOT NULL OR [LockedUntilUtc] IS NOT NULL);
+                """;
+            verificationCommand.Parameters.AddWithValue("@sessionHash", SessionTokenHash.Hash(token));
+            await using var reader = await verificationCommand.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(2, reader.GetInt32(0));
+            Assert.Equal(1, reader.GetInt32(1));
+            Assert.Equal(1, reader.GetInt32(2));
+            Assert.Equal(6, reader.GetInt32(3));
+            Assert.Equal(0, reader.GetInt32(4));
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    private static string GetIsolatedMasterConnectionString()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("OPSEYE_TEST_SQLSERVER_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Set OPSEYE_TEST_SQLSERVER_CONNECTION to the isolated SQL Server test container described in README.md.");
+        }
+
+        var builder = new SqlConnectionStringBuilder(connectionString);
+        var dataSource = builder.DataSource.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)
+            ? builder.DataSource[4..]
+            : builder.DataSource;
+        var endpoint = dataSource.Split(',', 2, StringSplitOptions.TrimEntries);
+        if (endpoint.Length != 2 ||
+            endpoint[0] is not ("127.0.0.1" or "localhost") ||
+            endpoint[1] != "14331" ||
+            !string.Equals(builder.InitialCatalog, "master", StringComparison.OrdinalIgnoreCase) ||
+            builder.IntegratedSecurity)
+        {
+            throw new InvalidOperationException(
+                "SQL Server integration tests only accept a SQL login to localhost:14331 with Initial Catalog=master.");
+        }
+
+        return builder.ConnectionString;
+    }
+
+    private static async Task ExecuteMasterCommandAsync(string masterConnectionString, string sql)
+    {
+        await using var connection = new SqlConnection(masterConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static AlertMessage CreateAlert() => new(
+        "integration-host", "127.0.0.1", "Windows", "CPU", 95, 80,
+        "CPU threshold exceeded", AlertType.Threshold, DateTime.UtcNow);
+
+    private static AlertNotificationOutboxProcessor CreateOutboxProcessor(
+        IDbContextFactory<MonitoringDbContext> factory,
+        IAlertNotificationSender sender) =>
+        new(factory, sender, NullLogger<AlertNotificationOutboxProcessor>.Instance, new MonitoringHealthState());
+
+    private sealed class CountingAlertSender(Exception? failure = null) : IAlertNotificationSender
+    {
+        private int _sendCount;
+        public int SendCount => Volatile.Read(ref _sendCount);
+        public IReadOnlyList<string> GetConfiguredChannels() => ["Slack"];
+
+        public async Task SendChannelAsync(AlertMessage message, string channel, CancellationToken ct)
+        {
+            Interlocked.Increment(ref _sendCount);
+            await Task.Delay(TimeSpan.FromMilliseconds(25), ct);
+            if (failure is not null)
+            {
+                throw failure;
+            }
+        }
+    }
+
+    private sealed class SqlServerTestDbContextFactory(DbContextOptions<MonitoringDbContext> options)
+        : IDbContextFactory<MonitoringDbContext>
+    {
+        public MonitoringDbContext CreateDbContext() => new(options);
+
+        public Task<MonitoringDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateDbContext());
+    }
+}

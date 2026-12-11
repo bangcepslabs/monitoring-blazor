@@ -58,6 +58,21 @@ Production 설정 파일에는 연결 문자열을 두지 않습니다. 값이 �
 
 DB 초기화가 실패하면 앱은 경고를 기록하고 데이터베이스 기능 없이 계속 실행합니다. `/health/ready`는 DB 연결, 모니터링 워커 상태, Agent API 키 설정을 확인하며 준비되지 않은 경우 HTTP 503을 반환합니다.
 
+SQL Server 스키마 잠금·동시 초기화 통합 테스트는 별도 테스트 프로젝트에서 실행합니다. 전용 컨테이너는 호스트의 `127.0.0.1:14331`에만 바인딩하고 영구 볼륨을 사용하지 않습니다. 테스트는 `master` 연결로 무작위 이름의 테스트 DB만 만들고, 완료 후 해당 DB를 삭제합니다. 운영 또는 다른 개발 DB 연결 문자열은 사용하지 마세요.
+
+PowerShell에서 다음 명령으로 실행합니다.
+
+```powershell
+$env:OPSEYE_TEST_SQLSERVER_PASSWORD = 'OpsEyeTest!2026'
+docker compose -f docker-compose.sqlserver-test.yml up -d --wait
+$env:OPSEYE_TEST_SQLSERVER_CONNECTION = "Server=127.0.0.1,14331;Database=master;User Id=sa;Password=$env:OPSEYE_TEST_SQLSERVER_PASSWORD;TrustServerCertificate=True;Encrypt=False;Connect Timeout=5"
+dotnet test Monitoring.Blazor.SqlServer.Tests\Monitoring.Blazor.SqlServer.Tests.csproj -c Release
+docker compose -f docker-compose.sqlserver-test.yml down
+Remove-Item Env:OPSEYE_TEST_SQLSERVER_CONNECTION, Env:OPSEYE_TEST_SQLSERVER_PASSWORD -ErrorAction SilentlyContinue
+```
+
+기본 `monitoring-blazor.sln` 테스트는 SQL Server 없이 계속 실행할 수 있습니다. SQL Server 통합 테스트는 위의 별도 명령으로 명시적으로 실행합니다.
+
 ## API (요약)
 - `POST /api/monitor/client-message` : 클라이언트 상태 수신
 - `GET /api/monitor/history?hostname=HOST&minutes=60` : 호스트 스냅샷 히스토리

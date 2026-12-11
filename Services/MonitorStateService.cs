@@ -15,7 +15,16 @@ public sealed class MonitorStateService(AlertEvaluator alertEvaluator, Monitorin
 
     public bool TryUpdateClientFromJson(string json)
     {
-        var info = JsonSerializer.Deserialize<MonitoringInfo>(json, _jsonOptions);
+        MonitoringInfo? info;
+        try
+        {
+            info = JsonSerializer.Deserialize<MonitoringInfo>(json, _jsonOptions);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+
         if (info is null || string.IsNullOrWhiteSpace(info.Hostname))
         {
             return false;

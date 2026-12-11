@@ -1,7 +1,13 @@
+using System.Buffers;
+using System.Text;
+using System.Text.Json;
+
 namespace Monitoring.Blazor.Services;
 
 public static class MonitoringAgentEndpointExtensions
 {
+    private const int MaxClientMessageBytes = 64 * 1024;
+
     public static WebApplication MapMonitoringAgentEndpoints(this WebApplication app)
     {
         app.MapGet("/api/monitor/all", (MonitorStateService state) =>
@@ -10,15 +16,20 @@ public static class MonitoringAgentEndpointExtensions
             return Results.Ok(data);
         }).RequireAuthorization();
 
-        app.MapPost("/api/monitor/client-message", async (HttpRequest request, MonitorStateService state) =>
+        app.MapPost("/api/monitor/client-message", async (HttpRequest request, MonitorStateService state, CancellationToken ct) =>
         {
-            using var reader = new StreamReader(request.Body);
-            var json = await reader.ReadToEndAsync();
-            if (string.IsNullOrWhiteSpace(json))
+            var payload = await ReadBoundedPayloadAsync(request, ct);
+            if (payload is null)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+
+            if (payload.Length == 0)
             {
                 return Results.BadRequest("Empty payload.");
             }
 
+            var json = Encoding.UTF8.GetString(payload);
             return state.TryUpdateClientFromJson(json)
                 ? Results.Ok()
                 : Results.BadRequest("Invalid payload.");
@@ -30,6 +41,44 @@ public static class MonitoringAgentEndpointExtensions
             .RequireAuthorization();
 
         return app;
+    }
+
+    private static async Task<byte[]?> ReadBoundedPayloadAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        if (request.ContentLength > MaxClientMessageBytes)
+        {
+            return null;
+        }
+
+        var initialCapacity = (int)Math.Clamp(request.ContentLength ?? 0, 0, MaxClientMessageBytes);
+        await using var payload = new MemoryStream(initialCapacity);
+        var buffer = ArrayPool<byte>.Shared.Rent(8192);
+        try
+        {
+            while (true)
+            {
+                var remaining = MaxClientMessageBytes - (int)payload.Length;
+                var bytesToRead = Math.Min(buffer.Length, remaining + 1);
+                var bytesRead = await request.Body.ReadAsync(buffer.AsMemory(0, bytesToRead), cancellationToken);
+                if (bytesRead == 0)
+                {
+                    break;
+                }
+
+                if (payload.Length + bytesRead > MaxClientMessageBytes)
+                {
+                    return null;
+                }
+
+                await payload.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+            }
+
+            return payload.ToArray();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private static IResult CreateRefreshResponse(MonitorStateService state)

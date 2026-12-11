@@ -74,7 +74,7 @@ Remove-Item Env:OPSEYE_TEST_SQLSERVER_CONNECTION, Env:OPSEYE_TEST_SQLSERVER_PASS
 기본 `monitoring-blazor.sln` 테스트는 SQL Server 없이 계속 실행할 수 있습니다. SQL Server 통합 테스트는 위의 별도 명령으로 명시적으로 실행합니다.
 
 ## API (요약)
-- `POST /api/monitor/client-message` : 클라이언트 상태 수신
+- `POST /api/monitor/client-message` : 클라이언트 상태 수신 (최대 64 KiB, 초과 시 413; 잘못된 JSON은 400)
 - `GET /api/monitor/history?hostname=HOST&minutes=60` : 호스트 스냅샷 히스토리
 - `GET /api/alerts/history?hostname=HOST&take=200` : 알림 히스토리
 - `POST /api/monitor/parse-logs` : IIS 로그 업로드 및 분석/저장

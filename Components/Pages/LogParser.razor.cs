@@ -861,15 +861,14 @@ public partial class LogParser
         try
         {
             var stableSorts = Sorts.Select(sort => new LogRowSort(sort.Column, sort.Ascending)).ToList();
-            WorkspacePageRows = await Task.Run(
-                () => LogWorkspaceStore.GetPageAsync(
-                    WorkspaceId!,
-                    AppliedWorkspaceCriteria,
-                    stableSorts,
-                    CurrentPage,
-                    PageSize,
-                    CancellationToken.None,
-                    WorkspaceOwnerId));
+            WorkspacePageRows = await LogWorkspaceStore.GetPageAsync(
+                WorkspaceId!,
+                AppliedWorkspaceCriteria,
+                stableSorts,
+                CurrentPage,
+                PageSize,
+                CancellationToken.None,
+                WorkspaceOwnerId);
         }
         catch (Exception exception)
         {
@@ -883,7 +882,7 @@ public partial class LogParser
         }
     }
 
-    private Task<(IisLogWorkspaceSummary Summary, List<ParsedLogRow> Rows, int Page)> QueryWorkspacePageAsync(
+    private async Task<(IisLogWorkspaceSummary Summary, List<ParsedLogRow> Rows, int Page)> QueryWorkspacePageAsync(
         string workspaceId,
         IisLogFilterCriteria criteria,
         IReadOnlyList<LogRowSort> sorts,
@@ -893,12 +892,9 @@ public partial class LogParser
     {
         var stableSorts = sorts.Select(sort => new LogRowSort(sort.Column, sort.Ascending)).ToList();
         var requestedPage = Math.Max(1, page);
-        return Task.Run(async () =>
-        {
-            var summary = await LogWorkspaceStore.GetSummaryAsync(workspaceId, criteria, cancellationToken, WorkspaceOwnerId);
-            var rows = await LogWorkspaceStore.GetPageAsync(workspaceId, criteria, stableSorts, requestedPage, pageSize, cancellationToken, WorkspaceOwnerId);
-            return (summary, rows, requestedPage);
-        }, cancellationToken);
+        var summary = await LogWorkspaceStore.GetSummaryAsync(workspaceId, criteria, cancellationToken, WorkspaceOwnerId);
+        var rows = await LogWorkspaceStore.GetPageAsync(workspaceId, criteria, stableSorts, requestedPage, pageSize, cancellationToken, WorkspaceOwnerId);
+        return (summary, rows, requestedPage);
     }
 
     private void ResetPage() => CurrentPage = 1;

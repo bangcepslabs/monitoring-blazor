@@ -203,7 +203,7 @@ public partial class LogParser
             cancellationToken.ThrowIfCancellationRequested();
             if (!IsWorkspaceMode) return;
             ResetPage();
-            await RefreshWorkspacePageAsync();
+            await RefreshWorkspacePageAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -216,7 +216,7 @@ public partial class LogParser
         _workspaceFilterDebouncer.Cancel();
     }
 
-    private async Task RefreshWorkspacePageAsync()
+    private async Task RefreshWorkspacePageAsync(CancellationToken cancellationToken = default)
     {
         if (!IsWorkspaceMode || IsLoadingWorkspacePage) return;
 
@@ -225,7 +225,8 @@ public partial class LogParser
         try
         {
             var criteria = BuildFilterCriteria();
-            var workspaceData = await QueryWorkspacePageAsync(WorkspaceId!, criteria, Sorts, CurrentPage, PageSize, CancellationToken.None);
+            var workspaceData = await QueryWorkspacePageAsync(WorkspaceId!, criteria, Sorts, CurrentPage, PageSize, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             AppliedWorkspaceCriteria = criteria;
             WorkspaceSummary = workspaceData.Summary;
             WorkspaceFilteredCount = WorkspaceSummary.TotalRows;
@@ -233,9 +234,14 @@ public partial class LogParser
             CurrentPage = Math.Clamp(CurrentPage, 1, totalPages);
             if (CurrentPage != workspaceData.Page)
             {
-                workspaceData = await QueryWorkspacePageAsync(WorkspaceId!, criteria, Sorts, CurrentPage, PageSize, CancellationToken.None);
+                workspaceData = await QueryWorkspacePageAsync(WorkspaceId!, criteria, Sorts, CurrentPage, PageSize, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
             }
             WorkspacePageRows = workspaceData.Rows;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // A newer filter value replaced this search.
         }
         catch (Exception exception)
         {
@@ -245,7 +251,10 @@ public partial class LogParser
         finally
         {
             IsLoadingWorkspacePage = false;
-            await InvokeAsync(StateHasChanged);
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
         }
     }
 

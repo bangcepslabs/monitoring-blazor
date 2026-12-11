@@ -60,6 +60,7 @@
 - 로그 파서 두 작업공간 화면의 필터 debounce를 공유 취소 유틸리티로 통합해 취소 토큰 소유권과 폐기 처리를 한곳에서 관리합니다. 페이지별 검색 대기·실행 표시 동작은 유지하고 전체 Release 테스트 206/206을 확인했습니다.
 - 홈 대시보드의 비동기 주기 갱신에서 불필요한 `Task.Run`을 제거하고, 컴포넌트 종료 취소 및 개별 갱신 실패를 처리해 루프가 예외로 종료되지 않도록 보완했습니다. 전체 Release 테스트 207/207 통과.
 - 대량 IIS 로그 화면의 SQLite 페이지·요약 조회, 집계 그룹 수 조회, 집계 저장에서 불필요한 `Task.Run`을 제거했습니다. 모두 비동기 I/O를 직접 기다리도록 정리했고 전체 Release 테스트 207/207 통과.
+- 대량 로그 작업공간에서 새 필터 입력이 들어오면 이전 디바운스 검색의 취소 토큰을 SQLite 요약·페이지 쿼리까지 전달해 오래된 요청과 결과 갱신을 중단하도록 했습니다. 취소 처리 회귀 테스트와 전체 Release 테스트로 확인했습니다.
 - 완료: 회원 관리·인증 책임을 `MemberAuthService`, `MemberAdministrationService`, `MemberAccountRecoveryService`, `MemberSessionService`, `MemberTwoFactorService`로 나눴습니다. SQL Server 중단·복구 검증과 브라우저 스크린리더·반응형 QA가 현재 남은 환경 점검입니다.
 
 ### P2 — 테스트 도구 패치 업데이트

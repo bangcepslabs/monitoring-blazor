@@ -225,9 +225,7 @@ public partial class SettingsPanel
         catch (Exception ex)
         {
             OllamaConnectionSucceeded = false;
-            OllamaConnectionMessage = Language.IsKorean
-                ? $"Ollama 연결 상태를 확인하지 못했습니다. 앱 설정과 서버 로그를 확인하세요. ({ex.Message})"
-                : $"Could not check the Ollama connection. Review the app settings and server logs. ({ex.Message})";
+            OllamaConnectionMessage = FailureMessage(ex, SettingsPanelOperation.OllamaConnection);
         }
         finally
         {
@@ -353,7 +351,7 @@ public partial class SettingsPanel
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = FailureMessage(ex, SettingsPanelOperation.LoadSettings);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -391,7 +389,7 @@ public partial class SettingsPanel
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = FailureMessage(ex, SettingsPanelOperation.SaveSettings);
             await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("설정 저장에 실패했습니다.", "Settings could not be saved."), "danger");
         }
         finally
@@ -411,7 +409,7 @@ public partial class SettingsPanel
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = FailureMessage(ex, SettingsPanelOperation.CreateBackup);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -433,7 +431,7 @@ public partial class SettingsPanel
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = FailureMessage(ex, SettingsPanelOperation.LoadReport);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -469,7 +467,7 @@ public partial class SettingsPanel
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = FailureMessage(ex, SettingsPanelOperation.LogExport);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -501,10 +499,23 @@ public partial class SettingsPanel
 
         try
         {
-            var payload = JsonSerializer.Deserialize<SettingsBackupPayload>(_backupJson);
+            SettingsBackupPayload? payload;
+            try
+            {
+                payload = JsonSerializer.Deserialize<SettingsBackupPayload>(_backupJson);
+            }
+            catch (JsonException)
+            {
+                StatusMessage = SettingsPanelFeedback.InvalidBackupJson(Language);
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+
             if (payload is null)
             {
-                throw new InvalidOperationException(Language.T("올바른 백업 JSON이 아닙니다.", "Invalid backup JSON."));
+                StatusMessage = SettingsPanelFeedback.InvalidBackupJson(Language);
+                await InvokeAsync(StateHasChanged);
+                return;
             }
 
             await SaveJsonAsync("api/settings/restore", payload);
@@ -513,7 +524,7 @@ public partial class SettingsPanel
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = FailureMessage(ex, SettingsPanelOperation.RestoreBackup);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -536,7 +547,7 @@ public partial class SettingsPanel
         }
         catch (Exception ex)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = FailureMessage(ex, SettingsPanelOperation.ReadBackupFile);
         }
 
         await InvokeAsync(StateHasChanged);
@@ -557,6 +568,12 @@ public partial class SettingsPanel
             var detail = string.IsNullOrWhiteSpace(response.Body) ? "no response body" : response.Body.Trim();
             throw new InvalidOperationException($"{endpoint} failed ({response.Status}): {detail}");
         }
+    }
+
+    private string FailureMessage(Exception exception, SettingsPanelOperation operation)
+    {
+        Logger.LogWarning("Settings panel operation {Operation} failed ({ErrorType}).", operation, exception.GetType().Name);
+        return SettingsPanelFeedback.Failure(operation, Language);
     }
 
     private sealed record BrowserApiResponse(bool Ok, int Status, string? Body);

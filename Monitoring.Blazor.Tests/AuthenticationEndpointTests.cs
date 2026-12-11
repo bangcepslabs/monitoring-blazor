@@ -15,6 +15,7 @@ public sealed class AuthenticationEndpointTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.Services.AddScoped<MemberAuthService>();
+        builder.Services.AddScoped<MemberSessionService>();
         builder.Services.AddScoped<MemberTwoFactorService>();
         builder.Services.AddSingleton<IDbContextFactory<MonitoringDbContext>, TestDbContextFactory>();
         builder.Services.AddSingleton<EmailSenderService>();

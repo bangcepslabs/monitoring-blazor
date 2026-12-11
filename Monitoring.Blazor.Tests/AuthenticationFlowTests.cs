@@ -18,6 +18,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
 {
     private TestDbContextFactory _dbFactory = null!;
     private MemberAuthService _auth = null!;
+    private MemberSessionService _sessions = null!;
     private MemberTwoFactorService _twoFactor = null!;
     private string _dataDirectory = null!;
 
@@ -46,6 +47,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         var passwordResetEmailOutboxService = new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider());
         var audit = new AuditLogService(_dbFactory, httpAccessor, NullLogger<AuditLogService>.Instance);
         _twoFactor = new MemberTwoFactorService(_dbFactory, dataProtectionProvider, audit);
+        _sessions = new MemberSessionService(_dbFactory, httpAccessor, audit);
         _auth = new MemberAuthService(
             _dbFactory,
             new PasswordHasher<MemberEntity>(),
@@ -83,7 +85,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     {
         var member = await _auth.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");
 
-        var token = await _auth.CreateSessionAsync(member, rememberMe: false);
+        var token = await _sessions.CreateSessionAsync(member, rememberMe: false);
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var session = await db.MemberSessions.SingleAsync();
@@ -95,11 +97,11 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     public async Task RevokeOtherSessionsAsync_KeepsCurrentSessionActive()
     {
         var member = await _auth.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");
-        var currentToken = await _auth.CreateSessionAsync(member, rememberMe: false);
-        await _auth.CreateSessionAsync(member, rememberMe: false);
-        await _auth.CreateSessionAsync(member, rememberMe: false);
+        var currentToken = await _sessions.CreateSessionAsync(member, rememberMe: false);
+        await _sessions.CreateSessionAsync(member, rememberMe: false);
+        await _sessions.CreateSessionAsync(member, rememberMe: false);
 
-        await _auth.RevokeOtherSessionsAsync(member.Id, currentToken);
+        await _sessions.RevokeOtherSessionsAsync(member.Id, currentToken);
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var sessions = await db.MemberSessions.OrderBy(session => session.Id).ToListAsync();

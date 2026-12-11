@@ -22,7 +22,7 @@ app.MapPost("/auth/bootstrap", async (HttpRequest request, HttpContext context, 
     return result;
 }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
-app.MapPost("/auth/login", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, IDbContextFactory<MonitoringDbContext> dbFactory, SecuritySettingsRepository securitySettingsRepository, IConfiguration configuration, CancellationToken ct) =>
+app.MapPost("/auth/login", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberSessionService memberSessions, IDbContextFactory<MonitoringDbContext> dbFactory, SecuritySettingsRepository securitySettingsRepository, IConfiguration configuration, CancellationToken ct) =>
 {
     if (!request.HasFormContentType)
     {
@@ -60,14 +60,14 @@ app.MapPost("/auth/login", async (HttpRequest request, HttpContext context, Memb
         return Results.Redirect($"/two-factor?returnUrl={Uri.EscapeDataString(returnUrl)}");
     }
 
-    var sessionId = await memberAuth.CreateSessionAsync(loginResult.Member, rememberMe, ct);
+    var sessionId = await memberSessions.CreateSessionAsync(loginResult.Member, rememberMe, ct);
     await SignInMemberAsync(context, loginResult.Member, rememberMe, sessionId);
     await memberAuth.UpdateLastLoginUtcAsync(loginResult.Member.Id, DateTime.UtcNow, ct);
     await WriteMemberAuditAsync(dbFactory, loginResult.Member.UserName, loginResult.Member.UserName, "login", true, rememberMe ? "remember me" : "session", ct);
     return Results.Redirect(returnUrl);
 }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
-app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberTwoFactorService twoFactor, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
+app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberSessionService memberSessions, MemberTwoFactorService twoFactor, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
 {
     if (!request.HasFormContentType)
     {
@@ -101,7 +101,7 @@ app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context,
         return Results.Redirect("/login?error=invalid");
     }
 
-    var sessionId = await memberAuth.CreateSessionAsync(member, rememberMe, ct);
+    var sessionId = await memberSessions.CreateSessionAsync(member, rememberMe, ct);
     await SignInMemberAsync(context, member, rememberMe, sessionId);
     await memberAuth.UpdateLastLoginUtcAsync(member.Id, DateTime.UtcNow, ct);
     context.Session.Remove(PendingTwoFactorMemberIdKey);

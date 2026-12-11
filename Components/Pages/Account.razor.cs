@@ -227,7 +227,7 @@ public partial class Account
 
         try
         {
-            await MemberAuthService.RevokeSessionAsync(_currentMember.Id, sessionRecordId, "revoked by user");
+            await MemberSessionService.RevokeSessionAsync(_currentMember.Id, sessionRecordId, "revoked by user");
             await LoadSecurityStateAsync();
             SetSuccess(Language.T("세션을 해지했습니다.", "The session has been revoked."));
         }
@@ -246,7 +246,7 @@ public partial class Account
 
         try
         {
-            await MemberAuthService.RevokeOtherSessionsAsync(_currentMember.Id, _currentSessionId, "revoked by user");
+            await MemberSessionService.RevokeOtherSessionsAsync(_currentMember.Id, _currentSessionId, "revoked by user");
             await LoadSecurityStateAsync();
             SetSuccess(Language.T("다른 세션을 모두 해지했습니다.", "All other sessions have been revoked."));
         }
@@ -292,7 +292,7 @@ public partial class Account
         }
 
         _sessions.Clear();
-        _sessions.AddRange(await MemberAuthService.GetActiveSessionsAsync(_currentMember.Id, _currentSessionId));
+        _sessions.AddRange(await MemberSessionService.GetActiveSessionsAsync(_currentMember.Id, _currentSessionId));
     }
 
     private async Task ReloadCurrentMemberAsync()

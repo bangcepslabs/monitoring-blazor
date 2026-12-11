@@ -1,0 +1,136 @@
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using Monitoring.Blazor.Models;
+
+namespace Monitoring.Blazor.Services;
+
+public sealed class MemberSessionService(
+    IDbContextFactory<MonitoringDbContext> dbFactory,
+    IHttpContextAccessor httpContextAccessor,
+    AuditLogService auditLogService)
+{
+    private static readonly TimeSpan DefaultSessionDuration = TimeSpan.FromHours(8);
+    private static readonly TimeSpan PersistentSessionDuration = TimeSpan.FromDays(30);
+
+    public async Task<string> CreateSessionAsync(MemberEntity member, bool rememberMe, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var sessionId = GenerateSessionId();
+        var nowUtc = DateTime.UtcNow;
+        var expiresUtc = nowUtc.Add(rememberMe ? PersistentSessionDuration : DefaultSessionDuration);
+
+        db.MemberSessions.Add(new MemberSessionEntity
+        {
+            SessionId = SessionTokenHash.Hash(sessionId),
+            MemberId = member.Id,
+            IpAddress = httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString(),
+            UserAgent = httpContextAccessor.HttpContext?.Request.Headers.UserAgent.ToString(),
+            IsPersistent = rememberMe,
+            CreatedUtc = nowUtc,
+            LastSeenUtc = nowUtc,
+            ExpiresUtc = expiresUtc
+        });
+        await db.SaveChangesAsync(ct);
+        return sessionId;
+    }
+
+    public async Task<List<MemberSessionSummary>> GetActiveSessionsAsync(long memberId, string? currentSessionToken, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var nowUtc = DateTime.UtcNow;
+        var sessions = await db.MemberSessions
+            .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc)
+            .OrderByDescending(x => x.LastSeenUtc)
+            .ToListAsync(ct);
+
+        var currentSessionHash = string.IsNullOrWhiteSpace(currentSessionToken)
+            ? null
+            : SessionTokenHash.Hash(currentSessionToken);
+        return sessions.Select(session => new MemberSessionSummary(
+            session.Id,
+            session.CreatedUtc,
+            session.LastSeenUtc,
+            session.ExpiresUtc,
+            session.IpAddress,
+            session.RevokedUtc,
+            currentSessionHash is not null && (session.SessionId == currentSessionHash || session.SessionId == currentSessionToken)))
+            .ToList();
+    }
+
+    public async Task RevokeSessionAsync(long memberId, long sessionRecordId, string reason, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var session = await db.MemberSessions.FirstOrDefaultAsync(x => x.Id == sessionRecordId && x.MemberId == memberId, ct);
+        if (session is null)
+        {
+            return;
+        }
+
+        session.RevokedUtc = DateTime.UtcNow;
+        session.RevokeReason = string.IsNullOrWhiteSpace(reason) ? "revoked" : reason.Trim();
+        await db.SaveChangesAsync(ct);
+        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
+        if (member is not null)
+        {
+            await auditLogService.WriteAsync("session_revoke", member.UserName, true, session.RevokeReason, ct);
+        }
+    }
+
+    public async Task RevokeOtherSessionsAsync(long memberId, string? currentSessionToken, string reason = "revoked other sessions", CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(currentSessionToken))
+        {
+            return;
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var nowUtc = DateTime.UtcNow;
+        var currentSessionHash = SessionTokenHash.Hash(currentSessionToken);
+        var sessions = await db.MemberSessions
+            .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc &&
+                        x.SessionId != currentSessionHash && x.SessionId != currentSessionToken)
+            .ToListAsync(ct);
+
+        foreach (var session in sessions)
+        {
+            session.RevokedUtc = nowUtc;
+            session.RevokeReason = reason;
+        }
+
+        await db.SaveChangesAsync(ct);
+        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
+        if (member is not null)
+        {
+            await auditLogService.WriteAsync("session_revoke_others", member.UserName, true, reason, ct);
+        }
+    }
+
+    public async Task RevokeAllSessionsAsync(long memberId, string reason = "revoked all", CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var nowUtc = DateTime.UtcNow;
+        var sessions = await db.MemberSessions
+            .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc)
+            .ToListAsync(ct);
+
+        foreach (var session in sessions)
+        {
+            session.RevokedUtc = nowUtc;
+            session.RevokeReason = reason;
+        }
+
+        await db.SaveChangesAsync(ct);
+        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
+        if (member is not null)
+        {
+            await auditLogService.WriteAsync("session_revoke_all", member.UserName, true, reason, ct);
+        }
+    }
+
+    private static string GenerateSessionId()
+    {
+        Span<byte> bytes = stackalloc byte[32];
+        RandomNumberGenerator.Fill(bytes);
+        return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+}

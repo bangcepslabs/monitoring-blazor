@@ -151,6 +151,7 @@ builder.Services.AddSingleton<SettingsBackupArchiveService>();
 builder.Services.AddScoped<DataHealthCleanupService>();
 builder.Services.AddSingleton<IPasswordHasher<MemberEntity>, PasswordHasher<MemberEntity>>();
 builder.Services.AddScoped<MemberAuthService>();
+builder.Services.AddScoped<MemberSessionService>();
 builder.Services.AddScoped<MemberTwoFactorService>();
 builder.Services.AddScoped<MemberSessionValidator>();
 builder.Services.AddDbContextFactory<MonitoringDbContext>(options =>

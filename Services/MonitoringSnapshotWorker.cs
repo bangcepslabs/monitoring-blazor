@@ -35,6 +35,7 @@ public sealed class MonitoringSnapshotWorker(
             }
             catch (Exception ex)
             {
+                queue.RecordPersistenceFailure(batch.Count);
                 logger.LogWarning(ex, "Failed to persist a batch of {SnapshotCount} monitoring snapshots.", batch.Count);
                 healthState.MarkFailure("snapshot-persistence", ex);
             }

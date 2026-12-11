@@ -10,6 +10,7 @@ public sealed class MonitoringSnapshotQueue
     public const int BufferCapacity = 5_000;
 
     private long _droppedCount;
+    private long _persistenceFailureCount;
 
     private readonly Channel<MonitoringSnapshotQueueItem> _channel;
 
@@ -33,4 +34,12 @@ public sealed class MonitoringSnapshotQueue
     public int PendingCount => _channel.Reader.Count;
 
     public long DroppedCount => Interlocked.Read(ref _droppedCount);
+
+    public long PersistenceFailureCount => Interlocked.Read(ref _persistenceFailureCount);
+
+    public void RecordPersistenceFailure(int snapshotCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(snapshotCount);
+        Interlocked.Add(ref _persistenceFailureCount, snapshotCount);
+    }
 }

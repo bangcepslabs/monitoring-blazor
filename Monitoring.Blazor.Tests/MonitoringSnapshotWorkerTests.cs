@@ -10,6 +10,36 @@ namespace Monitoring.Blazor.Tests;
 public sealed class MonitoringSnapshotWorkerTests
 {
     [Fact]
+    public async Task ExecuteAsync_WhenPersistenceFails_CountsSamplesLostFromTheQueue()
+    {
+        var queue = new MonitoringSnapshotQueue();
+        Assert.True(queue.Enqueue(new MonitoringInfo { Hostname = "node-1" }, DateTime.UtcNow));
+        var healthState = new MonitoringHealthState();
+        var worker = new MonitoringSnapshotWorker(
+            queue,
+            new FailingDbContextFactory(),
+            NullLogger<MonitoringSnapshotWorker>.Instance,
+            healthState);
+
+        await worker.StartAsync(CancellationToken.None);
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            while (queue.PersistenceFailureCount == 0)
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(1, queue.PersistenceFailureCount);
+        Assert.NotNull(healthState.Get("snapshot-persistence").LastFailureUtc);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_PersistsCollectionTimeInsteadOfQueueDrainTime()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -59,6 +89,17 @@ public sealed class MonitoringSnapshotWorkerTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(CreateDbContext());
+        }
+    }
+
+    private sealed class FailingDbContextFactory : IDbContextFactory<MonitoringDbContext>
+    {
+        public MonitoringDbContext CreateDbContext() => throw new InvalidOperationException("Database unavailable.");
+
+        public Task<MonitoringDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Database unavailable.");
         }
     }
 }

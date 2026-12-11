@@ -67,6 +67,9 @@
                         <div class="small @(SnapshotQueue.DroppedCount > 0 ? "text-warning" : "text-secondary")">
                             @Language.T("누적 폐기", "Dropped total") @SnapshotQueue.DroppedCount.ToString("N0")
                         </div>
+                        <div class="small @(SnapshotQueue.PersistenceFailureCount > 0 ? "text-danger" : "text-secondary")">
+                            @Language.T("저장 실패 샘플", "Persistence failed") @SnapshotQueue.PersistenceFailureCount.ToString("N0")
+                        </div>
                     </div>
                     @if (StaleHosts.Count > 0)
                     {

@@ -18,11 +18,6 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="alternate icon" type="image/png" href="favicon.png" />
 
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />    
-    <style>
-        /* 2. 지도가 표시될 영역의 높이 설정 */
-        #map { height: 500px; width: 100%; }
-    </style>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 
@@ -42,27 +37,7 @@
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["js/monitoring-charts.js"]"></script>
 
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script>
-        // index.html 또는 App.razor 내부 스크립트
-        window.maps = {}; // 지도 객체를 저장할 전역 변수
 
-        window.setupMap = (elementId, lat, lng) => {
-            // 이미 해당 ID로 지도가 존재한다면 삭제 후 다시 생성 (또는 그냥 리턴)
-            if (window.maps[elementId]) {
-                window.maps[elementId].remove();
-            }
-
-            var map = L.map(elementId).setView([lat, lng], 13);
-            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; OpenStreetMap'
-            }).addTo(map);
-            
-            L.marker([lat, lng]).addTo(map);
-            
-            window.maps[elementId] = map; // 생성된 객체 보관
-        };
-    </script>
 </body>
 
 </html>

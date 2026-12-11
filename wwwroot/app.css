@@ -1180,3 +1180,7 @@ textarea.form-control { min-height: 7rem; }
     transition-duration: 0.01ms !important;
   }
 }
+.ip-map {
+    height: 500px;
+    width: 100%;
+}

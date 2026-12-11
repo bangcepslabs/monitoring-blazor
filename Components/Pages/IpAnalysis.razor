@@ -1,5 +1,6 @@
 @page "/ip-analysis"
 @attribute [Authorize]
+@implements IAsyncDisposable
 @using System.Globalization
 @using System.Net
 @using System.IO.Compression
@@ -350,6 +351,7 @@ else if (BatchResults.Count > 0)
     private IpAnalysisTab ActiveTab { get; set; } = IpAnalysisTab.Single;
     private DateTimeOffset? _lastBatchAnalyzeUtc;
     private bool _mapInitializationPending;
+    private IJSObjectReference? _mapModule;
 
     private string DisplayIp => ipResult?.Ip ?? "-";
     private string LocationSummary
@@ -473,7 +475,23 @@ else if (BatchResults.Count > 0)
         }
 
         _mapInitializationPending = false;
-        await JSRuntime.InvokeVoidAsync("setupMap", "map", ipResult.Lat, ipResult.Lon);
+        _mapModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/ip-analysis-map.js");
+        await _mapModule.InvokeVoidAsync("setupMap", "map", ipResult.Lat, ipResult.Lon);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_mapModule is null) return;
+
+        try
+        {
+            await _mapModule.InvokeVoidAsync("removeMap", "map");
+            await _mapModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser circuit may close before the module can be released.
+        }
     }
 
     private async Task AnalyzeBatchAsync()

@@ -195,13 +195,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.Use(async (context, next) =>
-{
-    context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
-    context.Response.Headers.TryAdd("X-Frame-Options", "SAMEORIGIN");
-    context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
-    await next();
-});
+app.UseMiddleware<SecurityHeadersMiddleware>();
 
 app.MapMonitoringHealthEndpoints();
 

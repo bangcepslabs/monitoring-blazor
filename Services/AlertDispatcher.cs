@@ -43,5 +43,7 @@ public sealed class AlertDispatcher
 
     public long DroppedCount => Interlocked.Read(ref _droppedCount);
 
+    public int QueuedCount => _channel.Reader.Count;
+
     public ChannelReader<AlertMessage> Reader => _channel.Reader;
 }

@@ -23,7 +23,7 @@ public sealed class AlertDispatcherTests
 
         Assert.True(dispatcher.Reader.TryRead(out var firstRead));
         Assert.Equal(first, firstRead);
-        Assert.Equal(AlertDispatcher.Capacity - 1, dispatcher.Reader.Count);
+        Assert.Equal(AlertDispatcher.Capacity - 1, dispatcher.QueuedCount);
     }
 
     [Fact]
@@ -41,6 +41,7 @@ public sealed class AlertDispatcherTests
         Assert.True(dispatcher.Reader.TryRead(out var secondRead));
         Assert.Equal(first, firstRead);
         Assert.Equal(second, secondRead);
+        Assert.Equal(0, dispatcher.QueuedCount);
     }
 
     private static AlertMessage CreateMessage(string hostname) => new(

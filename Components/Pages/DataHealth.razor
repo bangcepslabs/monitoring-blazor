@@ -9,6 +9,7 @@
 @inject ApiMetricsState ApiMetricsState
 @inject MonitoringHealthState MonitoringHealthState
 @inject MonitorStateService MonitorState
+@inject AlertDispatcher AlertDispatcher
 
 <PageTitle>OpsEye | @Language.T("데이터 상태", "Data health")</PageTitle>
 
@@ -45,6 +46,17 @@
                                 </div>
                             </div>
                         }
+                        <div class="col-12 col-md-4">
+                            <div class="border rounded p-3 h-100">
+                                <div class="fw-semibold">@Language.T("알림 큐", "Alert queue")</div>
+                                <div class="small text-secondary">
+                                    @Language.T("대기 중", "Queued") @AlertDispatcher.QueuedCount / @AlertDispatcher.Capacity
+                                </div>
+                                <div class="small @(AlertDispatcher.DroppedCount > 0 ? "text-warning" : "text-secondary")">
+                                    @Language.T("거절 누계", "Dropped total") @AlertDispatcher.DroppedCount.ToString("N0")
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     @if (StaleHosts.Count > 0)
                     {

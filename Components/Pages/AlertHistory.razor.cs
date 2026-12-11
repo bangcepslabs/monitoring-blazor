@@ -7,8 +7,9 @@ using Monitoring.Blazor.Services;
 
 namespace Monitoring.Blazor.Components.Pages;
 
-public partial class AlertHistory
+public partial class AlertHistory : IDisposable
 {
+    private readonly AsyncDebouncer _filterDebouncer = new(TimeSpan.FromMilliseconds(250));
     private readonly List<AlertMessage> _alerts = [];
     private string _searchText = string.Empty;
     private string _hostFilter = string.Empty;
@@ -28,6 +29,7 @@ public partial class AlertHistory
     private int RecoveryCount => _recoveryCount;
     private int AnomalyCount => _anomalyCount;
     private bool _preferencesLoaded;
+    private long _reloadSequence;
     private const string SearchKey = "alertHistory.searchText";
     private const string HostKey = "alertHistory.hostFilter";
     private const string TypeKey = "alertHistory.typeFilter";
@@ -43,11 +45,7 @@ public partial class AlertHistory
         {
             _searchText = value;
             _currentPage = 1;
-            if (_preferencesLoaded)
-            {
-                _ = PersistPreferencesAsync();
-                _ = ReloadAsync(false);
-            }
+            QueueFilterUpdate();
         }
     }
 
@@ -58,7 +56,7 @@ public partial class AlertHistory
         {
             _hostFilter = value;
             _currentPage = 1;
-            if (_preferencesLoaded) { _ = PersistPreferencesAsync(); _ = ReloadAsync(false); }
+            QueueFilterUpdate();
         }
     }
 
@@ -69,7 +67,7 @@ public partial class AlertHistory
         {
             _typeFilter = value;
             _currentPage = 1;
-            if (_preferencesLoaded) { _ = PersistPreferencesAsync(); _ = ReloadAsync(false); }
+            QueueFilterUpdate();
         }
     }
 
@@ -80,11 +78,7 @@ public partial class AlertHistory
         {
             _statusFilter = value;
             _currentPage = 1;
-            if (_preferencesLoaded)
-            {
-                _ = PersistPreferencesAsync();
-                _ = ReloadAsync(false);
-            }
+            QueueFilterUpdate();
         }
     }
 
@@ -95,7 +89,7 @@ public partial class AlertHistory
         {
             _fromDate = value;
             _currentPage = 1;
-            if (_preferencesLoaded) { _ = PersistPreferencesAsync(); _ = ReloadAsync(false); }
+            QueueFilterUpdate();
         }
     }
 
@@ -106,7 +100,7 @@ public partial class AlertHistory
         {
             _toDate = value;
             _currentPage = 1;
-            if (_preferencesLoaded) { _ = PersistPreferencesAsync(); _ = ReloadAsync(false); }
+            QueueFilterUpdate();
         }
     }
 
@@ -117,7 +111,7 @@ public partial class AlertHistory
         {
             _pageSize = value is 10 or 30 or 50 or 100 ? value : 30;
             _currentPage = 1;
-            if (_preferencesLoaded) { _ = PersistPreferencesAsync(); _ = ReloadAsync(false); }
+            QueueFilterUpdate();
         }
     }
 
@@ -151,9 +145,12 @@ public partial class AlertHistory
         await InvokeAsync(StateHasChanged);
     }
 
-    private async Task ReloadAsync(bool resetPage = true)
+    private async Task ReloadAsync(bool resetPage = true, CancellationToken cancellationToken = default)
     {
-        await using var db = await DbFactory.CreateDbContextAsync();
+        var reloadSequence = Interlocked.Increment(ref _reloadSequence);
+        var pageSize = _pageSize;
+        var requestedPage = resetPage ? 1 : _currentPage;
+        await using var db = await DbFactory.CreateDbContextAsync(cancellationToken);
         var query = db.AlertEvents.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(_searchText))
         {
@@ -167,21 +164,61 @@ public partial class AlertHistory
         if (_statusFilter == "acknowledged") query = query.Where(x => x.AcknowledgedUtc != null);
         if (_statusFilter == "open") query = query.Where(x => x.AcknowledgedUtc == null);
 
-        _totalAlertCount = await query.CountAsync();
-        _thresholdCount = await query.CountAsync(x => x.Type == AlertType.Threshold);
-        _recoveryCount = await query.CountAsync(x => x.Type == AlertType.Recovery);
-        _anomalyCount = await query.CountAsync(x => x.Type == AlertType.Anomaly);
-        if (resetPage) _currentPage = 1;
-        _currentPage = Math.Min(_currentPage, TotalPages);
-        _alerts.Clear();
-        _alerts.AddRange(await db.AlertEvents
+        var totalAlertCount = await query.CountAsync(cancellationToken);
+        var thresholdCount = await query.CountAsync(x => x.Type == AlertType.Threshold, cancellationToken);
+        var recoveryCount = await query.CountAsync(x => x.Type == AlertType.Recovery, cancellationToken);
+        var anomalyCount = await query.CountAsync(x => x.Type == AlertType.Anomaly, cancellationToken);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalAlertCount / (double)pageSize));
+        var currentPage = Math.Min(requestedPage, totalPages);
+        var alerts = await db.AlertEvents
             .Where(x => query.Select(y => y.Id).Contains(x.Id))
             .OrderByDescending(x => x.TimestampUtc)
-            .Skip((_currentPage - 1) * _pageSize)
-            .Take(_pageSize)
+            .Skip((currentPage - 1) * pageSize)
+            .Take(pageSize)
             .Select(x => new AlertMessage(x.Hostname, x.Ip, x.Os, x.Metric, x.Value, x.Threshold, x.Message, x.Type, x.TimestampUtc, x.Id, x.AcknowledgedUtc, x.AcknowledgedBy))
-            .ToListAsync());
+            .ToListAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (reloadSequence != Interlocked.Read(ref _reloadSequence))
+        {
+            return;
+        }
+
+        _totalAlertCount = totalAlertCount;
+        _thresholdCount = thresholdCount;
+        _recoveryCount = recoveryCount;
+        _anomalyCount = anomalyCount;
+        _currentPage = currentPage;
+        _alerts.Clear();
+        _alerts.AddRange(alerts);
         await InvokeAsync(StateHasChanged);
+    }
+
+    private void QueueFilterUpdate()
+    {
+        if (!_preferencesLoaded)
+        {
+            return;
+        }
+
+        Interlocked.Increment(ref _reloadSequence);
+        _ = _filterDebouncer.ScheduleAsync(ApplyFilterUpdateAsync);
+    }
+
+    private async Task ApplyFilterUpdateAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await PersistPreferencesAsync(cancellationToken);
+            await ReloadAsync(resetPage: false, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // A newer filter value replaced this pending update.
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Alert history filter update failed ({ErrorType}).", exception.GetType().Name);
+        }
     }
 
     private void ClearFilters()
@@ -195,26 +232,37 @@ public partial class AlertHistory
         _currentPage = 1;
         if (_preferencesLoaded)
         {
-            _ = PersistPreferencesAsync();
-            _ = ReloadAsync(false);
+            QueueFilterUpdate();
         }
     }
 
-    private void PreviousPage()
+    private async Task PreviousPage()
     {
         if (_currentPage > 1)
         {
             _currentPage--;
-            _ = ReloadAsync(false);
+            var pendingFilterUpdate = _filterDebouncer.IsPending;
+            _filterDebouncer.Cancel();
+            if (pendingFilterUpdate)
+            {
+                await PersistPreferencesAsync();
+            }
+            await ReloadAsync(false);
         }
     }
 
-    private void NextPage()
+    private async Task NextPage()
     {
         if (_currentPage < TotalPages)
         {
             _currentPage++;
-            _ = ReloadAsync(false);
+            var pendingFilterUpdate = _filterDebouncer.IsPending;
+            _filterDebouncer.Cancel();
+            if (pendingFilterUpdate)
+            {
+                await PersistPreferencesAsync();
+            }
+            await ReloadAsync(false);
         }
     }
 
@@ -231,17 +279,21 @@ public partial class AlertHistory
         _currentPage = 1;
     }
 
-    private async Task PersistPreferencesAsync()
+    private async Task PersistPreferencesAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            await JS.InvokeVoidAsync("monitorSettings.set", SearchKey, _searchText);
-            await JS.InvokeVoidAsync("monitorSettings.set", HostKey, _hostFilter);
-            await JS.InvokeVoidAsync("monitorSettings.set", TypeKey, _typeFilter);
-            await JS.InvokeVoidAsync("monitorSettings.set", StatusKey, _statusFilter);
-            await JS.InvokeVoidAsync("monitorSettings.set", FromDateKey, _fromDate?.ToString("yyyy-MM-dd"));
-            await JS.InvokeVoidAsync("monitorSettings.set", ToDateKey, _toDate?.ToString("yyyy-MM-dd"));
-            await JS.InvokeVoidAsync("monitorSettings.set", PageSizeKey, _pageSize);
+            await JS.InvokeVoidAsync("monitorSettings.set", cancellationToken, SearchKey, _searchText);
+            await JS.InvokeVoidAsync("monitorSettings.set", cancellationToken, HostKey, _hostFilter);
+            await JS.InvokeVoidAsync("monitorSettings.set", cancellationToken, TypeKey, _typeFilter);
+            await JS.InvokeVoidAsync("monitorSettings.set", cancellationToken, StatusKey, _statusFilter);
+            await JS.InvokeVoidAsync("monitorSettings.set", cancellationToken, FromDateKey, _fromDate?.ToString("yyyy-MM-dd"));
+            await JS.InvokeVoidAsync("monitorSettings.set", cancellationToken, ToDateKey, _toDate?.ToString("yyyy-MM-dd"));
+            await JS.InvokeVoidAsync("monitorSettings.set", cancellationToken, PageSizeKey, _pageSize);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {
@@ -324,5 +376,11 @@ public partial class AlertHistory
         await db.SaveChangesAsync();
         await AuditLogService.WriteAsync("alert_acknowledge_undo", null, true, $"Alert {alert.Id} acknowledgement removed.");
         await ReloadAsync(false);
+    }
+
+    public void Dispose()
+    {
+        _filterDebouncer.Dispose();
+        Interlocked.Increment(ref _reloadSequence);
     }
 }

@@ -1190,44 +1190,4 @@ public partial class Home
         public double Status5xxRatio { get; set; }
         public string Response { get; set; } = string.Empty;
     }
-
-    private sealed class SlowQueryRow
-    {
-        public short SessionId { get; set; }
-        public string? DatabaseName { get; set; }
-        public string? Status { get; set; }
-        public string? Command { get; set; }
-        public int ElapsedMs { get; set; }
-        public int CpuTimeMs { get; set; }
-        public long Reads { get; set; }
-        public long Writes { get; set; }
-        public string? WaitType { get; set; }
-        public short? BlockingSessionId { get; set; }
-        public string? StatementText { get; set; }
-    }
-
-    private sealed class BlockingQueryRow
-    {
-        public short SessionId { get; set; }
-        public string? Status { get; set; }
-        public string? Command { get; set; }
-        public int CpuTimeMs { get; set; }
-        public int ElapsedMs { get; set; }
-        public string? WaitType { get; set; }
-        public int WaitTimeMs { get; set; }
-        public short BlockingSessionId { get; set; }
-        public string? DatabaseName { get; set; }
-        public string? StatementText { get; set; }
-    }
-
-    private sealed class TopIoQueryRow
-    {
-        public long TotalLogicalReads { get; set; }
-        public long TotalLogicalWrites { get; set; }
-        public long TotalCpuTimeMs { get; set; }
-        public long TotalElapsedMs { get; set; }
-        public long ExecutionCount { get; set; }
-        public string? DatabaseName { get; set; }
-        public string? StatementText { get; set; }
-    }
 }

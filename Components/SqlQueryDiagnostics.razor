@@ -1,0 +1,173 @@
+@using Monitoring.Blazor.Services
+
+<div class="card mb-3">
+    <div class="card-header"><strong>@HostName</strong> @Language.T("느린 쿼리", "Slow queries")</div>
+    <div class="card-body">
+        <div class="d-flex gap-2 mb-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-primary" @onclick="LoadSlowQueries" disabled="@IsLoadingSlowQueries">@Language.T("새로고침", "Refresh")</button>
+            <button class="btn btn-sm btn-outline-secondary" @onclick="LoadBlockingQueries" disabled="@IsLoadingBlockingQueries">@Language.T("블로킹", "Blocking")</button>
+            <button class="btn btn-sm btn-outline-secondary" @onclick="LoadTopIoQueries" disabled="@IsLoadingTopIoQueries">@Language.T("상위 I/O", "Top I/O")</button>
+            @if (!string.IsNullOrWhiteSpace(SlowQueryError))
+            {
+                <span class="text-danger">@Language.Localize(SlowQueryError)</span>
+            }
+            else if (SlowQueries is not null)
+            {
+                <span class="text-muted">@Language.T($"행: {SlowQueries.Count}", $"Rows: {SlowQueries.Count}")</span>
+            }
+        </div>
+
+        @if (SlowQueries is null)
+        {
+            <div class="text-muted">@Language.T("아직 불러온 데이터가 없습니다.", "No data loaded yet.")</div>
+        }
+        else if (SlowQueries.Count == 0)
+        {
+            <div class="text-muted">@Language.T("설정한 기준을 초과한 느린 쿼리가 없습니다.", "No slow queries exceed the configured threshold.")</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm detail-table">
+                    <thead>
+                        <tr>
+                            <th>@Language.T("세션", "Session")</th><th>DB</th><th>@Language.T("상태", "Status")</th>
+                            <th>@Language.T("명령", "Command")</th><th class="text-end">@Language.T("경과 시간(ms)", "Elapsed (ms)")</th>
+                            <th class="text-end">CPU (ms)</th><th class="text-end">@Language.T("읽기", "Reads")</th>
+                            <th class="text-end">@Language.T("쓰기", "Writes")</th><th>@Language.T("대기", "Wait")</th>
+                            <th>@Language.T("블로킹 세션", "Blocking session")</th><th>@Language.T("SQL 문", "Statement")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var row in SlowQueries)
+                    {
+                        <tr>
+                            <td>@row.SessionId</td>
+                            <td>@row.DatabaseName</td>
+                            <td>@row.Status</td>
+                            <td>@row.Command</td>
+                            <td class="text-end">@row.ElapsedMs</td>
+                            <td class="text-end">@row.CpuTimeMs</td>
+                            <td class="text-end">@row.Reads</td>
+                            <td class="text-end">@row.Writes</td>
+                            <td>@row.WaitType</td>
+                            <td>@row.BlockingSessionId</td>
+                            <td class="text-truncate" style="max-width: 380px;" title="@row.StatementText">@row.StatementText</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(BlockingQueryError))
+        {
+            <div class="text-danger mt-3">@Language.Localize(BlockingQueryError)</div>
+        }
+        else if (BlockingQueries is not null)
+        {
+            <div class="mt-3 mb-2"><strong>@Language.T("블로킹 / 데드락 후보", "Potential blocking / deadlocks")</strong></div>
+            @if (BlockingQueries.Count == 0)
+            {
+                <div class="text-muted">@Language.T("블로킹 중인 세션이 없습니다.", "No blocking sessions.")</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm detail-table">
+                        <thead>
+                            <tr>
+                                <th>@Language.T("세션", "Session")</th>
+                                <th>DB</th>
+                                <th>@Language.T("상태", "Status")</th>
+                                <th>@Language.T("명령", "Command")</th>
+                                <th class="text-end">@Language.T("경과 시간(ms)", "Elapsed (ms)")</th>
+                                <th class="text-end">CPU (ms)</th>
+                                <th>@Language.T("대기", "Wait")</th>
+                                <th>@Language.T("블로킹 세션", "Blocking session")</th>
+                                <th>@Language.T("SQL 문", "Statement")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var row in BlockingQueries)
+                        {
+                            <tr>
+                                <td>@row.SessionId</td>
+                                <td>@row.DatabaseName</td>
+                                <td>@row.Status</td>
+                                <td>@row.Command</td>
+                                <td class="text-end">@row.ElapsedMs</td>
+                                <td class="text-end">@row.CpuTimeMs</td>
+                                <td>@row.WaitType</td>
+                                <td>@row.BlockingSessionId</td>
+                                <td class="text-truncate" style="max-width: 380px;" title="@row.StatementText">@row.StatementText</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+
+        @if (!string.IsNullOrWhiteSpace(TopIoError))
+        {
+            <div class="text-danger mt-3">@Language.Localize(TopIoError)</div>
+        }
+        else if (TopIoQueries is not null)
+        {
+            <div class="mt-3 mb-2"><strong>@Language.T("I/O 사용량이 많은 쿼리", "Top I/O queries")</strong></div>
+            @if (TopIoQueries.Count == 0)
+            {
+                <div class="text-muted">@Language.T("I/O 사용량이 많은 쿼리가 없습니다.", "No high-I/O queries found.")</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm detail-table">
+                        <thead>
+                            <tr>
+                                <th>DB</th>
+                                <th class="text-end">@Language.T("읽기", "Reads")</th>
+                                <th class="text-end">@Language.T("쓰기", "Writes")</th>
+                                <th class="text-end">CPU (ms)</th>
+                                <th class="text-end">@Language.T("경과 시간(ms)", "Elapsed (ms)")</th>
+                                <th class="text-end">@Language.T("실행 횟수", "Executions")</th>
+                                <th>@Language.T("SQL 문", "Statement")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var row in TopIoQueries)
+                        {
+                            <tr>
+                                <td>@row.DatabaseName</td>
+                                <td class="text-end">@row.TotalLogicalReads</td>
+                                <td class="text-end">@row.TotalLogicalWrites</td>
+                                <td class="text-end">@row.TotalCpuTimeMs</td>
+                                <td class="text-end">@row.TotalElapsedMs</td>
+                                <td class="text-end">@row.ExecutionCount</td>
+                                <td class="text-truncate" style="max-width: 380px;" title="@row.StatementText">@row.StatementText</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string HostName { get; set; } = string.Empty;
+    [Parameter] public List<SlowQueryRow>? SlowQueries { get; set; }
+    [Parameter] public List<BlockingQueryRow>? BlockingQueries { get; set; }
+    [Parameter] public List<TopIoQueryRow>? TopIoQueries { get; set; }
+    [Parameter] public string? SlowQueryError { get; set; }
+    [Parameter] public string? BlockingQueryError { get; set; }
+    [Parameter] public string? TopIoError { get; set; }
+    [Parameter] public bool IsLoadingSlowQueries { get; set; }
+    [Parameter] public bool IsLoadingBlockingQueries { get; set; }
+    [Parameter] public bool IsLoadingTopIoQueries { get; set; }
+    [Parameter] public EventCallback LoadSlowQueries { get; set; }
+    [Parameter] public EventCallback LoadBlockingQueries { get; set; }
+    [Parameter] public EventCallback LoadTopIoQueries { get; set; }
+}

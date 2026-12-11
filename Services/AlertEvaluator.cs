@@ -80,11 +80,10 @@ public sealed class AlertEvaluator(
             IsCooldownPassed(state.LastRamAlertUtc, now, settings.CooldownMinutes) &&
             !IsSuppressed(info.Hostname, "RAM", now))
         {
-            dispatcher.Enqueue(BuildMessage(info, "RAM", mem, settings.RamThreshold,
+            state.RamBreached = dispatcher.Enqueue(BuildMessage(info, "RAM", mem, settings.RamThreshold,
                 $"RAM {mem:0.0}% >= {settings.RamThreshold:0.0}%",
                 AlertType.Threshold));
             state.LastRamAlertUtc = now;
-            state.RamBreached = true;
         }
         else if (settings.RecoveryEnabled && state.RamBreached && mem < settings.RamThreshold &&
                  IsCooldownPassed(state.LastRamRecoveryUtc, now, settings.RecoveryCooldownMinutes) &&
@@ -102,11 +101,10 @@ public sealed class AlertEvaluator(
             IsCooldownPassed(state.LastDiskAlertUtc, now, settings.CooldownMinutes) &&
             !IsSuppressed(info.Hostname, "DISK", now))
         {
-            dispatcher.Enqueue(BuildMessage(info, "DISK", disk, settings.DiskThreshold,
+            state.DiskBreached = dispatcher.Enqueue(BuildMessage(info, "DISK", disk, settings.DiskThreshold,
                 $"DISK {disk:0.0}% >= {settings.DiskThreshold:0.0}%",
                 AlertType.Threshold));
             state.LastDiskAlertUtc = now;
-            state.DiskBreached = true;
         }
         else if (settings.RecoveryEnabled && state.DiskBreached && disk < settings.DiskThreshold &&
                  IsCooldownPassed(state.LastDiskRecoveryUtc, now, settings.RecoveryCooldownMinutes) &&

@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Monitoring.Blazor.Tests;
 
-public sealed class AlertEvaluatorCpuRecoveryTests
+public sealed class AlertEvaluatorRecoveryTests
 {
     [Fact]
     public void Evaluate_DoesNotEmitRecoveryForAnUnsustainedCpuThresholdBreach()
@@ -34,7 +34,28 @@ public sealed class AlertEvaluatorCpuRecoveryTests
             ReadAlerts(dispatcher).Select(alert => alert.Type));
     }
 
-    private static (AlertEvaluator Evaluator, AlertDispatcher Dispatcher) CreateEvaluator(int cpuDurationMinutes)
+    [Fact]
+    public void Evaluate_DoesNotEmitRecoveryForThresholdAlertsDroppedByAFullQueue()
+    {
+        var (evaluator, dispatcher) = CreateEvaluator(cpuDurationMinutes: 0, ramThreshold: 80, diskThreshold: 80);
+        for (var index = 0; index < AlertDispatcher.Capacity; index++)
+        {
+            dispatcher.Enqueue(CreateQueuedAlert());
+        }
+
+        evaluator.Evaluate(CreateHost(cpuUsage: 0, memoryUsage: 90, diskUsage: 90));
+        Assert.Equal(2, dispatcher.DroppedCount);
+        _ = ReadAlerts(dispatcher);
+
+        evaluator.Evaluate(CreateHost(cpuUsage: 0, memoryUsage: 0, diskUsage: 0));
+
+        Assert.Empty(ReadAlerts(dispatcher));
+    }
+
+    private static (AlertEvaluator Evaluator, AlertDispatcher Dispatcher) CreateEvaluator(
+        int cpuDurationMinutes,
+        int ramThreshold = 101,
+        int diskThreshold = 101)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -45,8 +66,8 @@ public sealed class AlertEvaluatorCpuRecoveryTests
             ["Monitoring:Alerts:CooldownMinutes"] = "0",
             ["Monitoring:Alerts:RecoveryEnabled"] = "true",
             ["Monitoring:Alerts:RecoveryCooldownMinutes"] = "0",
-            ["Monitoring:Alerts:RamThreshold"] = "101",
-            ["Monitoring:Alerts:DiskThreshold"] = "101"
+            ["Monitoring:Alerts:RamThreshold"] = ramThreshold.ToString(),
+            ["Monitoring:Alerts:DiskThreshold"] = diskThreshold.ToString()
         };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var contentRoot = Path.Combine(Path.GetTempPath(), $"opseye-alert-cpu-recovery-{Guid.NewGuid():N}");
@@ -62,16 +83,27 @@ public sealed class AlertEvaluatorCpuRecoveryTests
         return (evaluator, dispatcher);
     }
 
-    private static MonitoringInfo CreateHost(double cpuUsage) => new()
+    private static MonitoringInfo CreateHost(double cpuUsage, double memoryUsage = 0, double diskUsage = 0) => new()
     {
         Hostname = "node-1",
         Dynamic = new DynamicInfo
         {
             CpuInfo = new CpuInfo { Usage = cpuUsage },
-            MemoryInfo = new MemoryInfo { Usage = 0 },
-            DiskInfo = new DiskInfo { Percent = 0 }
+            MemoryInfo = new MemoryInfo { Usage = memoryUsage },
+            DiskInfo = new DiskInfo { Percent = diskUsage }
         }
     };
+
+    private static AlertMessage CreateQueuedAlert() => new(
+        "placeholder",
+        "unknown",
+        "unknown",
+        "test",
+        0,
+        0,
+        "placeholder",
+        AlertType.Threshold,
+        DateTime.UtcNow);
 
     private static List<AlertMessage> ReadAlerts(AlertDispatcher dispatcher)
     {

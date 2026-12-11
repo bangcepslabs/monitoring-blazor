@@ -225,32 +225,11 @@
     </div>
 }
 
-<div class="row g-3 mb-3">
-    <div class="col-12 col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="metric-label">@Language.T("전체 요청 수", "Total Requests")</div>
-                <div class="metric-value">@((IsWorkspaceMode ? WorkspaceFilteredCount : filtered.Count).ToString("N0"))</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-12 col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="metric-label">@Language.T("고유 IP 수", "Unique IPs")</div>
-                <div class="metric-value">@((IsWorkspaceMode && WorkspaceSummary is not null ? WorkspaceSummary.UniqueIps : CachedUniqueIpCount).ToString("N0"))</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-12 col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="metric-label">@Language.T("탐지된 URL", "Detected URLs")</div>
-                <div class="metric-value">@((IsWorkspaceMode && WorkspaceSummary is not null ? WorkspaceSummary.UniqueUrls : CachedUniqueUrlCount).ToString("N0"))</div>
-            </div>
-        </div>
-    </div>
-</div>
+<LogParserSummary TotalRequestCount="@(IsWorkspaceMode ? WorkspaceFilteredCount : filtered.Count)"
+                  UniqueIpCount="@(IsWorkspaceMode && WorkspaceSummary is not null ? WorkspaceSummary.UniqueIps : CachedUniqueIpCount)"
+                  UniqueUrlCount="@(IsWorkspaceMode && WorkspaceSummary is not null ? WorkspaceSummary.UniqueUrls : CachedUniqueUrlCount)"
+                  StatusSummary="statusSummary"
+                  TopUrls="topUrls" />
 
 @if (!IsPreviewTruncated && !string.IsNullOrWhiteSpace(AnalyzeMessage) && (blockCandidateIps.Count > 0 || rateLimitCandidateIps.Count > 0))
 {
@@ -281,51 +260,6 @@
         </div>
     </section>
 }
-
-<div class="row g-3 mb-3">
-    <div class="col-12 col-xl-6">
-        <div class="card h-100">
-            <div class="card-header"><strong>@Language.T("상태 코드 분석", "Status Analysis")</strong></div>
-            <div class="card-body">
-                <table class="table table-sm mb-0">
-                    <thead>
-                    <tr><th>@Language.T("상태", "Status")</th><th class="text-end">@Language.T("건수", "Count")</th></tr>
-                    </thead>
-                    <tbody>
-                    @foreach (var item in statusSummary)
-                    {
-                        <tr>
-                            <td>@item.Key</td>
-                            <td class="text-end">@item.Value.ToString("N0")</td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-    <div class="col-12 col-xl-6">
-        <div class="card h-100">
-            <div class="card-header"><strong>@Language.T("상위 URL", "Top URLs")</strong></div>
-            <div class="card-body">
-                <table class="table table-sm mb-0">
-                    <thead>
-                    <tr><th>URL</th><th class="text-end">@Language.T("호출 수", "Hits")</th></tr>
-                    </thead>
-                    <tbody>
-                    @foreach (var item in topUrls)
-                    {
-                        <tr>
-                            <td class="text-truncate" style="max-width: 420px;" title="@item.Key">@item.Key</td>
-                            <td class="text-end">@item.Value.ToString("N0")</td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
 
     <div class="card log-entries-card">
     <div class="card-header log-entries-header">

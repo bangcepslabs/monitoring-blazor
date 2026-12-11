@@ -1,5 +1,5 @@
 window.chartLoader = (() => {
-  const chartUrl = "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js";
+  const chartUrl = new URL("lib/chartjs/chart.umd.js?v=4.4.7", document.baseURI).href;
   let chartPromise;
 
   function loadScript(url) {

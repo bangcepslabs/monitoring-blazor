@@ -6,30 +6,7 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class AdminChangeReport
 {
-    private string GetActionLabel(string action) => action switch
-    {
-        "member_create" => Language.T("사용자 생성", "User created"),
-        "member_register" => Language.T("회원가입", "User registered"),
-        "member_update" => Language.T("사용자 정보 수정", "User updated"),
-        "login" => Language.T("로그인", "Sign-in"),
-        "logout" => Language.T("로그아웃", "Sign-out"),
-        "two_factor" => Language.T("2차 인증 변경", "Two-factor authentication changed"),
-        "member_active" => Language.T("계정 상태 변경", "Account status changed"),
-        "member_role" => Language.T("사용자 역할 변경", "User role changed"),
-        "member_display_name" => Language.T("표시 이름 변경", "Display name changed"),
-        "password_change" => Language.T("비밀번호 변경", "Password changed"),
-        "password_reset_request" => Language.T("비밀번호 재설정 요청", "Password reset requested"),
-        "password_reset_confirm" => Language.T("비밀번호 재설정 완료", "Password reset completed"),
-        "alert_settings_update" => Language.T("알림 설정 변경", "Alert settings updated"),
-        "security_settings_update" => Language.T("보안 설정 변경", "Security settings updated"),
-        "email_settings_update" => Language.T("이메일 설정 변경", "Email settings updated"),
-        "sql_target_update" => Language.T("SQL 연결 설정 변경", "SQL connection settings updated"),
-        "sql_target_remove" => Language.T("SQL 연결 설정 삭제", "SQL connection settings removed"),
-        "settings_backup" => Language.T("설정 백업", "Settings backed up"),
-        "settings_restore" => Language.T("설정 복원", "Settings restored"),
-        "notification_settings_update" => Language.T("알림 채널 설정 변경", "Notification settings updated"),
-        _ => action
-    };
+    private string GetActionLabel(string action) => AuditActionLabelService.GetLabel(action, Language);
 
     private readonly List<MemberAuditLogEntity> _logs = new();
     private string _searchText = string.Empty;

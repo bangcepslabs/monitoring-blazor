@@ -46,7 +46,7 @@ export async function setupMap(elementId, latitude, longitude) {
   maps.get(elementId)?.remove();
   const map = window.L.map(element).setView([latitude, longitude], 13);
   window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: "&copy; OpenStreetMap"
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
   }).addTo(map);
   window.L.marker([latitude, longitude]).addTo(map);
   maps.set(elementId, map);

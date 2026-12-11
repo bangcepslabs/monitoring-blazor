@@ -1,0 +1,93 @@
+@using Monitoring.Blazor.Models
+
+<div class="col-12 col-md-6 col-xl-4">
+    <div class="card h-100 host-card @(Host.IsOnline ? "" : "host-offline")"
+         role="button"
+         tabindex="0"
+         aria-label="@Language.T($"{Host.Info.Hostname} 상세 정보 열기", $"Open details for {Host.Info.Hostname}")"
+         @onkeydown="HandleKeyDown"
+         @onclick="SelectAsync">
+        <div class="card-body">
+            <div class="host-card-heading">
+                <div class="host-card-title-wrap">
+                    <span class="status-dot @(Host.IsOnline ? "status-online" : "status-offline")" aria-hidden="true"></span>
+                    <h3 class="card-title mb-0">@Host.Info.Hostname</h3>
+                </div>
+                <span class="host-status-badge @(Host.IsOnline ? "host-status-online" : "host-status-offline")">
+                    @(Host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline"))
+                </span>
+            </div>
+            <p class="host-card-ip">@Host.Info.Ip</p>
+            <div class="host-freshness @(Host.IsOnline ? "freshness-current" : "freshness-stale")">
+                <i class="bi @(Host.IsOnline ? "bi-clock-history" : "bi-exclamation-circle")" aria-hidden="true"></i>
+                <span>@GetHostFreshness()</span>
+            </div>
+            <div class="host-card-tags">
+                @if (!string.IsNullOrWhiteSpace(Group))
+                {
+                    <span class="badge text-bg-secondary">@Group</span>
+                }
+                @foreach (var tag in Tags)
+                {
+                    <span class="badge text-bg-light text-dark border">@tag</span>
+                }
+            </div>
+            <div class="host-usage-list">
+                <div class="host-usage-item">
+                    <div class="host-usage-label"><span>CPU</span><strong>@CpuUsage.ToString("0.0")%</strong></div>
+                    <div class="progress"><div class="progress-bar @GetUsageClass(CpuUsage, 60, 85)" style="width: @($"{CpuUsage}%")"></div></div>
+                </div>
+                <div class="host-usage-item">
+                    <div class="host-usage-label"><span>@Language.T("메모리", "Memory")</span><strong>@MemoryUsage.ToString("0.0")%</strong></div>
+                    <div class="progress"><div class="progress-bar @GetUsageClass(MemoryUsage, 75, 90)" style="width: @($"{MemoryUsage}%")"></div></div>
+                </div>
+            </div>
+            <div class="host-card-footer">
+                <span>@Language.T("인스턴스 개요 열기", "Open host overview")</span>
+                <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public HostState Host { get; set; } = default!;
+    [Parameter] public string? Group { get; set; }
+    [Parameter] public IReadOnlyList<string> Tags { get; set; } = [];
+    [Parameter] public EventCallback<string> OnSelected { get; set; }
+
+    private double CpuUsage => Host.Info.Dynamic.CpuInfo.Usage;
+    private double MemoryUsage => Host.Info.Dynamic.MemoryInfo.Usage;
+
+    private Task SelectAsync() => OnSelected.InvokeAsync(Host.Info.Hostname);
+
+    private Task HandleKeyDown(KeyboardEventArgs args) =>
+        args.Key is "Enter" or " " ? SelectAsync() : Task.CompletedTask;
+
+    private string GetHostFreshness()
+    {
+        var age = DateTime.UtcNow - Host.LastUpdatedUtc;
+        if (age.TotalSeconds < 5)
+        {
+            return Language.T("방금 업데이트됨", "Updated just now");
+        }
+
+        if (age.TotalMinutes < 1)
+        {
+            var seconds = Math.Max(1, (int)age.TotalSeconds);
+            return Language.T($"마지막 수신: {seconds}초 전", $"Last seen {seconds}s ago");
+        }
+
+        return Language.T($"마지막 수신: {(int)age.TotalMinutes}분 전", $"Last seen {(int)age.TotalMinutes}m ago");
+    }
+
+    private static string GetUsageClass(double value, double warningThreshold, double criticalThreshold)
+    {
+        if (value >= criticalThreshold)
+        {
+            return "bg-danger";
+        }
+
+        return value >= warningThreshold ? "bg-warning" : "bg-success";
+    }
+}

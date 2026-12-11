@@ -1,0 +1,116 @@
+.host-card {
+    cursor: pointer;
+}
+
+.host-card:focus-visible {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-subtle), var(--card-shadow);
+}
+
+.host-card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.host-card-title-wrap {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 0.45rem;
+}
+
+.host-card-title-wrap .status-dot { margin: 0; }
+.host-card-title-wrap h3 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1rem;
+}
+
+.host-status-badge {
+    flex: 0 0 auto;
+    border-radius: 999px;
+    padding: 0.25rem 0.52rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+.host-status-online { color: var(--success); background: var(--success-subtle); }
+.host-status-offline { color: var(--danger); background: var(--danger-subtle); }
+
+.host-card-ip {
+    margin: 0.45rem 0 0.8rem;
+    color: var(--text-secondary);
+    font-family: "IBM Plex Mono", Consolas, monospace;
+    font-size: 0.76rem;
+}
+
+.host-freshness {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: -0.2rem 0 0.7rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.freshness-current { color: var(--success); }
+.freshness-stale { color: var(--danger); }
+
+.host-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    min-height: 1.7rem;
+    margin-bottom: 0.95rem;
+}
+
+.host-card-tags .badge { font-size: 0.66rem; }
+
+.host-usage-list {
+    display: grid;
+    gap: 0.8rem;
+}
+
+.host-usage-label {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.32rem;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+}
+
+.host-usage-label strong {
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.host-usage-item .progress {
+    height: 0.42rem;
+    overflow: hidden;
+    background: var(--bg-overlay);
+    border-radius: 999px;
+}
+
+.host-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.35rem;
+    margin-top: 1.15rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--card-border);
+    color: var(--accent);
+    font-size: 0.74rem;
+    font-weight: 650;
+}
+
+.host-card-footer i { transition: transform var(--transition); }
+.host-card:hover .host-card-footer i,
+.host-card:focus-visible .host-card-footer i { transform: translate(2px, -2px); }
+
+@media (max-width: 575.98px) {
+    .host-card .card-body { padding: 0.9rem; }
+}

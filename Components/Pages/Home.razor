@@ -373,60 +373,12 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
     </div>
 
     <div class="row g-3 dashboard-host-grid">
-        @foreach (HostState host in FilteredHosts)
+        @foreach (var host in FilteredHosts)
         {
-            var cpu = host.Info.Dynamic.CpuInfo.Usage;
-            var mem = host.Info.Dynamic.MemoryInfo.Usage;
-            var cpuClass = GetUsageClass(cpu, 60, 85);
-            var memoryClass = GetUsageClass(mem, 75, 90);
-
-            <div class="col-12 col-md-6 col-xl-4">
-                <div class="card h-100 host-card @(host.IsOnline ? "" : "host-offline")"
-                     role="button"
-                     tabindex="0"
-                     aria-label="@Language.T($"{host.Info.Hostname} 상세 정보 열기", $"Open details for {host.Info.Hostname}")"
-                     @onkeydown="(e) => HandleHostCardKeyDown(e, host.Info.Hostname)"
-                     @onclick="() => SelectHost(host.Info.Hostname)">
-                    <div class="card-body">
-                        <div class="host-card-heading">
-                            <div class="host-card-title-wrap">
-                                <span class="status-dot @(host.IsOnline ? "status-online" : "status-offline")" aria-hidden="true"></span>
-                                <h3 class="card-title mb-0">@host.Info.Hostname</h3>
-                            </div>
-                        <span class="host-status-badge @(host.IsOnline ? "host-status-online" : "host-status-offline")">@(host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline"))</span>
-                        </div>
-                        <p class="host-card-ip">@host.Info.Ip</p>
-                        <div class="host-freshness @(host.IsOnline ? "freshness-current" : "freshness-stale")">
-                            <i class="bi @(host.IsOnline ? "bi-clock-history" : "bi-exclamation-circle")" aria-hidden="true"></i>
-                            <span>@GetHostFreshness(host)</span>
-                        </div>
-                        <div class="host-card-tags">
-                            @if (!string.IsNullOrWhiteSpace(GetServerGroup(host.Info.Hostname)))
-                            {
-                                <span class="badge text-bg-secondary">@GetServerGroup(host.Info.Hostname)</span>
-                            }
-                            @foreach (var tag in GetServerTags(host.Info.Hostname))
-                            {
-                                <span class="badge text-bg-light text-dark border">@tag</span>
-                            }
-                        </div>
-                        <div class="host-usage-list">
-                            <div class="host-usage-item">
-                                <div class="host-usage-label"><span>CPU</span><strong>@cpu.ToString("0.0")%</strong></div>
-                                <div class="progress"><div class="progress-bar @cpuClass" style="width: @($"{cpu}%")"></div></div>
-                            </div>
-                            <div class="host-usage-item">
-                                <div class="host-usage-label"><span>@Language.T("메모리", "Memory")</span><strong>@mem.ToString("0.0")%</strong></div>
-                                <div class="progress"><div class="progress-bar @memoryClass" style="width: @($"{mem}%")"></div></div>
-                            </div>
-                        </div>
-                        <div class="host-card-footer">
-                            <span>@Language.T("호스트 개요 열기", "Open host overview")</span>
-                            <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <DashboardHostCard Host="host"
+                               Group="GetServerGroup(host.Info.Hostname)"
+                               Tags="GetServerTags(host.Info.Hostname)"
+                               OnSelected="SelectHost" />
         }
     </div>
 }
@@ -1950,42 +1902,6 @@ else
     }
 
     private static string BuildAlertKey(string hostname, string metric) => $"{hostname}::{metric}";
-
-    private static string GetUsageClass(double value, double warningThreshold, double criticalThreshold)
-    {
-        if (value >= criticalThreshold)
-        {
-            return "bg-danger";
-        }
-
-        return value >= warningThreshold ? "bg-warning" : "bg-success";
-    }
-
-    private string GetHostFreshness(HostState host)
-    {
-        var age = DateTime.UtcNow - host.LastUpdatedUtc;
-        if (age.TotalSeconds < 5)
-        {
-            return Language.T("방금 업데이트됨", "Updated just now");
-        }
-
-        if (age.TotalMinutes < 1)
-        {
-            var seconds = Math.Max(1, (int)age.TotalSeconds);
-            return Language.T($"마지막 수신: {seconds}초 전", $"Last seen {seconds}s ago");
-        }
-
-        var minutes = Math.Max(1, (int)age.TotalMinutes);
-        return Language.T($"마지막 수신: {minutes}분 전", $"Last seen {minutes}m ago");
-    }
-
-    private async Task HandleHostCardKeyDown(KeyboardEventArgs args, string hostname)
-    {
-        if (args.Key is "Enter" or " ")
-        {
-            await SelectHost(hostname);
-        }
-    }
 
     private async Task ManualRefreshAsync()
     {

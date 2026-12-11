@@ -190,4 +190,40 @@ public sealed class LogAnalysisPayloadBuilderTests
             Enumerable.Range(1, 14).Select(index => $"192.0.2.{index:D2}"),
             result.NotFoundScanIps.Skip(1).Select(item => item.Ip));
     }
+
+    [Fact]
+    public void BuildScoredIp_KeepsStableTopUrlAndUserAgentCounts()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
+        var rows = new List<ParsedLogRow>
+        {
+            new() { Uri = "/board/top", Status = "200", UserAgent = "ua-a", Referrer = "-" },
+            new() { Uri = "/board/top", Status = "200", UserAgent = "ua-a", Referrer = "-" },
+            new() { Uri = "/board/top", Status = "404", UserAgent = "ua-b", Referrer = "-" },
+            new() { Uri = "/board/second", Status = "200", UserAgent = "ua-b", Referrer = "-" },
+            new() { Uri = "/board/second", Status = "200", UserAgent = "ua-b", Referrer = "-" },
+            new() { Uri = "/health", Status = "200", UserAgent = "ua-c", Referrer = "-" },
+            new() { Uri = "/admin", Status = "404", UserAgent = "ua-c", Referrer = "-" },
+            new() { Uri = "/assetless", Status = "200", UserAgent = "ua-d", Referrer = "-" },
+            new() { Uri = "/assetless", Status = "200", UserAgent = "ua-d", Referrer = "-" },
+            new() { Uri = "/assetless", Status = "200", UserAgent = "ua-e", Referrer = "-" },
+            new() { Uri = "/zeta", Status = "200", UserAgent = "ua-f", Referrer = "-" },
+            new() { Uri = "/alpha", Status = "200", UserAgent = "ua-g", Referrer = "-" }
+        };
+
+        var result = builder.BuildScoredIp("192.0.2.20", rows, rows.Count);
+
+        Assert.Equal("/board/top", result.TopUrl);
+        Assert.Equal(3, result.TopUrlCount);
+        Assert.Equal(
+            new[] { "/board/top", "/assetless", "/board/second", "/health", "/admin" },
+            result.TopUrls.Select(item => item.Value));
+        Assert.Equal(10, result.Http200Count);
+        Assert.Equal("/assetless", result.Top200Url);
+        Assert.Equal(4, result.BoardAccessCount);
+        Assert.Equal(7, result.UserAgentCount);
+        Assert.Equal(
+            new[] { "ua-b", "ua-a", "ua-c", "ua-d", "ua-e" },
+            result.TopUserAgents.Select(item => item.Value));
+    }
 }

@@ -158,9 +158,30 @@ internal sealed class LogAnalysisPayloadBuilder
         var scriptProbeCount = 0;
         var suspiciousUserAgentCount = 0;
         var botMatch = 0;
-        var http200Rows = new List<ParsedLogRow>();
+        var http200Count = 0;
+        var board200Count = 0;
+        var nextUrlOrder = 0;
+        var nextHttp200UrlOrder = 0;
+        var nextBoard200UrlOrder = 0;
+        var nextUserAgentOrder = 0;
+        var urlCounts = new Dictionary<string, MutableLogCount>(StringComparer.OrdinalIgnoreCase);
+        var http200UrlCounts = new Dictionary<string, MutableLogCount>(StringComparer.OrdinalIgnoreCase);
+        var board200UrlCounts = new Dictionary<string, MutableLogCount>(StringComparer.OrdinalIgnoreCase);
+        var uaCounts = new Dictionary<string, MutableLogCount>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {
+            if (!string.IsNullOrWhiteSpace(row.Uri))
+            {
+                IncrementCount(urlCounts, row.Uri.Trim(), ref nextUrlOrder);
+            }
+
+            var hasUserAgent = !string.IsNullOrWhiteSpace(row.UserAgent) &&
+                !string.Equals(row.UserAgent.Trim(), "-", StringComparison.Ordinal);
+            if (hasUserAgent)
+            {
+                IncrementCount(uaCounts, row.UserAgent!.Trim(), ref nextUserAgentOrder);
+            }
+
             var refererMissing = IsMissingField(row.Referrer);
             if (refererMissing)
             {
@@ -180,7 +201,18 @@ internal sealed class LogAnalysisPayloadBuilder
             var isHttp200 = string.Equals(row.Status?.Trim(), "200", StringComparison.OrdinalIgnoreCase);
             if (isHttp200)
             {
-                http200Rows.Add(row);
+                http200Count++;
+                if (!string.IsNullOrWhiteSpace(row.Uri))
+                {
+                    var normalizedUri = row.Uri.Trim();
+                    IncrementCount(http200UrlCounts, normalizedUri, ref nextHttp200UrlOrder);
+                    if (IsBoardUrl(row.Uri))
+                    {
+                        board200Count++;
+                        IncrementCount(board200UrlCounts, normalizedUri, ref nextBoard200UrlOrder);
+                    }
+                }
+
                 if (refererMissing)
                 {
                     http200RefererMissingCount++;
@@ -225,51 +257,21 @@ internal sealed class LogAnalysisPayloadBuilder
             }
         }
 
-        var http200Count = http200Rows.Count;
-
-        var urlCounts = rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
-            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new { Url = g.Key, Count = g.Count() })
-            .OrderByDescending(x => x.Count)
-            .ToList();
-
-        var http200UrlCounts = http200Rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
-            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new { Url = g.Key, Count = g.Count() })
-            .OrderByDescending(x => x.Count)
-            .ToList();
-
-        var board200Rows = http200Rows
-            .Where(x => IsBoardUrl(x.Uri))
-            .ToList();
-        var board200Count = board200Rows.Count;
-        var board200UrlCounts = board200Rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
-            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new { Url = g.Key, Count = g.Count() })
-            .OrderByDescending(x => x.Count)
-            .ToList();
-
-        var uaCounts = rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.UserAgent) && !string.Equals(x.UserAgent.Trim(), "-", StringComparison.Ordinal))
-            .GroupBy(x => x.UserAgent.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new { UserAgent = g.Key, Count = g.Count() })
-            .OrderByDescending(x => x.Count)
-            .ToList();
-
-        var repeatUrlCount = urlCounts.FirstOrDefault()?.Count ?? 0;
-        var http200RepeatUrlCount = http200UrlCounts.FirstOrDefault()?.Count ?? 0;
-        var repeatUaCount = uaCounts.FirstOrDefault()?.Count ?? 0;
-        var topUrl = urlCounts.FirstOrDefault();
-        var topUrlValue = topUrl?.Url ?? string.Empty;
+        var topUrls = KeepTop(urlCounts.Values, 5, MutableLogCountBestFirstComparer.Instance);
+        var topHttp200Urls = KeepTop(http200UrlCounts.Values, 1, MutableLogCountBestFirstComparer.Instance);
+        var topBoard200Urls = KeepTop(board200UrlCounts.Values, 1, MutableLogCountBestFirstComparer.Instance);
+        var topUserAgents = KeepTop(uaCounts.Values, 5, MutableLogCountBestFirstComparer.Instance);
+        var repeatUrlCount = topUrls.FirstOrDefault()?.Count ?? 0;
+        var http200RepeatUrlCount = topHttp200Urls.FirstOrDefault()?.Count ?? 0;
+        var repeatUaCount = topUserAgents.FirstOrDefault()?.Count ?? 0;
+        var topUrl = topUrls.FirstOrDefault();
+        var topUrlValue = topUrl?.Value ?? string.Empty;
         var topUrlCount = topUrl?.Count ?? 0;
-        var top200Url = http200UrlCounts.FirstOrDefault();
-        var top200UrlValue = top200Url?.Url ?? string.Empty;
+        var top200Url = topHttp200Urls.FirstOrDefault();
+        var top200UrlValue = top200Url?.Value ?? string.Empty;
         var top200UrlCount = top200Url?.Count ?? 0;
-        var topBoardUrl = board200UrlCounts.FirstOrDefault();
-        var topBoardUrlValue = topBoardUrl?.Url ?? string.Empty;
+        var topBoardUrl = topBoard200Urls.FirstOrDefault();
+        var topBoardUrlValue = topBoardUrl?.Value ?? string.Empty;
         var topBoardUrlCount = topBoardUrl?.Count ?? 0;
         var dominantUrlRatio = requestCount == 0 ? 0 : topUrlCount / (double)requestCount;
         var boardUrlRatio = requestCount == 0 ? 0 : board200Count / (double)requestCount;
@@ -436,7 +438,7 @@ internal sealed class LogAnalysisPayloadBuilder
         if (repeatUaCount >= 10)
         {
             score += 5;
-            reasons.Add($"동일 User-Agent 반복 ({uaCounts[0].UserAgent} x{repeatUaCount})");
+            reasons.Add($"동일 User-Agent 반복 ({topUserAgents[0].Value} x{repeatUaCount})");
         }
 
         var isBot = botMatch > 0;
@@ -506,8 +508,8 @@ internal sealed class LogAnalysisPayloadBuilder
             uaCounts.Count,
             isBot,
             recommendedAction,
-            urlCounts.Take(5).Select(x => new LogCountItem(x.Url, x.Count)).ToList(),
-            uaCounts.Take(5).Select(x => new LogCountItem(x.UserAgent, x.Count)).ToList())
+            topUrls.Select(x => new LogCountItem(x.Value, x.Count)).ToList(),
+            topUserAgents.Select(x => new LogCountItem(x.Value, x.Count)).ToList())
         {
             RefererMissingRatio = refererMissingRatio,
             Http200Count = http200Count,
@@ -570,6 +572,17 @@ internal sealed class LogAnalysisPayloadBuilder
             : null;
     }
 
+    private static void IncrementCount(Dictionary<string, MutableLogCount> counts, string value, ref int nextOrder)
+    {
+        if (counts.TryGetValue(value, out var existing))
+        {
+            existing.Count++;
+            return;
+        }
+
+        counts.Add(value, new MutableLogCount(value, nextOrder++));
+    }
+
     private static List<T> KeepTop<T>(IEnumerable<T> candidates, int take, IComparer<T> bestFirstComparer)
     {
         if (take <= 0)
@@ -596,6 +609,30 @@ internal sealed class LogAnalysisPayloadBuilder
             .Select(item => item.Element)
             .OrderBy(item => item, bestFirstComparer)
             .ToList();
+    }
+
+    private sealed class MutableLogCount(string value, int firstSeenOrder)
+    {
+        public string Value { get; } = value;
+        public int Count { get; set; } = 1;
+        public int FirstSeenOrder { get; } = firstSeenOrder;
+    }
+
+    private sealed class MutableLogCountBestFirstComparer : IComparer<MutableLogCount>
+    {
+        public static MutableLogCountBestFirstComparer Instance { get; } = new();
+
+        public int Compare(MutableLogCount? left, MutableLogCount? right)
+        {
+            if (ReferenceEquals(left, right)) return 0;
+            if (left is null) return 1;
+            if (right is null) return -1;
+
+            var comparison = right.Count.CompareTo(left.Count);
+            return comparison != 0
+                ? comparison
+                : left.FirstSeenOrder.CompareTo(right.FirstSeenOrder);
+        }
     }
 
     private sealed class ScoredIpBestFirstComparer : IComparer<ScoredIpItem>

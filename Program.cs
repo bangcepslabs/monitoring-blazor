@@ -416,37 +416,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();
 app.MapAdminMonitoringEndpoints();
-
-app.MapGet("/api/monitor/all", (MonitorStateService state) =>
-{
-    var data = state.GetSnapshot(TimeSpan.FromSeconds(15));
-    return Results.Ok(data);
-});
-
-app.MapPost("/api/monitor/client-message", async (HttpRequest request, MonitorStateService state) =>
-{
-    using var reader = new StreamReader(request.Body);
-    var json = await reader.ReadToEndAsync();
-    if (string.IsNullOrWhiteSpace(json))
-    {
-        return Results.BadRequest("Empty payload.");
-    }
-
-    return state.TryUpdateClientFromJson(json)
-        ? Results.Ok()
-        : Results.BadRequest("Invalid payload.");
-}).AllowAnonymous().RequireRateLimiting("ingest");
-
-app.MapPost("/api/monitor/trigger-refresh", (MonitorStateService state) =>
-{
-    var data = state.GetSnapshot(TimeSpan.FromSeconds(15)).Select(x => x.Info).ToList();
-    return Results.Ok(new { data });
-});
-app.MapPost("/trigger-refresh", (MonitorStateService state) =>
-{
-    var data = state.GetSnapshot(TimeSpan.FromSeconds(15)).Select(x => x.Info).ToList();
-    return Results.Ok(new { data });
-});
+app.MapMonitoringAgentEndpoints();
 
 app.MapPost("/api/monitor/parse-logs", async (HttpRequest request, IDbContextFactory<MonitoringDbContext> dbFactory) =>
 {

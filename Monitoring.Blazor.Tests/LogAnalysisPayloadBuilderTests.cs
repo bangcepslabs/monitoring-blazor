@@ -314,4 +314,38 @@ public sealed class LogAnalysisPayloadBuilderTests
             Enumerable.Range(1, 3).Select(index => $"192.0.2.{index:D2}"),
             detail.TopIps.Select(item => item.Ip));
     }
+
+    [Fact]
+    public void BuildNotFoundScanIp_KeepsTopUrlAndRepresentativeUserAgentOrdering()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
+        var rows = new List<ParsedLogRow>();
+        AddRows("/wp-admin", 5);
+        AddRows("/zeta", 4);
+        AddRows("/alpha", 4);
+        AddRows("/beta", 3);
+        AddRows("/gamma", 2);
+
+        var result = builder.BuildNotFoundScanIp("192.0.2.55", rows);
+
+        Assert.Equal(
+            new[] { "/wp-admin", "/alpha", "/zeta", "/beta", "/gamma" },
+            result.TopUrls.Select(item => item.Value));
+        Assert.Equal("ua-a", result.UserAgent);
+        Assert.Equal(5, result.SensitiveProbeCount);
+
+        void AddRows(string url, int count)
+        {
+            for (var request = 0; request < count; request++)
+            {
+                rows.Add(new ParsedLogRow
+                {
+                    Uri = url,
+                    Status = "404",
+                    UserAgent = rows.Count % 2 == 0 ? "ua-z" : "ua-a",
+                    Referrer = "-"
+                });
+            }
+        }
+    }
 }

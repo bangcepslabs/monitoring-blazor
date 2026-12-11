@@ -923,38 +923,70 @@ internal sealed class LogAnalysisPayloadBuilder
             .Where(x => string.Equals(x.Status?.Trim(), "404", StringComparison.OrdinalIgnoreCase))
             .Where(x => !string.IsNullOrWhiteSpace(x.Ip))
             .GroupBy(x => x.Ip.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(group => BuildNotFoundScanIp(group.Key, group.ToList()))
+            .Select(group => BuildNotFoundScanIp(group.Key, group))
             .Where(item => item.RecommendedAction is not "Allow"),
             take,
             NotFoundScanIpBestFirstComparer.Instance);
     }
 
-    internal NotFoundScanIpItem BuildNotFoundScanIp(string ip, List<ParsedLogRow> rows)
+    internal NotFoundScanIpItem BuildNotFoundScanIp(string ip, IEnumerable<ParsedLogRow> rows)
     {
-        var notFoundCount = rows.Count;
-        var refererMissingCount = rows.Count(x => IsMissingField(x.Referrer));
+        var notFoundCount = rows.Count();
+        var refererMissingCount = 0;
+        var adminCount = 0;
+        var backupCount = 0;
+        var configCount = 0;
+        var urlCountByAddress = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var userAgentCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (IsMissingField(row.Referrer))
+            {
+                refererMissingCount++;
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.Uri))
+            {
+                IncrementCount(urlCountByAddress, row.Uri.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.UserAgent) && !string.Equals(row.UserAgent.Trim(), "-", StringComparison.Ordinal))
+            {
+                IncrementCount(userAgentCounts, row.UserAgent.Trim());
+            }
+
+            if (row.Uri is not null)
+            {
+                if (ContainsAny(row.Uri, _detectionRules.AdminProbeTokens))
+                {
+                    adminCount++;
+                }
+
+                if (ContainsAny(row.Uri, _detectionRules.BackupProbeTokens))
+                {
+                    backupCount++;
+                }
+
+                if (ContainsAny(row.Uri, _detectionRules.ConfigProbeTokens))
+                {
+                    configCount++;
+                }
+            }
+        }
+
         var refererMissingRatio = notFoundCount == 0 ? 0 : refererMissingCount / (double)notFoundCount;
 
-        var urlCounts = rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
-            .GroupBy(x => x.Uri.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new LogCountItem(g.Key, g.Count()))
-            .OrderByDescending(x => x.Count)
-            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
-            .Take(5)
-            .ToList();
+        var urlCounts = KeepTop(
+            urlCountByAddress.Select(pair => new LogCountItem(pair.Key, pair.Value)),
+            5,
+            LogCountBestFirstComparer.Instance);
 
-        var userAgent = rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.UserAgent) && !string.Equals(x.UserAgent.Trim(), "-", StringComparison.Ordinal))
-            .GroupBy(x => x.UserAgent.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new LogCountItem(g.Key, g.Count()))
-            .OrderByDescending(x => x.Count)
-            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+        var userAgent = KeepTop(
+            userAgentCounts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
+            1,
+            LogCountBestFirstComparer.Instance)
             .FirstOrDefault()?.Value ?? string.Empty;
 
-        var adminCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.AdminProbeTokens));
-        var backupCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.BackupProbeTokens));
-        var configCount = rows.Count(x => x.Uri is not null && ContainsAny(x.Uri, _detectionRules.ConfigProbeTokens));
         var sensitiveProbeCount = adminCount + backupCount + configCount;
 
         var reasons = new List<string>();

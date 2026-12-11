@@ -1,5 +1,5 @@
 .page { display: flex; min-height: 100vh; background: var(--bg-page); }
-.sidebar { position: sticky; top: 0; align-self: flex-start; width: 248px; height: 100dvh; flex: 0 0 auto; overflow: hidden; border-right: 1px solid var(--card-border); background: var(--sidebar-bg); transition: width 160ms ease; }
+.sidebar { position: sticky; top: 0; align-self: flex-start; width: 248px; height: 100dvh; flex: 0 0 auto; overflow-x: hidden; overflow-y: auto; border-right: 1px solid var(--card-border); background: var(--sidebar-bg); transition: width 160ms ease; }
 .page.sidebar-collapsed .sidebar { width: 76px; }
 main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .top-row { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 72px; padding: .85rem 2rem; border-bottom: 1px solid var(--card-border); background: var(--bg-surface); }

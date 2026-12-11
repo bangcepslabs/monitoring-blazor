@@ -37,41 +37,18 @@ public static class OllamaAnalysisEndpointExtensions
             return Results.Ok(new { response });
         });
 
-        app.MapPost("/api/ollama/analyze-async", async (HttpRequest request, OllamaClient client, OllamaAnalysisStore store) =>
+        app.MapPost("/api/ollama/analyze-async", async (HttpRequest request, OllamaAnalysisQueue queue, CancellationToken ct) =>
         {
-            var payload = await request.ReadFromJsonAsync<OllamaAnalyzeRequest>();
+            var payload = await request.ReadFromJsonAsync<OllamaAnalyzeRequest>(cancellationToken: ct);
             if (payload is null || string.IsNullOrWhiteSpace(payload.Prompt))
             {
                 return Results.BadRequest("prompt required");
             }
 
-            _ = Task.Run(async () =>
+            if (!queue.TryEnqueue(payload))
             {
-                try
-                {
-                    var effectivePrompt = BuildEffectiveOllamaPrompt(payload.Prompt, payload.UserQuestion);
-                    var response = await client.GenerateAsync(effectivePrompt, payload.SystemPrompt, CancellationToken.None);
-                    var entry = new OllamaAnalysisEntry
-                    {
-                        TimestampUtc = DateTime.UtcNow,
-                        Source = payload.Source ?? "manual",
-                        LogDate = payload.LogDate,
-                        TotalRows = payload.TotalRows ?? 0,
-                        Status5xxCount = payload.Status5xxCount ?? 0,
-                        Status5xxRatio = payload.Status5xxRatio ?? 0,
-                        Prompt = payload.Prompt,
-                        Response = response
-                    };
-                    if (!IsOllamaDisabledResponse(response))
-                    {
-                        await store.SaveAsync(entry, CancellationToken.None);
-                    }
-                }
-                catch
-                {
-                    // Swallow background errors to avoid crashing the host.
-                }
-            });
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
 
             return Results.Accepted();
         });
@@ -149,7 +126,7 @@ public static class OllamaAnalysisEndpointExtensions
         return string.Equals(response?.Trim(), "Ollama is disabled in configuration.", StringComparison.OrdinalIgnoreCase);
     }
 
-    static string BuildEffectiveOllamaPrompt(string prompt, string? userQuestion)
+    internal static string BuildEffectiveOllamaPrompt(string prompt, string? userQuestion)
     {
         if (string.IsNullOrWhiteSpace(userQuestion))
         {
@@ -166,13 +143,4 @@ public static class OllamaAnalysisEndpointExtensions
             "질문에 포함된 IP, URL, 차단 여부를 우선 검토하고 마지막에 결론을 명확히 추가하라.");
     }
 
-    private sealed record OllamaAnalyzeRequest(
-        string Prompt,
-        string? SystemPrompt,
-        string? Source,
-        DateOnly? LogDate,
-        long? TotalRows,
-        long? Status5xxCount,
-        double? Status5xxRatio,
-        string? UserQuestion);
 }

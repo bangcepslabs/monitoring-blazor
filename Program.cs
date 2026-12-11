@@ -125,6 +125,7 @@ builder.Services.AddSingleton<IisLogWorkspaceStore>();
 builder.Services.AddSingleton<IisLogPreviewService>();
 builder.Services.AddSingleton<OllamaClient>();
 builder.Services.AddSingleton<OllamaAnalysisStore>();
+builder.Services.AddSingleton<OllamaAnalysisQueue>();
 builder.Services.AddSingleton<LogAutoExportService>();
 builder.Services.AddSingleton<LogAutoImportService>();
 builder.Services.AddSingleton<MonitoringSnapshotQueue>();
@@ -160,6 +161,7 @@ builder.Services.AddHostedService<LogAutoExportWorker>();
 builder.Services.AddHostedService<LogAutoImportWorker>();
 builder.Services.AddHostedService<SettingsBackupWorker>();
 builder.Services.AddHostedService<IisLogWorkspaceCleanupWorker>();
+builder.Services.AddHostedService<OllamaAnalysisWorker>();
 
 var app = builder.Build();
 

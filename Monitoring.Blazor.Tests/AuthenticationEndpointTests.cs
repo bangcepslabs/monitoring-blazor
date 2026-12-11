@@ -32,12 +32,14 @@ public sealed class AuthenticationEndpointTests
             Assert.Equal("POST", Assert.Single(endpoints["/auth/login"].Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
             Assert.Equal("POST", Assert.Single(endpoints["/auth/two-factor"].Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
             Assert.Equal("POST", Assert.Single(endpoints["/auth/register"].Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
+            Assert.Equal("POST", Assert.Single(endpoints["/auth/password-reset-request"].Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
             Assert.Equal("POST", Assert.Single(endpoints["/auth/logout"].Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
 
-            foreach (var path in new[] { "/auth/bootstrap", "/auth/login", "/auth/two-factor", "/auth/register" })
+            foreach (var path in new[] { "/auth/bootstrap", "/auth/login", "/auth/two-factor", "/auth/register", "/auth/password-reset-request" })
             {
                 Assert.NotNull(endpoints[path].Metadata.GetMetadata<IAllowAnonymous>());
             }
+            Assert.Equal("auth", endpoints["/auth/password-reset-request"].Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName);
             Assert.Null(endpoints["/auth/logout"].Metadata.GetMetadata<IAllowAnonymous>());
         }
         finally

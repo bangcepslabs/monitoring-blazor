@@ -118,6 +118,55 @@ app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, M
     return result;
 }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
 
+app.MapPost("/auth/password-reset-request", async (
+    HttpRequest request,
+    MemberAuthService memberAuth,
+    EmailSenderService emailSender,
+    IConfiguration configuration,
+    EmailSettingsRepository emailSettingsRepository,
+    ILoggerFactory loggerFactory,
+    CancellationToken ct) =>
+{
+    if (!request.HasFormContentType)
+    {
+        return Results.BadRequest("Expected form post.");
+    }
+
+    var form = await request.ReadFormAsync(ct);
+    var email = form["email"].ToString();
+    var baseSettings = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
+    var emailSettings = emailSettingsRepository.Load(baseSettings);
+    if (!emailSettings.Enabled || !emailSettings.PasswordResetEnabled)
+    {
+        return Results.Redirect("/forgot-password?result=disabled");
+    }
+
+    if (string.IsNullOrWhiteSpace(email))
+    {
+        return Results.Redirect("/forgot-password?result=invalid");
+    }
+
+    try
+    {
+        var (token, _, emailAddress, displayName) = await memberAuth.CreatePasswordResetRequestByEmailAsync(email, ct);
+        var resetUrl = $"{request.Scheme}://{request.Host}/reset-password?token={Uri.EscapeDataString(token)}";
+        await emailSender.SendPasswordResetEmailAsync(emailAddress, resetUrl, displayName);
+    }
+    catch (InvalidOperationException exception) when (
+        string.Equals(exception.Message, "Member not found.", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(exception.Message, "Please wait a few minutes before requesting another reset link.", StringComparison.OrdinalIgnoreCase))
+    {
+        // Do not distinguish unknown accounts or recently throttled requests in the public response.
+    }
+    catch (Exception exception)
+    {
+        loggerFactory.CreateLogger("PasswordResetRequest").LogWarning(exception, "Password reset request failed.");
+        return Results.Redirect("/forgot-password?result=failed");
+    }
+
+    return Results.Redirect("/forgot-password?result=requested");
+}).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
+
 app.MapPost("/auth/logout", async (HttpContext context, IDbContextFactory<MonitoringDbContext> dbFactory) =>
 {
     var actor = context.User.Identity?.Name ?? "anonymous";

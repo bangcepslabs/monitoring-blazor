@@ -35,7 +35,7 @@ internal sealed class NotFoundScanIpBuilder
         var userAgentCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {
-            if (IsMissingField(row.Referrer))
+            if (LogAnalysisRowRules.IsMissingField(row.Referrer))
             {
                 refererMissingCount++;
             }
@@ -52,17 +52,17 @@ internal sealed class NotFoundScanIpBuilder
 
             if (row.Uri is not null)
             {
-                if (ContainsAny(row.Uri, _detectionRules.AdminProbeTokens))
+                if (LogAnalysisRowRules.ContainsAny(row.Uri, _detectionRules.AdminProbeTokens))
                 {
                     adminCount++;
                 }
 
-                if (ContainsAny(row.Uri, _detectionRules.BackupProbeTokens))
+                if (LogAnalysisRowRules.ContainsAny(row.Uri, _detectionRules.BackupProbeTokens))
                 {
                     backupCount++;
                 }
 
-                if (ContainsAny(row.Uri, _detectionRules.ConfigProbeTokens))
+                if (LogAnalysisRowRules.ContainsAny(row.Uri, _detectionRules.ConfigProbeTokens))
                 {
                     configCount++;
                 }
@@ -167,16 +167,6 @@ internal sealed class NotFoundScanIpBuilder
             SensitiveProbeCount = sensitiveProbeCount,
             Score = score
         };
-    }
-
-    private static bool IsMissingField(string? value)
-    {
-        return string.IsNullOrWhiteSpace(value) || string.Equals(value.Trim(), "-", StringComparison.Ordinal);
-    }
-
-    private static bool ContainsAny(string value, IEnumerable<string> tokens)
-    {
-        return tokens.Any(token => value.Contains(token, StringComparison.OrdinalIgnoreCase));
     }
 
     private sealed class NotFoundScanIpBestFirstComparer : IComparer<NotFoundScanIpItem>

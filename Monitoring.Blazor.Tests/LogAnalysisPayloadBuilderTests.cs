@@ -35,13 +35,14 @@ public sealed class LogAnalysisPayloadBuilderTests
     [Fact]
     public void BuildScoredIp_CountsEachConfiguredProbeCategory()
     {
-        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings
+        var settings = new LogAnalysisRuntimeSettings
         {
             AdminProbeTokens = ["/admin"],
             BackupProbeTokens = ["backup"],
             ConfigProbeTokens = ["web.config"],
             ScriptProbeTokens = ["cmd"]
-        });
+        };
+        var builder = new ScoredIpBuilder(new LogAnalysisDetectionRules(settings));
         var rows = new List<ParsedLogRow>
         {
             new() { Ip = "192.0.2.10", Uri = "/admin/login", Referrer = "-", Status = "404" },
@@ -51,7 +52,7 @@ public sealed class LogAnalysisPayloadBuilderTests
             new() { Ip = "192.0.2.10", Uri = "/home", Referrer = "https://example.test/", Status = "200" }
         };
 
-        var result = builder.BuildScoredIp("192.0.2.10", rows, rows.Count);
+        var result = builder.Build("192.0.2.10", rows, rows.Count);
 
         Assert.Equal(1, result.AdminProbeCount);
         Assert.Equal(1, result.BackupProbeCount);

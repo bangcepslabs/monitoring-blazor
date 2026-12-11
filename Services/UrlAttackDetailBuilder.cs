@@ -71,12 +71,12 @@ internal sealed class UrlAttackDetailBuilder
                 http404Count++;
             }
 
-            if (IsMissingField(row.Referrer))
+            if (LogAnalysisRowRules.IsMissingField(row.Referrer))
             {
                 refererMissingCount++;
             }
 
-            if (IsErrorStatus(status))
+            if (LogAnalysisRowRules.IsErrorStatus(status))
             {
                 errorCount++;
             }
@@ -130,12 +130,12 @@ internal sealed class UrlAttackDetailBuilder
             distributedAccessScore += 20;
         }
 
-        var isBoardUrl = IsBoardUrl(url);
+        var isBoardUrl = LogAnalysisRowRules.IsBoardUrl(url);
         var priorityUrl = IsPriorityAttackUrl(url);
-        var hasAdminProbe = ContainsAny(url, _detectionRules.AdminProbeTokens);
-        var hasBackupProbe = ContainsAny(url, _detectionRules.BackupProbeTokens);
-        var hasConfigProbe = ContainsAny(url, _detectionRules.ConfigProbeTokens);
-        var hasScriptProbe = ContainsAny(url, _detectionRules.ScriptProbeTokens);
+        var hasAdminProbe = LogAnalysisRowRules.ContainsAny(url, _detectionRules.AdminProbeTokens);
+        var hasBackupProbe = LogAnalysisRowRules.ContainsAny(url, _detectionRules.BackupProbeTokens);
+        var hasConfigProbe = LogAnalysisRowRules.ContainsAny(url, _detectionRules.ConfigProbeTokens);
+        var hasScriptProbe = LogAnalysisRowRules.ContainsAny(url, _detectionRules.ScriptProbeTokens);
         var isDistributedAccess = distributedAccessScore >= 30 && uniqueIpCount >= 15 && totalRequestCount >= 20;
         var isDistributedCrawler = isDistributedAccess && http200RequestCount >= 10 && refererMissingRatio >= 0.5;
         var isDistributedDdosCandidate = isDistributedAccess && totalRequestCount >= 50 && top10IpRatio <= 0.6;
@@ -345,38 +345,7 @@ internal sealed class UrlAttackDetailBuilder
 
     private bool IsPriorityAttackUrl(string url)
     {
-        return ContainsAny(url, _detectionRules.PriorityUrlTokens);
-    }
-    private static bool IsMissingField(string? value)
-    {
-        return string.IsNullOrWhiteSpace(value) || string.Equals(value.Trim(), "-", StringComparison.Ordinal);
-    }
-
-    private static bool IsErrorStatus(string? value)
-    {
-        if (!int.TryParse(value, out var status))
-        {
-            return false;
-        }
-
-        return status is >= 400 and <= 599;
-    }
-
-    private static bool ContainsAny(string value, IEnumerable<string> tokens)
-    {
-        return tokens.Any(token => value.Contains(token, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static bool IsBoardUrl(string? uri)
-    {
-        if (string.IsNullOrWhiteSpace(uri))
-        {
-            return false;
-        }
-
-        return uri.Contains("/board/", StringComparison.OrdinalIgnoreCase)
-            || uri.Contains("/Board/", StringComparison.OrdinalIgnoreCase)
-            || (uri.Contains("inform.aspx", StringComparison.OrdinalIgnoreCase) && uri.Contains("board", StringComparison.OrdinalIgnoreCase));
+        return LogAnalysisRowRules.ContainsAny(url, _detectionRules.PriorityUrlTokens);
     }
 
     private sealed class UrlAttackDetailBestFirstComparer : IComparer<UrlAttackDetailItem>

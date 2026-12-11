@@ -11,6 +11,7 @@
 @inject IDbContextFactory<MonitoringDbContext> DbFactory
 @inject IConfiguration Configuration
 @inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager NavigationManager
 @inject IisLogWorkspaceStore LogWorkspaceStore
 @inject IisLogPreviewService LogPreviewService
@@ -858,12 +859,23 @@
     private long CachedUniqueIpCount { get; set; }
     private long CachedUniqueUrlCount { get; set; }
     private string? WorkspaceId { get; set; }
+    private string? WorkspaceOwnerId { get; set; }
     private List<ParsedLogRow> WorkspacePageRows { get; set; } = [];
     private long WorkspaceFilteredCount { get; set; }
     private IisLogWorkspaceSummary? WorkspaceSummary { get; set; }
     private IisLogFilterCriteria AppliedWorkspaceCriteria { get; set; } = new();
     private bool IsLoadingWorkspacePage { get; set; }
     private bool IsWorkspaceMode => IsPreviewTruncated && !string.IsNullOrWhiteSpace(WorkspaceId);
+
+    private async Task EnsureWorkspaceOwnerAsync()
+    {
+        WorkspaceOwnerId ??= (await AuthenticationStateProvider.GetAuthenticationStateAsync())
+            .User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrWhiteSpace(WorkspaceOwnerId))
+        {
+            throw new UnauthorizedAccessException("An authenticated workspace owner is required.");
+        }
+    }
     private int CurrentPage { get; set; } = 1;
     private int PageSize { get; set; } = 25;
     private bool UseVirtualize { get; set; } = false;
@@ -1207,6 +1219,7 @@
 
     private async Task HandleFiles(InputFileChangeEventArgs args)
     {
+        await EnsureWorkspaceOwnerAsync();
         UploadMessage = null;
         if (args.FileCount > MaxUploadFiles)
         {
@@ -1226,7 +1239,7 @@
             return;
         }
 
-        await LogWorkspaceStore.DeleteAsync(WorkspaceId);
+        await LogWorkspaceStore.DeleteAsync(WorkspaceId, ownerId: WorkspaceOwnerId);
         WorkspaceId = null;
         SelectedFiles = files;
         UploadMessage = null;
@@ -1237,7 +1250,7 @@
 
     private async Task RejectUpload(string message)
     {
-        await LogWorkspaceStore.DeleteAsync(WorkspaceId);
+        await LogWorkspaceStore.DeleteAsync(WorkspaceId, ownerId: WorkspaceOwnerId);
         WorkspaceId = null;
         UploadMessage = message;
         AnalyzeMessage = null;
@@ -1296,7 +1309,8 @@
                     PreviewProgress = progress;
                     await InvokeAsync(StateHasChanged);
                 },
-                token);
+                token,
+                ownerId: WorkspaceOwnerId!);
 
             AllRows = parseResult.PreviewRows;
             ParsedAggregates = parseResult.Aggregates;
@@ -1317,7 +1331,7 @@
             }
             else
             {
-                await LogWorkspaceStore.DeleteAsync(parseResult.WorkspaceId, token);
+                await LogWorkspaceStore.DeleteAsync(parseResult.WorkspaceId, token, WorkspaceOwnerId);
                 WorkspaceId = null;
             }
             FilteredRows = [];
@@ -1422,7 +1436,7 @@
 
     private async Task ClearSelectedFiles()
     {
-        await LogWorkspaceStore.DeleteAsync(WorkspaceId);
+        await LogWorkspaceStore.DeleteAsync(WorkspaceId, ownerId: WorkspaceOwnerId);
         WorkspaceId = null;
         SelectedFiles = [];
         UploadMessage = null;
@@ -1747,7 +1761,8 @@
                     stableSorts,
                     CurrentPage,
                     PageSize,
-                    CancellationToken.None));
+                    CancellationToken.None,
+                    WorkspaceOwnerId));
         }
         catch (Exception exception)
         {
@@ -1772,8 +1787,8 @@
         var requestedPage = Math.Max(1, page);
         return Task.Run(async () =>
         {
-            var summary = await LogWorkspaceStore.GetSummaryAsync(workspaceId, criteria, cancellationToken);
-            var rows = await LogWorkspaceStore.GetPageAsync(workspaceId, criteria, stableSorts, requestedPage, pageSize, cancellationToken);
+            var summary = await LogWorkspaceStore.GetSummaryAsync(workspaceId, criteria, cancellationToken, WorkspaceOwnerId);
+            var rows = await LogWorkspaceStore.GetPageAsync(workspaceId, criteria, stableSorts, requestedPage, pageSize, cancellationToken, WorkspaceOwnerId);
             return (summary, rows, requestedPage);
         }, cancellationToken);
     }
@@ -2013,7 +2028,7 @@
             ApplyRuntimeAnalysisSettings(LogAnalysisSettings);
             var workspaceMode = IsWorkspaceMode;
             var workspaceSummary = workspaceMode
-                ? await LogWorkspaceStore.GetSummaryAsync(WorkspaceId!, AppliedWorkspaceCriteria, ct)
+                ? await LogWorkspaceStore.GetSummaryAsync(WorkspaceId!, AppliedWorkspaceCriteria, ct, WorkspaceOwnerId)
                 : null;
             var filtered = workspaceMode ? new List<ParsedLogRow>() : GetFilteredRows();
             var fullCount = workspaceSummary?.TotalRows ?? filtered.Count;
@@ -2021,7 +2036,7 @@
                 ?? filtered.LongCount(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri));
             ct.ThrowIfCancellationRequested();
             var analysisRows = workspaceMode && !hasCustomQuestion
-                ? await LogWorkspaceStore.GetAnalysisSampleAsync(WorkspaceId!, AppliedWorkspaceCriteria, IisLogPreviewService.MaxPreviewRows, ct)
+                ? await LogWorkspaceStore.GetAnalysisSampleAsync(WorkspaceId!, AppliedWorkspaceCriteria, IisLogPreviewService.MaxPreviewRows, ct, WorkspaceOwnerId)
                 : hasCustomQuestion
                     ? filtered
                     : filtered.Where(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri)).ToList();
@@ -2030,7 +2045,7 @@
             {
                 var uriReferences = LogAnalysisQuestionPrompt.ExtractUriReferences(question);
                 uriEvidence = workspaceMode
-                    ? (await LogWorkspaceStore.GetQuestionUriEvidenceAsync(WorkspaceId!, new IisLogFilterCriteria(), uriReferences, ct)).ToArray()
+                    ? (await LogWorkspaceStore.GetQuestionUriEvidenceAsync(WorkspaceId!, new IisLogFilterCriteria(), uriReferences, ct, WorkspaceOwnerId)).ToArray()
                     : LogAnalysisQuestionPrompt.FindUriEvidence(AllRows, uriReferences).ToArray();
                 QuestionUriEvidence = uriEvidence.ToList();
             }
@@ -2041,7 +2056,7 @@
             {
                 if (workspaceMode)
                 {
-                    AnalysisTrafficPaths = await LogWorkspaceStore.GetTopTrafficPathsAsync(WorkspaceId!, AppliedWorkspaceCriteria, 15, ct);
+                    AnalysisTrafficPaths = await LogWorkspaceStore.GetTopTrafficPathsAsync(WorkspaceId!, AppliedWorkspaceCriteria, 15, ct, WorkspaceOwnerId);
                     AnalysisScopeRowCount = applicationRequestCount;
                 }
                 else
@@ -2069,7 +2084,7 @@
             }
             else if (workspaceSummary is not null)
             {
-                var topPaths = await LogWorkspaceStore.GetTopTrafficPathsAsync(WorkspaceId!, AppliedWorkspaceCriteria, 50, ct);
+                var topPaths = await LogWorkspaceStore.GetTopTrafficPathsAsync(WorkspaceId!, AppliedWorkspaceCriteria, 50, ct, WorkspaceOwnerId);
                 ct.ThrowIfCancellationRequested();
                 analysisJson = JsonSerializer.Serialize(new
                 {

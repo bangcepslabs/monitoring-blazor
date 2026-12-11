@@ -39,11 +39,37 @@ public sealed class IisLogWorkspaceStore
         Directory.CreateDirectory(_root);
     }
 
-    public bool Exists(string? workspaceId) =>
-        Guid.TryParseExact(workspaceId, "N", out _) && File.Exists(GetPath(workspaceId!));
-
-    public async Task<WorkspaceWriter> CreateAsync(long sourceBytes, DateTime fallbackUtc, CancellationToken cancellationToken)
+    public async Task<bool> CanAccessAsync(string? workspaceId, string? ownerId, CancellationToken cancellationToken = default)
     {
+        if (!Guid.TryParseExact(workspaceId, "N", out _) || string.IsNullOrWhiteSpace(ownerId) || !File.Exists(GetPath(workspaceId!)))
+        {
+            return false;
+        }
+
+        try
+        {
+            var path = GetPath(workspaceId!);
+            await using var connection = await OpenConnectionAsync(path, cancellationToken, refreshLastUse: false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT OwnerId FROM WorkspaceMetadata LIMIT 1;";
+            var storedOwner = await command.ExecuteScalarAsync(cancellationToken) as string;
+            var isOwner = string.Equals(storedOwner, ownerId, StringComparison.Ordinal);
+            if (isOwner) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            return isOwner;
+        }
+        catch (SqliteException)
+        {
+            return false;
+        }
+    }
+
+    public async Task<WorkspaceWriter> CreateAsync(long sourceBytes, DateTime fallbackUtc, CancellationToken cancellationToken, string ownerId)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+        {
+            throw new UnauthorizedAccessException("An authenticated workspace owner is required.");
+        }
+
         await CleanupExpiredAsync(cancellationToken);
         EnsureAvailableSpace(sourceBytes);
 
@@ -55,6 +81,8 @@ public sealed class IisLogWorkspaceStore
             command.CommandText = """
                 PRAGMA journal_mode=WAL;
                 PRAGMA synchronous=NORMAL;
+                CREATE TABLE WorkspaceMetadata (OwnerId TEXT NOT NULL);
+                INSERT INTO WorkspaceMetadata (OwnerId) VALUES ($ownerId);
                 CREATE TABLE LogRows (
                     Id INTEGER PRIMARY KEY,
                     Date TEXT NOT NULL,
@@ -67,6 +95,7 @@ public sealed class IisLogWorkspaceStore
                     UserAgent TEXT NOT NULL
                 );
                 """;
+            command.Parameters.AddWithValue("$ownerId", ownerId);
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -74,9 +103,9 @@ public sealed class IisLogWorkspaceStore
         return new WorkspaceWriter(id, path, connection, DateOnly.FromDateTime(fallbackUtc));
     }
 
-    public async Task<long> GetCountAsync(string workspaceId, IisLogFilterCriteria criteria, CancellationToken cancellationToken = default)
+    public async Task<long> GetCountAsync(string workspaceId, IisLogFilterCriteria criteria, CancellationToken cancellationToken = default, string? ownerId = null)
     {
-        await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
+        await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
         var query = BuildWhere(criteria);
         await using var command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM LogRows {query.Where};";
@@ -90,9 +119,10 @@ public sealed class IisLogWorkspaceStore
         IReadOnlyList<LogRowSort> sorts,
         int page,
         int pageSize,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? ownerId = null)
     {
-        await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
+        await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
         var query = BuildWhere(criteria);
         var orderBy = BuildOrderBy(sorts);
         await using var command = connection.CreateCommand();
@@ -130,9 +160,10 @@ public sealed class IisLogWorkspaceStore
         string workspaceId,
         IisLogFilterCriteria criteria,
         int maxRows,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? ownerId = null)
     {
-        await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
+        await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
         var query = BuildWhere(criteria);
         await using var command = connection.CreateCommand();
         var nonStaticAssetPredicate = AddNonStaticAssetPredicate(command);
@@ -170,11 +201,12 @@ public sealed class IisLogWorkspaceStore
         string workspaceId,
         IisLogFilterCriteria criteria,
         IReadOnlyList<string> references,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? ownerId = null)
     {
         if (references.Count == 0) return [];
 
-        await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
+        await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
         var query = BuildWhere(criteria);
         var evidence = new List<LogQuestionUriEvidence>(references.Count);
         foreach (var reference in references.Take(10))
@@ -338,9 +370,10 @@ public sealed class IisLogWorkspaceStore
         string workspaceId,
         IisLogFilterCriteria criteria,
         int take = 15,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? ownerId = null)
     {
-        await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
+        await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
         var query = BuildWhere(criteria);
         await using var command = connection.CreateCommand();
         var nonStaticAssetPredicate = AddNonStaticAssetPredicate(command);
@@ -370,9 +403,10 @@ public sealed class IisLogWorkspaceStore
     public async Task<IisLogWorkspaceSummary> GetSummaryAsync(
         string workspaceId,
         IisLogFilterCriteria criteria,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? ownerId = null)
     {
-        await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
+        await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
         var query = BuildWhere(criteria);
         await using var command = connection.CreateCommand();
         command.CommandText = $"SELECT Ip, Uri, Status FROM LogRows {query.Where};";
@@ -457,9 +491,9 @@ public sealed class IisLogWorkspaceStore
         return (take > 0 ? ordered.Take(take) : ordered).ToList();
     }
 
-    public async Task<long> GetAggregateGroupCountAsync(string workspaceId, CancellationToken cancellationToken = default)
+    public async Task<long> GetAggregateGroupCountAsync(string workspaceId, CancellationToken cancellationToken = default, string? ownerId = null)
     {
-        await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
+        await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM (SELECT Date, Ip FROM LogRows GROUP BY Date, Ip);";
         return (long)(await command.ExecuteScalarAsync(cancellationToken) ?? 0L);
@@ -468,9 +502,10 @@ public sealed class IisLogWorkspaceStore
     public async IAsyncEnumerable<List<LogIpAggregate>> ReadAggregateBatchesAsync(
         string workspaceId,
         int batchSize = 500,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default,
+        string? ownerId = null)
     {
-        await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
+        await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Date AS LogDate,
@@ -516,9 +551,10 @@ public sealed class IisLogWorkspaceStore
         IisLogFilterCriteria criteria,
         IReadOnlyList<LogRowSort> sorts,
         Stream output,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? ownerId = null)
     {
-        await using var connection = await OpenConnectionAsync(GetPath(workspaceId), cancellationToken);
+        await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
         var query = BuildWhere(criteria);
         await using var command = connection.CreateCommand();
         command.CommandText = $"SELECT Date, Time, Ip, Method, Uri, Status, Referrer, UserAgent FROM LogRows {query.Where} ORDER BY {BuildOrderBy(sorts)};";
@@ -538,18 +574,23 @@ public sealed class IisLogWorkspaceStore
         await writer.FlushAsync(cancellationToken);
     }
 
-    public async Task DeleteAsync(string? workspaceId, CancellationToken cancellationToken = default)
+    public async Task DeleteAsync(string? workspaceId, CancellationToken cancellationToken = default, string? ownerId = null)
     {
-        if (!Guid.TryParseExact(workspaceId, "N", out _))
+        if (!await CanAccessAsync(workspaceId, ownerId, cancellationToken))
         {
             return;
         }
 
+        await DeleteWorkspaceFilesAsync(workspaceId!, cancellationToken);
+    }
+
+    private async Task DeleteWorkspaceFilesAsync(string workspaceId, CancellationToken cancellationToken)
+    {
         await Task.Yield();
         cancellationToken.ThrowIfCancellationRequested();
         foreach (var suffix in new[] { "", "-wal", "-shm" })
         {
-            var path = GetPath(workspaceId!) + suffix;
+            var path = GetPath(workspaceId) + suffix;
             try
             {
                 if (File.Exists(path)) File.Delete(path);
@@ -572,7 +613,7 @@ public sealed class IisLogWorkspaceStore
             if (File.GetLastWriteTimeUtc(path) < threshold)
             {
                 var id = Path.GetFileNameWithoutExtension(path);
-                await DeleteAsync(id, cancellationToken);
+                await DeleteWorkspaceFilesAsync(id, cancellationToken);
             }
         }
     }
@@ -587,6 +628,30 @@ public sealed class IisLogWorkspaceStore
         return Path.Combine(_root, $"{workspaceId}.sqlite");
     }
 
+    private async Task<SqliteConnection> OpenWorkspaceConnectionAsync(string workspaceId, string? ownerId, CancellationToken cancellationToken)
+    {
+        var path = GetPath(workspaceId);
+        var connection = await OpenConnectionAsync(path, cancellationToken, refreshLastUse: false);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT OwnerId FROM WorkspaceMetadata LIMIT 1;";
+            var storedOwner = await command.ExecuteScalarAsync(cancellationToken) as string;
+            if (string.IsNullOrWhiteSpace(ownerId) || !string.Equals(storedOwner, ownerId, StringComparison.Ordinal))
+            {
+                throw new UnauthorizedAccessException("The log workspace does not belong to the current user.");
+            }
+
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
+
     private void EnsureAvailableSpace(long sourceBytes)
     {
         var root = Path.GetPathRoot(Path.GetFullPath(_root)) ?? _root;
@@ -598,7 +663,7 @@ public sealed class IisLogWorkspaceStore
         }
     }
 
-    private static async Task<SqliteConnection> OpenConnectionAsync(string path, CancellationToken cancellationToken)
+    private static async Task<SqliteConnection> OpenConnectionAsync(string path, CancellationToken cancellationToken, bool refreshLastUse = true)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
@@ -609,7 +674,7 @@ public sealed class IisLogWorkspaceStore
         }.ToString());
         await connection.OpenAsync(cancellationToken);
         // Expiry is based on last use, not just upload completion, so actively browsed workspaces survive.
-        File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+        if (refreshLastUse) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
         await using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA busy_timeout=30000; PRAGMA temp_store=FILE;";
         await command.ExecuteNonQueryAsync(cancellationToken);

@@ -17,7 +17,7 @@ public sealed class IisLogWorkspaceStoreTrafficTests
         var store = new IisLogWorkspaceStore(configuration);
         try
         {
-            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None);
+            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None, "test-member");
             await writer.AppendAsync(
             [
                 new ParsedLogRow { Date = "2026-11-16", Time = "01:00:00", Uri = "/board/inform.aspx?id=1", Ip = "192.0.2.1", Status = "200" },
@@ -26,15 +26,15 @@ public sealed class IisLogWorkspaceStoreTrafficTests
             ], CancellationToken.None);
             await writer.CompleteAsync(CancellationToken.None);
 
-            var paths = await store.GetTopTrafficPathsAsync(writer.Id, new IisLogFilterCriteria());
+            var paths = await store.GetTopTrafficPathsAsync(writer.Id, new IisLogFilterCriteria(), ownerId: "test-member");
             var board = paths[0];
             Assert.Equal("/board/inform.aspx", board.Path);
             Assert.Equal(2, board.Requests);
             Assert.Equal(2, board.UniqueIps);
             Assert.Equal(1, board.ErrorResponses);
             Assert.Equal(2, board.UriVariants);
-            Assert.Single(await store.GetTopTrafficPathsAsync(writer.Id, new IisLogFilterCriteria { StatusCode = "404" }));
-            await store.DeleteAsync(writer.Id);
+            Assert.Single(await store.GetTopTrafficPathsAsync(writer.Id, new IisLogFilterCriteria { StatusCode = "404" }, ownerId: "test-member"));
+            await store.DeleteAsync(writer.Id, ownerId: "test-member");
         }
         finally
         {
@@ -52,7 +52,7 @@ public sealed class IisLogWorkspaceStoreTrafficTests
         var store = new IisLogWorkspaceStore(configuration);
         try
         {
-            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None);
+            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None, "test-member");
             await writer.AppendAsync(
             [
                 new ParsedLogRow { Date = "2026-11-16", Time = "01:00:00", Uri = "/resource/css/basic.css", Ip = "192.0.2.1", Status = "200" },
@@ -64,9 +64,9 @@ public sealed class IisLogWorkspaceStoreTrafficTests
             ], CancellationToken.None);
             await writer.CompleteAsync(CancellationToken.None);
 
-            var paths = await store.GetTopTrafficPathsAsync(writer.Id, new IisLogFilterCriteria());
-            var sample = await store.GetAnalysisSampleAsync(writer.Id, new IisLogFilterCriteria(), 10);
-            var summary = await store.GetSummaryAsync(writer.Id, new IisLogFilterCriteria());
+            var paths = await store.GetTopTrafficPathsAsync(writer.Id, new IisLogFilterCriteria(), ownerId: "test-member");
+            var sample = await store.GetAnalysisSampleAsync(writer.Id, new IisLogFilterCriteria(), 10, ownerId: "test-member");
+            var summary = await store.GetSummaryAsync(writer.Id, new IisLogFilterCriteria(), ownerId: "test-member");
 
             Assert.Equal(["/Account/Profile.aspx.cs", "/Board/Inform.aspx"], paths.Select(path => path.Path));
             Assert.All(sample, row => Assert.False(row.Uri.Split('?', '#')[0].EndsWith(".css", StringComparison.OrdinalIgnoreCase)));

@@ -26,7 +26,7 @@ public sealed class LogAnalysisQuestionPromptTests
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["Monitoring:DataDirectory"] = directory })
                 .Build();
             var store = new IisLogWorkspaceStore(configuration);
-            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None);
+            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None, "test-member");
             await writer.AppendAsync(
             [
                 new ParsedLogRow
@@ -38,7 +38,7 @@ public sealed class LogAnalysisQuestionPromptTests
             await writer.CompleteAsync(CancellationToken.None);
 
             var result = await store.GetQuestionUriEvidenceAsync(
-                writer.Id, new IisLogFilterCriteria { StatusGroup = "3" }, ["/board/inform.aspx"], CancellationToken.None);
+                writer.Id, new IisLogFilterCriteria { StatusGroup = "3" }, ["/board/inform.aspx"], CancellationToken.None, "test-member");
 
             Assert.Equal(1, result[0].PathRequestCount);
             Assert.Equal(1, result[0].PathStatusCounts.Single().Value);
@@ -60,7 +60,7 @@ public sealed class LogAnalysisQuestionPromptTests
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["Monitoring:DataDirectory"] = directory })
                 .Build();
             var store = new IisLogWorkspaceStore(configuration);
-            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None);
+            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None, "test-member");
             var rows = Enumerable.Range(1, 11).Select(index => new ParsedLogRow
             {
                 Date = "2026-11-24", Time = "10:00:00", Ip = $"192.0.2.{index}", Method = "GET",
@@ -75,7 +75,7 @@ public sealed class LogAnalysisQuestionPromptTests
             await writer.CompleteAsync(CancellationToken.None);
 
             var result = await store.GetQuestionUriEvidenceAsync(
-                writer.Id, new IisLogFilterCriteria(), ["/board/inform.aspx"], CancellationToken.None);
+                writer.Id, new IisLogFilterCriteria(), ["/board/inform.aspx"], CancellationToken.None, "test-member");
 
             var model = Assert.Single(result[0].DeviceModels);
             Assert.Equal("CPH2653", model.Model);

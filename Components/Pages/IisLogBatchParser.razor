@@ -6,6 +6,7 @@
 @using Monitoring.Blazor.Models
 @using Monitoring.Blazor.Services
 @inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject IisLogWorkspaceStore WorkspaceStore
 @inject IisLogPreviewService PreviewService
 @inject IDbContextFactory<MonitoringDbContext> DbFactory
@@ -247,6 +248,7 @@
     private IisLogFilterCriteria AppliedCriteria = new();
     private string? WorkspaceId;
     private string? LoadedWorkspaceId;
+    private string? WorkspaceOwnerId;
     private string? Message;
     private string ServerName = "HOST-01";
     private string StatusGroup = string.Empty;
@@ -280,8 +282,10 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        WorkspaceOwnerId ??= (await AuthenticationStateProvider.GetAuthenticationStateAsync())
+            .User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrWhiteSpace(WorkspaceIdQuery) || WorkspaceIdQuery == LoadedWorkspaceId) return;
-        if (!WorkspaceStore.Exists(WorkspaceIdQuery))
+        if (!await WorkspaceStore.CanAccessAsync(WorkspaceIdQuery, WorkspaceOwnerId, LifetimeCts.Token))
         {
             IsError = true;
             Message = Language.T("임시 작업공간을 찾을 수 없습니다. 만료되었거나 이미 삭제되었습니다.", "Workspace not found. It may have expired or been deleted.");
@@ -353,7 +357,8 @@
                 },
                 operationCts.Token,
                 retainPreviewRows: false,
-                retainAggregates: false);
+                retainAggregates: false,
+                ownerId: WorkspaceOwnerId!);
 
             WorkspaceId = LoadedWorkspaceId = result.WorkspaceId;
             TotalRows = result.TotalRows;
@@ -477,7 +482,7 @@
         {
             var stableSorts = Sorts.Select(sort => new LogRowSort(sort.Column, sort.Ascending)).ToList();
             PageRows = await Task.Run(
-                () => WorkspaceStore.GetPageAsync(WorkspaceId, AppliedCriteria, stableSorts, CurrentPage, PageSize, LifetimeCts.Token),
+                () => WorkspaceStore.GetPageAsync(WorkspaceId, AppliedCriteria, stableSorts, CurrentPage, PageSize, LifetimeCts.Token, WorkspaceOwnerId),
                 LifetimeCts.Token);
         }
         catch (OperationCanceledException)
@@ -504,8 +509,8 @@
         var stableSorts = Sorts.Select(sort => new LogRowSort(sort.Column, sort.Ascending)).ToList();
         return Task.Run(async () =>
         {
-            var summary = await WorkspaceStore.GetSummaryAsync(workspaceId, criteria, cancellationToken);
-            var rows = await WorkspaceStore.GetPageAsync(workspaceId, criteria, stableSorts, page, PageSize, cancellationToken);
+            var summary = await WorkspaceStore.GetSummaryAsync(workspaceId, criteria, cancellationToken, WorkspaceOwnerId);
+            var rows = await WorkspaceStore.GetPageAsync(workspaceId, criteria, stableSorts, page, PageSize, cancellationToken, WorkspaceOwnerId);
             return (summary, rows);
         }, cancellationToken);
     }
@@ -574,7 +579,7 @@
             var serverName = string.IsNullOrWhiteSpace(ServerName) ? "unknown" : ServerName.Trim();
             var nowUtc = DateTime.UtcNow;
             var totalGroups = await Task.Run(
-                () => WorkspaceStore.GetAggregateGroupCountAsync(workspaceId, operationCts.Token),
+                () => WorkspaceStore.GetAggregateGroupCountAsync(workspaceId, operationCts.Token, WorkspaceOwnerId),
                 operationCts.Token);
             SaveStage = Language.T($"{totalGroups:N0}개 집계 그룹을 500개씩 저장 중", $"Saving {totalGroups:N0} groups in batches of 500");
             await InvokeAsync(StateHasChanged);
@@ -584,7 +589,7 @@
                 return await LogIpDailyStatsPersistenceService.AddAggregatesInBatchesAsync(
                     db,
                     serverName,
-                    WorkspaceStore.ReadAggregateBatchesAsync(workspaceId, 500, operationCts.Token),
+                    WorkspaceStore.ReadAggregateBatchesAsync(workspaceId, 500, operationCts.Token, WorkspaceOwnerId),
                     totalGroups,
                     nowUtc,
                     async (index, total) =>
@@ -643,7 +648,7 @@
         var oldId = WorkspaceId;
         WorkspaceId = null;
         LoadedWorkspaceId = null;
-        await WorkspaceStore.DeleteAsync(oldId);
+        await WorkspaceStore.DeleteAsync(oldId, ownerId: WorkspaceOwnerId);
         SelectedFiles = [];
         SelectedBytes = 0;
         PageRows = [];

@@ -1245,7 +1245,7 @@ app.MapGet("/api/logs/top-ip-access", async (string? date, int? take, IDbContext
     return Results.Ok(new TopIpResponseDto(selectedDate, limit, rows));
 });
 
-app.MapGet("/api/log-parser/workspaces/{workspaceId}/export", (
+app.MapGet("/api/log-parser/workspaces/{workspaceId}/export", async (
     string workspaceId,
     HttpRequest request,
     IisLogWorkspaceStore workspaceStore,
@@ -1270,8 +1270,12 @@ app.MapGet("/api/log-parser/workspaces/{workspaceId}/export", (
         UserAgent = query["userAgent"].ToString()
     };
     var sorts = ParseLogExportSorts(query["sorts"].ToString());
+    var ownerId = request.HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (string.IsNullOrWhiteSpace(ownerId)) return Results.Unauthorized();
+    if (!await workspaceStore.CanAccessAsync(workspaceId, ownerId, cancellationToken)) return Results.NotFound();
+
     return Results.Stream(
-        output => workspaceStore.WriteCsvAsync(workspaceId, criteria, sorts, output, cancellationToken),
+        output => workspaceStore.WriteCsvAsync(workspaceId, criteria, sorts, output, cancellationToken, ownerId),
         "text/csv; charset=utf-8",
         $"iis-log-export-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv");
 }).RequireAuthorization();

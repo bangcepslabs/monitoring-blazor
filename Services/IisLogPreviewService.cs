@@ -24,6 +24,7 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
         DateTime fallbackUtc,
         Func<string, double, Task> reportProgressAsync,
         CancellationToken cancellationToken,
+        string ownerId,
         bool retainPreviewRows = true,
         bool retainAggregates = true)
     {
@@ -32,7 +33,7 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
         try
         {
             var sourceBytes = files.Sum(file => (long)file.Size);
-            await using var writer = await workspaceStore.CreateAsync(sourceBytes, fallbackUtc, cancellationToken);
+            await using var writer = await workspaceStore.CreateAsync(sourceBytes, fallbackUtc, cancellationToken, ownerId);
             var result = await ParseFilesCoreAsync(files, maxFileSize, fallbackUtc, writer, reportProgressAsync, cancellationToken, retainPreviewRows, retainAggregates);
             await reportProgressAsync("Building searchable log workspace", 88);
             await writer.CompleteAsync(cancellationToken);

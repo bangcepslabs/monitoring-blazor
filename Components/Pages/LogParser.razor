@@ -124,13 +124,11 @@
                 <strong>@Language.T("로그 필터", "Log Filters")</strong>
                 <span class="text-muted small ms-2">@Language.T("분석 범위를 좁혀 빠르게 확인합니다.", "Narrow the analysis scope.")</span>
             </div>
-            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ToggleFilters">
+            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ToggleFilters" aria-expanded="@(!IsFiltersCollapsed)" aria-controls="log-filter-controls">
                 @(IsFiltersCollapsed ? Language.T("필터 열기", "Show filters") : Language.T("필터 접기", "Hide filters"))
             </button>
         </div>
-        @if (!IsFiltersCollapsed)
-        {
-        <div class="row g-2">
+        <div id="log-filter-controls" class="row g-2" hidden="@IsFiltersCollapsed">
             <div class="col-12 col-md-2">
                 <label class="form-label" for="status-group">@Language.T("상태 그룹", "Status Group")</label>
                 <select id="status-group" class="form-select" @bind="StatusGroup" @bind:after="QueueWorkspaceFilterSearch">
@@ -187,7 +185,6 @@
                 </div>
             </div>
         </div>
-        }
     </div>
 </div>
 

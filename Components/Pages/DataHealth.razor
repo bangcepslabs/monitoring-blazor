@@ -129,7 +129,7 @@
 @code {
     private List<DatabaseTableSizeRow> Tables { get; set; } = [];
     private List<ApiMetricSnapshot> ApiMetrics { get; set; } = [];
-    private static readonly string[] WorkerNames = ["server-monitor", "snapshot-persistence", "alert-worker"];
+    private static readonly string[] WorkerNames = ["server-monitor", "snapshot-persistence", "alert-worker", "alert-persistence"];
     private List<string> StaleHosts { get; set; } = [];
     private bool IsLoading { get; set; }
     private string? LoadError { get; set; }

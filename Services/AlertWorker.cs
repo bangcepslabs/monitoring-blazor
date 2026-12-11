@@ -49,10 +49,12 @@ public sealed class AlertWorker(
                 TimestampUtc = message.TimestampUtc
             });
             await db.SaveChangesAsync(ct);
+            healthState.MarkSuccess("alert-persistence");
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Failed to persist alert event.");
+            healthState.MarkFailure("alert-persistence", ex);
         }
     }
 

@@ -186,20 +186,22 @@ window.monitorCharts = (function () {
       chart.update("none");
     }
 
-    overlay.addEventListener("mousemove", function (e) {
+    overlay.addEventListener("pointermove", function (e) {
       if (!dragging) showHover(e);
     });
 
-    overlay.addEventListener("mouseleave", clearHover);
+    overlay.addEventListener("pointerleave", clearHover);
 
-    overlay.addEventListener("mousedown", function (e) {
-      if (e.button !== 0) return;
+    overlay.addEventListener("pointerdown", function (e) {
+      if ((e.pointerType === "mouse" && e.button !== 0) || !e.isPrimary) return;
       startX    = e.clientX;
       startView = getView();
       dragging  = false;
+      overlay.setPointerCapture?.(e.pointerId);
       overlay.style.cursor = "grabbing";
 
       function onMove(e2) {
+        if (e2.pointerId !== e.pointerId) return;
         const dx = e2.clientX - startX;
         if (!dragging && Math.abs(dx) < 4) return;
         dragging = true;
@@ -221,15 +223,18 @@ window.monitorCharts = (function () {
       }
 
       function onUp(e2) {
+        if (e2.pointerId !== e.pointerId) return;
         overlay.style.cursor = "grab";
         dragging = false;
-        document.removeEventListener("mousemove", onMove);
-        document.removeEventListener("mouseup",   onUp);
-        if (e2) showHover(e2);
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onUp);
+        if (e2.type === "pointerup" && e.pointerType !== "touch") showHover(e2);
       }
 
-      document.addEventListener("mousemove", onMove);
-      document.addEventListener("mouseup",   onUp);
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onUp);
     });
 
     // 스크롤 zoom (윈도우 크기 조절)

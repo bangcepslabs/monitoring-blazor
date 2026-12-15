@@ -284,6 +284,12 @@ public sealed class MemberAdministrationService(
 
     public async Task UpdateDisplayNameAsync(long memberId, string displayName, CancellationToken ct = default)
     {
+        var normalizedDisplayName = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim();
+        if (normalizedDisplayName?.Length > MemberInputLimits.DisplayName)
+        {
+            throw new InvalidOperationException($"Display name cannot exceed {MemberInputLimits.DisplayName} characters.");
+        }
+
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
         if (member is null)
@@ -292,7 +298,7 @@ public sealed class MemberAdministrationService(
         }
 
         var before = member.DisplayName;
-        member.DisplayName = string.IsNullOrWhiteSpace(displayName) ? member.DisplayName : displayName.Trim();
+        member.DisplayName = normalizedDisplayName ?? member.DisplayName;
         await db.SaveChangesAsync(ct);
         await auditLogService.WriteChangeAsync(
             "member_display_name",
@@ -380,8 +386,31 @@ public sealed class MemberAdministrationService(
         string? emailAddress,
         CancellationToken ct)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
         var normalizedUserName = MemberAuthService.NormalizeUserName(userName);
+        var normalizedDisplayName = string.IsNullOrWhiteSpace(displayName) ? normalizedUserName : displayName.Trim();
+        var normalizedEmail = string.IsNullOrWhiteSpace(emailAddress) ? string.Empty : emailAddress.Trim();
+
+        if (string.IsNullOrWhiteSpace(normalizedUserName))
+        {
+            throw new InvalidOperationException("User name is required.");
+        }
+
+        if (normalizedUserName.Length > MemberInputLimits.UserName)
+        {
+            throw new InvalidOperationException($"User name cannot exceed {MemberInputLimits.UserName} characters.");
+        }
+
+        if (normalizedDisplayName.Length > MemberInputLimits.DisplayName)
+        {
+            throw new InvalidOperationException($"Display name cannot exceed {MemberInputLimits.DisplayName} characters.");
+        }
+
+        if (normalizedEmail.Length > MemberInputLimits.EmailAddress)
+        {
+            throw new InvalidOperationException($"Email address cannot exceed {MemberInputLimits.EmailAddress} characters.");
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
         if (await db.Members.AnyAsync(x => x.UserName == normalizedUserName, ct))
         {
             throw new InvalidOperationException("User name already exists.");
@@ -393,12 +422,11 @@ public sealed class MemberAdministrationService(
             throw new InvalidOperationException(passwordError);
         }
 
-        var normalizedEmail = string.IsNullOrWhiteSpace(emailAddress) ? string.Empty : emailAddress.Trim();
         var nowUtc = DateTime.UtcNow;
         var member = new MemberEntity
         {
             UserName = normalizedUserName,
-            DisplayName = string.IsNullOrWhiteSpace(displayName) ? normalizedUserName : displayName.Trim(),
+            DisplayName = normalizedDisplayName,
             EmailAddress = normalizedEmail,
             EmailConfirmedUtc = null,
             Role = MemberAuthService.NormalizeRole(role),

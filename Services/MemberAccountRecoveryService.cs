@@ -52,6 +52,11 @@ public sealed class MemberAccountRecoveryService(
             throw new InvalidOperationException("Email address is required.");
         }
 
+        if (normalizedEmail.Length > MemberInputLimits.EmailAddress)
+        {
+            throw new InvalidOperationException($"Email address cannot exceed {MemberInputLimits.EmailAddress} characters.");
+        }
+
         var member = await db.Members
             .AsNoTracking()
             .Where(x => x.IsActive && x.EmailAddress != null && x.EmailAddress == normalizedEmail)
@@ -106,6 +111,11 @@ public sealed class MemberAccountRecoveryService(
         if (string.IsNullOrWhiteSpace(normalizedEmail))
         {
             throw new InvalidOperationException("Email address is required.");
+        }
+
+        if (normalizedEmail.Length > MemberInputLimits.EmailAddress)
+        {
+            throw new InvalidOperationException($"Email address cannot exceed {MemberInputLimits.EmailAddress} characters.");
         }
 
         var token = GenerateToken();

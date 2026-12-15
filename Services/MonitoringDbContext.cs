@@ -90,9 +90,9 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
         {
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => x.UserName).IsUnique();
-            entity.Property(x => x.UserName).HasMaxLength(100);
-            entity.Property(x => x.DisplayName).HasMaxLength(200);
-            entity.Property(x => x.EmailAddress).HasMaxLength(320);
+            entity.Property(x => x.UserName).HasMaxLength(MemberInputLimits.UserName);
+            entity.Property(x => x.DisplayName).HasMaxLength(MemberInputLimits.DisplayName);
+            entity.Property(x => x.EmailAddress).HasMaxLength(MemberInputLimits.EmailAddress);
             entity.Property(x => x.Role).HasMaxLength(50);
             entity.Property(x => x.PasswordHash).HasMaxLength(500);
             entity.Property(x => x.LastFailedLoginReason).HasMaxLength(200);

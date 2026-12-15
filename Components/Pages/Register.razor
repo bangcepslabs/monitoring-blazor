@@ -56,17 +56,17 @@
 
                     <div>
                         <label class="form-label" for="register-user">@Language.T("사용자 ID", "User ID")</label>
-                        <input id="register-user" name="userName" class="form-control" autocomplete="username" required />
+                        <input id="register-user" name="userName" class="form-control" autocomplete="username" maxlength="@MemberInputLimits.UserName" required />
                     </div>
 
                     <div>
                         <label class="form-label" for="register-display">@Language.T("표시 이름", "Display Name")</label>
-                        <input id="register-display" name="displayName" class="form-control" autocomplete="nickname" required />
+                        <input id="register-display" name="displayName" class="form-control" autocomplete="nickname" maxlength="@MemberInputLimits.DisplayName" required />
                     </div>
 
                     <div>
                         <label class="form-label" for="register-email">@Language.T("이메일 주소", "Email address")</label>
-                        <input id="register-email" name="email" type="email" class="form-control" autocomplete="email" required="@_emailAddressRequired" />
+                        <input id="register-email" name="email" type="email" class="form-control" autocomplete="email" maxlength="@MemberInputLimits.EmailAddress" required="@_emailAddressRequired" />
                         <div class="form-text">
                             @(_emailAddressRequired ? Language.T("인증 또는 재설정 링크가 이 주소로 전송됩니다.", "A verification or reset link will be sent here.") : Language.T("선택 사항이지만 계정 복구를 위해 권장합니다.", "Optional, but recommended for recovery flows."))
                         </div>

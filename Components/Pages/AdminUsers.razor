@@ -54,11 +54,11 @@
                 <div class="card-body d-grid gap-3">
                     <div>
                         <label class="form-label" for="new-user-name">@Language.T("사용자 ID", "User ID")</label>
-                        <input id="new-user-name" class="form-control" @bind="_newUserName" />
+                        <input id="new-user-name" class="form-control" maxlength="@MemberInputLimits.UserName" @bind="_newUserName" />
                     </div>
                     <div>
                         <label class="form-label" for="new-display-name">@Language.T("표시 이름", "Display name")</label>
-                        <input id="new-display-name" class="form-control" @bind="_newDisplayName" />
+                        <input id="new-display-name" class="form-control" maxlength="@MemberInputLimits.DisplayName" @bind="_newDisplayName" />
                     </div>
                     <div>
                         <label class="form-label" for="new-role">@Language.T("역할", "Role")</label>
@@ -190,7 +190,7 @@
                             </div>
                             <div class="col-12 col-md-6">
                                 <label class="form-label" for="selected-display">@Language.T("표시 이름", "Display name")</label>
-                                <input id="selected-display" class="form-control" @bind="_selectedMember.DisplayName" />
+                                <input id="selected-display" class="form-control" maxlength="@MemberInputLimits.DisplayName" @bind="_selectedMember.DisplayName" />
                             </div>
                             <div class="col-12 col-md-6 d-flex align-items-end">
                                 <div class="form-check form-switch">

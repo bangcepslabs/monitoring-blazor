@@ -295,6 +295,13 @@ public static class AuthenticationEndpointExtensions
             return Results.Redirect($"/register?error=required{returnUrlQuery(returnUrl)}");
         }
 
+        if (MemberAuthService.NormalizeUserName(userName).Length > MemberInputLimits.UserName ||
+            displayName.Trim().Length > MemberInputLimits.DisplayName ||
+            emailAddress.Trim().Length > MemberInputLimits.EmailAddress)
+        {
+            return Results.Redirect($"/register?error=field_length{returnUrlQuery(returnUrl)}");
+        }
+
         if (emailAddressRequired && string.IsNullOrWhiteSpace(emailAddress))
         {
             return Results.Redirect($"/register?error=email_required{returnUrlQuery(returnUrl)}");

@@ -30,6 +30,7 @@ public partial class Register
                 "required" => Language.T("필수 입력값이 누락되었습니다.", "Required fields are missing."),
                 "email_required" => Language.T("인증 링크를 받을 이메일 주소를 입력하세요.", "Please enter an email address to receive the verification link."),
                 "email_send_failed" => Language.T("인증 이메일을 보내지 못했습니다. SMTP 설정을 확인하세요.", "We could not send the verification email. Please check SMTP settings."),
+                "field_length" => Language.T("사용자 ID, 표시 이름 또는 이메일 길이가 허용 한도를 초과했습니다.", "The user name, display name, or email address exceeds its length limit."),
                 "configured" => Language.T("이미 회원이 존재하여 최초 설정 모드를 사용할 수 없습니다.", "Members already exist, so bootstrap mode is no longer available."),
                 _ => error.ToString()
             };

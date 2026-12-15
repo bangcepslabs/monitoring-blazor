@@ -7,6 +7,10 @@ public sealed class ServerCatalogRepository
     private readonly string _path;
     private readonly JsonSerializerOptions _options = new() { WriteIndented = true };
     private readonly object _lock = new();
+    private Dictionary<string, ServerMetadata> _cachedCatalog = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _cachedLastWriteUtc;
+    private long _cachedFileLength = -1;
+    private bool _cacheInitialized;
 
     public ServerCatalogRepository(IConfiguration configuration)
     {
@@ -19,14 +23,32 @@ public sealed class ServerCatalogRepository
         {
             if (!File.Exists(_path))
             {
-                return new Dictionary<string, ServerMetadata>(StringComparer.OrdinalIgnoreCase);
+                _cachedCatalog = new Dictionary<string, ServerMetadata>(StringComparer.OrdinalIgnoreCase);
+                _cachedLastWriteUtc = DateTime.MinValue;
+                _cachedFileLength = -1;
+                _cacheInitialized = true;
+                return CopyCachedCatalog();
+            }
+
+            var fileInfo = new FileInfo(_path);
+            fileInfo.Refresh();
+            if (_cacheInitialized &&
+                fileInfo.LastWriteTimeUtc == _cachedLastWriteUtc &&
+                fileInfo.Length == _cachedFileLength)
+            {
+                return CopyCachedCatalog();
             }
 
             var json = File.ReadAllText(_path);
             var loaded = JsonSerializer.Deserialize<Dictionary<string, ServerMetadata>>(json, _options);
-            return loaded is not null
-                ? new Dictionary<string, ServerMetadata>(loaded, StringComparer.OrdinalIgnoreCase)
+            _cachedCatalog = loaded is not null
+                ? CloneCatalog(loaded)
                 : new Dictionary<string, ServerMetadata>(StringComparer.OrdinalIgnoreCase);
+            fileInfo.Refresh();
+            _cachedLastWriteUtc = fileInfo.LastWriteTimeUtc;
+            _cachedFileLength = fileInfo.Length;
+            _cacheInitialized = true;
+            return CopyCachedCatalog();
         }
     }
 
@@ -72,6 +94,28 @@ public sealed class ServerCatalogRepository
 
         var json = JsonSerializer.Serialize(metadata, _options);
         File.WriteAllText(_path, json);
+        var fileInfo = new FileInfo(_path);
+        fileInfo.Refresh();
+        _cachedCatalog = CloneCatalog(metadata);
+        _cachedLastWriteUtc = fileInfo.LastWriteTimeUtc;
+        _cachedFileLength = fileInfo.Length;
+        _cacheInitialized = true;
+    }
+
+    private Dictionary<string, ServerMetadata> CopyCachedCatalog() => CloneCatalog(_cachedCatalog);
+
+    private static Dictionary<string, ServerMetadata> CloneCatalog(
+        IEnumerable<KeyValuePair<string, ServerMetadata>> source)
+    {
+        var copy = new Dictionary<string, ServerMetadata>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (hostname, metadata) in source)
+        {
+            copy[hostname] = metadata is null
+                ? null!
+                : new ServerMetadata { Group = metadata.Group, Tags = metadata.Tags };
+        }
+
+        return copy;
     }
 
     private static string ResolveDataDirectory(IConfiguration configuration)

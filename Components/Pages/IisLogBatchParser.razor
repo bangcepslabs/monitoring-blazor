@@ -159,7 +159,7 @@
         <div class="row g-3 mb-3">
             <div class="col-12 col-xl-6">
                 <div class="card h-100"><div class="card-header"><strong>@Language.T("상태 코드 집계", "Status counts")</strong></div>
-                    <div class="table-responsive"><table class="table table-sm mb-0"><tbody>
+                    <div class="table-responsive"><table class="table table-sm mb-0" aria-label="@Language.T("상태 코드 집계", "Status counts")"><tbody>
                         @foreach (var item in Summary.StatusCounts)
                         {
                             <tr><td>@item.Key</td><td class="text-end">@item.Value.ToString("N0")</td></tr>
@@ -169,7 +169,7 @@
             </div>
             <div class="col-12 col-xl-6">
                 <div class="card h-100"><div class="card-header"><strong>@Language.T("상위 URL", "Top URLs")</strong></div>
-                    <div class="table-responsive"><table class="table table-sm mb-0"><tbody>
+                    <div class="table-responsive"><table class="table table-sm mb-0" aria-label="@Language.T("상위 URL", "Top URLs")"><tbody>
                         @foreach (var item in Summary.TopUrls)
                         {
                             <tr><td class="text-truncate" style="max-width:640px" title="@item.Key">@item.Key</td><td class="text-end">@item.Value.ToString("N0")</td></tr>

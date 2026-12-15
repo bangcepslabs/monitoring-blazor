@@ -20,18 +20,14 @@
 
 <div class="card shadow-sm mb-3">
     <div class="card-header bg-transparent">
-        <ul class="nav nav-tabs card-header-tabs">
-            <li class="nav-item">
-                <button type="button" class="nav-link @(ActiveTab == IpAnalysisTab.Single ? "active" : string.Empty)" @onclick="() => SetTabAsync(IpAnalysisTab.Single)">
-                    @Language.T("단일 조회", "Single lookup")
-                </button>
-            </li>
-            <li class="nav-item">
-                <button type="button" class="nav-link @(ActiveTab == IpAnalysisTab.Batch ? "active" : string.Empty)" @onclick="() => SetTabAsync(IpAnalysisTab.Batch)">
-                    @Language.T("일괄 조회", "Batch lookup")
-                </button>
-            </li>
-        </ul>
+        <div class="nav nav-tabs card-header-tabs" role="group" aria-label="@Language.T("조회 방식", "Lookup mode")">
+            <button type="button" class="nav-link @(ActiveTab == IpAnalysisTab.Single ? "active" : string.Empty)" aria-pressed="@(ActiveTab == IpAnalysisTab.Single)" @onclick="() => SetTabAsync(IpAnalysisTab.Single)">
+                @Language.T("단일 조회", "Single lookup")
+            </button>
+            <button type="button" class="nav-link @(ActiveTab == IpAnalysisTab.Batch ? "active" : string.Empty)" aria-pressed="@(ActiveTab == IpAnalysisTab.Batch)" @onclick="() => SetTabAsync(IpAnalysisTab.Batch)">
+                @Language.T("일괄 조회", "Batch lookup")
+            </button>
+        </div>
     </div>
     <div class="card-body">
         @if (ActiveTab == IpAnalysisTab.Single)

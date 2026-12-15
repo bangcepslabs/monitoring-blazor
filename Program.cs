@@ -260,6 +260,20 @@ if (useHttpsRedirection)
 }
 app.UseSession();
 app.UseAuthentication();
+app.Use(async (context, next) =>
+{
+    var acceptsHtml = context.Request.GetTypedHeaders().Accept?
+        .Any(value => string.Equals(value.MediaType.Value, "text/html", StringComparison.OrdinalIgnoreCase)) == true;
+    if (context.User.Identity?.IsAuthenticated == true &&
+        (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) &&
+        acceptsHtml)
+    {
+        context.Response.Headers.CacheControl = "no-store, max-age=0";
+        context.Response.Headers.Pragma = "no-cache";
+    }
+
+    await next();
+});
 app.UseMiddleware<SameOriginWriteProtectionMiddleware>();
 app.UseRateLimiter();
 app.Use(async (context, next) =>

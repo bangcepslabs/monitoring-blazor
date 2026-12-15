@@ -11,7 +11,10 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
         context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
         context.Response.Headers.TryAdd(
             "Content-Security-Policy",
-            "base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'");
+            "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'; " +
+            "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+            "img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; " +
+            "connect-src 'self' ws: wss:");
         context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
 
         if (context.Request.Path.StartsWithSegments("/api") ||

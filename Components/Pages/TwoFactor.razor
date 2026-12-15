@@ -36,6 +36,7 @@
                 }
 
                 <form method="post" action="/auth/two-factor" class="d-grid gap-3">
+                    <AntiforgeryToken />
                     <input type="hidden" name="returnUrl" value="@_returnUrl" />
                     <div>
                         <label class="form-label" for="two-factor-account">@Language.T("계정", "Account")</label>

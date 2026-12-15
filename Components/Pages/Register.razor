@@ -51,6 +51,7 @@
                 }
 
                 <form method="post" action="/auth/register" class="d-grid gap-3">
+                    <AntiforgeryToken />
                     <input type="hidden" name="returnUrl" value="@_returnUrl" />
                     <input type="hidden" name="isBootstrap" value="@(_isBootstrap ? "true" : "false")" />
 

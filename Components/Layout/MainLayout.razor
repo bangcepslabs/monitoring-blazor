@@ -35,6 +35,7 @@
                                 <i class="bi bi-person-circle me-1" aria-hidden="true"></i>@(auth.User.Identity?.Name ?? Language.T("로그인됨", "Signed in"))
                         </span>
                         <form method="post" action="/auth/logout" class="d-inline">
+                            <AntiforgeryToken />
                             <button type="submit" class="theme-btn top-action" aria-label="@Language.T("로그아웃", "Logout")" title="@Language.T("로그아웃", "Logout")">
                                 <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
                                 @Language.T("로그아웃", "Logout")

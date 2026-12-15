@@ -41,6 +41,7 @@
                 }
 
                 <form method="post" action="/auth/login" class="d-grid gap-3">
+                    <AntiforgeryToken />
                     <input type="hidden" name="returnUrl" value="@_returnUrl" />
 
                     <div>

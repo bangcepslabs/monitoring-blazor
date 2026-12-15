@@ -85,27 +85,42 @@
       setWidth(nextWidth, true);
     });
 
-    resizer.addEventListener("mousedown", (event) => {
+    resizer.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+
       event.preventDefault();
       event.stopPropagation();
 
       const startX = event.clientX;
       const startWidth = targetCol.getBoundingClientRect().width;
+      const pointerId = event.pointerId;
       resizer.classList.add("is-resizing");
 
       const onMove = (moveEvent) => {
+        if (moveEvent.pointerId !== pointerId) {
+          return;
+        }
+
         setWidth(startWidth + (moveEvent.clientX - startX));
       };
 
-      const onUp = () => {
+      const onUp = (upEvent) => {
+        if (upEvent.pointerId !== pointerId) {
+          return;
+        }
+
         resizer.classList.remove("is-resizing");
         saveState(storageKey, state);
-        window.removeEventListener("mousemove", onMove);
-        window.removeEventListener("mouseup", onUp);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
       };
 
-      window.addEventListener("mousemove", onMove);
-      window.addEventListener("mouseup", onUp, { once: true });
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
     });
   }
 

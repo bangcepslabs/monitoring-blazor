@@ -54,6 +54,12 @@
   touch-action: none;
 }
 
+.batch-log-header .column-resizer:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: 2px;
+}
+
 .batch-log-header .column-resizer::before {
   content: "";
   position: absolute;

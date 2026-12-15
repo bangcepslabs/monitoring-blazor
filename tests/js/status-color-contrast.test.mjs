@@ -8,7 +8,7 @@ const lightTheme = readBlock('[data-theme="light"]');
 
 function readBlock(selector) {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const matches = [...styles.matchAll(new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`, 'g'))];
+  const matches = [...styles.matchAll(new RegExp(`^${escapedSelector}\\s*\\{([^}]*)\\}`, 'gm'))];
   return matches.at(-1)?.[1] ?? '';
 }
 
@@ -68,5 +68,22 @@ test('status badge colors meet WCAG AA contrast in dark and light themes', () =>
 
       assert.ok(ratio >= 4.5, `${themeName} ${status} contrast was ${ratio.toFixed(2)}:1`);
     }
+  }
+});
+
+test('theme tokens stay consolidated and placeholder text remains readable', () => {
+  assert.equal([...styles.matchAll(/^:root\s*\{/gm)].length, 1);
+  assert.equal([...styles.matchAll(/^\[data-theme="light"\]\s*\{/gm)].length, 1);
+
+  const placeholderRule = styles.match(/\.form-control::placeholder\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(placeholderRule, /color:\s*var\(--text-muted\)/);
+  assert.match(placeholderRule, /opacity:\s*1\b/);
+
+  for (const [themeName, theme] of [['dark', baseTheme], ['light', lightTheme]]) {
+    const pageBackground = parseColor(variable(theme, 'bg-page')).rgb;
+    const inputBackground = composite(parseColor(variable(theme, 'input-bg')), pageBackground);
+    const placeholder = parseColor(variable(theme, 'text-muted')).rgb;
+    const ratio = contrastRatio(placeholder, inputBackground);
+    assert.ok(ratio >= 4.5, `${themeName} placeholder contrast was ${ratio.toFixed(2)}:1`);
   }
 });

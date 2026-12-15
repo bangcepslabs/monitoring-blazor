@@ -1,0 +1,181 @@
+using System.Text.Json;
+using Microsoft.JSInterop;
+using Monitoring.Blazor.Models;
+using Monitoring.Blazor.Services;
+
+namespace Monitoring.Blazor.Components.Pages;
+
+public partial class Home
+{
+    private Task LoadSqlTargetSettingsAsync()
+    {
+        if (SelectedHost is null)
+        {
+            SqlTargetStatusMessage = "Select a host first.";
+            return Task.CompletedTask;
+        }
+
+        SqlTargetSettings = SlowQueryService.GetSqlTargetSettings(SelectedHost.Info.Hostname);
+        SqlTargetStatusMessage = $"Loaded SQL access for {SelectedHost.Info.Hostname}.";
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SaveSqlTargetSettingsAsync()
+    {
+        if (SelectedHost is null)
+        {
+            SqlTargetStatusMessage = "Select a host first.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(SqlTargetSettings.Server))
+        {
+            SqlTargetStatusMessage = "SQL Server host is required.";
+            return;
+        }
+
+        IsSavingSqlTarget = true;
+        try
+        {
+            SlowQueryService.SaveSqlTargetSettings(SelectedHost.Info.Hostname, SqlTargetSettings);
+            SqlTargetStatusMessage = $"Saved SQL access for {SelectedHost.Info.Hostname}.";
+            await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("SQL 접근 설정을 저장했습니다.", "SQL access settings saved."), "success");
+        }
+        catch
+        {
+            SqlTargetStatusMessage = "SQL access settings could not be saved.";
+            await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("SQL 접근 설정 저장에 실패했습니다.", "SQL access settings could not be saved."), "danger");
+        }
+        finally
+        {
+            IsSavingSqlTarget = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task ResetSqlTargetSettingsAsync()
+    {
+        if (SelectedHost is null)
+        {
+            SqlTargetStatusMessage = "Select a host first.";
+            return;
+        }
+
+        SlowQueryService.RemoveSqlTargetSettings(SelectedHost.Info.Hostname);
+        SqlTargetSettings = SlowQueryService.GetSqlTargetSettings(SelectedHost.Info.Hostname);
+        SqlTargetStatusMessage = $"Reset SQL access for {SelectedHost.Info.Hostname} to the default configuration.";
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadSlowQueries()
+    {
+        if (SelectedHost is null)
+        {
+            return;
+        }
+
+        IsLoadingSlowQueries = true;
+        SlowQueryError = null;
+        try
+        {
+            var host = SelectedHost.Info.Hostname;
+            var result = await FetchListAsync<SlowQueryRow>($"api/sql/slow-queries?hostname={Uri.EscapeDataString(host)}");
+            if (result.Error is not null)
+            {
+                SlowQueryError = result.Error;
+                SlowQueries = [];
+            }
+            else
+            {
+                SlowQueries = result.Data ?? [];
+            }
+        }
+        finally
+        {
+            IsLoadingSlowQueries = false;
+        }
+    }
+
+    private async Task LoadBlockingQueries()
+    {
+        if (SelectedHost is null)
+        {
+            return;
+        }
+
+        IsLoadingBlockingQueries = true;
+        BlockingQueryError = null;
+        try
+        {
+            var host = SelectedHost.Info.Hostname;
+            var result = await FetchListAsync<BlockingQueryRow>($"api/sql/blocking-queries?hostname={Uri.EscapeDataString(host)}");
+            if (result.Error is not null)
+            {
+                BlockingQueryError = result.Error;
+                BlockingQueries = [];
+            }
+            else
+            {
+                BlockingQueries = result.Data ?? [];
+            }
+        }
+        finally
+        {
+            IsLoadingBlockingQueries = false;
+        }
+    }
+
+    private async Task LoadTopIoQueries()
+    {
+        if (SelectedHost is null)
+        {
+            return;
+        }
+
+        IsLoadingTopIoQueries = true;
+        TopIoError = null;
+        try
+        {
+            var host = SelectedHost.Info.Hostname;
+            var result = await FetchListAsync<TopIoQueryRow>($"api/sql/top-io-queries?hostname={Uri.EscapeDataString(host)}");
+            if (result.Error is not null)
+            {
+                TopIoError = result.Error;
+                TopIoQueries = [];
+            }
+            else
+            {
+                TopIoQueries = result.Data ?? [];
+            }
+        }
+        finally
+        {
+            IsLoadingTopIoQueries = false;
+        }
+    }
+
+    private async Task<(List<T>? Data, string? Error)> FetchListAsync<T>(string url)
+    {
+        try
+        {
+            var response = await JS.InvokeAsync<BrowserApiResponse>("monitorSettings.getJson", url);
+            if (!response.Ok)
+            {
+                Logger.LogWarning("Dashboard data request returned HTTP {StatusCode}.", response.Status);
+                return (null, PageOperationFeedback.For(PageOperation.DashboardDataLoad, Language));
+            }
+
+            var data = string.IsNullOrWhiteSpace(response.Body)
+                ? null
+                : JsonSerializer.Deserialize<List<T>>(response.Body, JsonSerializerOptions.Web);
+            return (data ?? [], null);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Dashboard data request failed ({ErrorType}).", ex.GetType().Name);
+            return (null, PageOperationFeedback.For(PageOperation.DashboardDataLoad, Language));
+        }
+    }
+
+    private sealed record BrowserApiResponse(bool Ok, int Status, string? Body);
+}

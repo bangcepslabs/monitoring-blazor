@@ -24,6 +24,7 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Equal(3, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3 }]));
         Assert.Equal(4, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4 }]));
         Assert.Equal(5, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5 }]));
+        Assert.Equal(6, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6 }]));
         var exception = Assert.Throws<TargetInvocationException>(() => getCurrentVersion.Invoke(null, [new[] { 1, 3 }]));
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
@@ -109,7 +110,7 @@ public sealed class MonitoringSchemaMigrationPlanTests
     }
 
     [Fact]
-    public void VersionFourDatabaseRepairsMissingAlertIdColumnAsVersionFive()
+    public void VersionFourDatabaseRepairsMissingAlertIdAndOutboxDrift()
     {
         var planType = typeof(MonitoringDbContext).Assembly.GetType(
             "Monitoring.Blazor.Services.MonitoringSchemaMigrationPlan");
@@ -120,12 +121,18 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.NotNull(getPending);
 
         var pending = Assert.IsAssignableFrom<IEnumerable>(getPending!.Invoke(null, [4]));
-        var migration = Assert.Single(pending.Cast<object>());
+        var migrations = pending.Cast<object>().ToArray();
+        var migration = Assert.Single(migrations, item => (int)item.GetType().GetProperty("Version")!.GetValue(item)! == 5);
 
         Assert.Equal(5, migration.GetType().GetProperty("Version")!.GetValue(migration));
         Assert.Equal("alert-idempotency-column-drift-repair", migration.GetType().GetProperty("Name")!.GetValue(migration));
         var commands = (IEnumerable<string>)migration.GetType().GetProperty("Commands")!.GetValue(migration)!;
         Assert.Contains(commands, command => command.Contains("IX_AlertEvents_AlertId", StringComparison.Ordinal));
+
+        var outboxRepair = Assert.Single(migrations, item => (int)item.GetType().GetProperty("Version")!.GetValue(item)! == 6);
+        Assert.Equal("password-reset-email-outbox-drift-repair", outboxRepair.GetType().GetProperty("Name")!.GetValue(outboxRepair));
+        var outboxCommands = (IEnumerable<string>)outboxRepair.GetType().GetProperty("Commands")!.GetValue(outboxRepair)!;
+        Assert.Contains(outboxCommands, command => command.Contains("PasswordResetEmailOutbox", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -43,7 +43,11 @@ internal static class MonitoringSchemaMigrationPlan
         new(
             5,
             "alert-idempotency-column-drift-repair",
-            [SqlScripts.EnsureAlertIdempotency])
+            [SqlScripts.EnsureAlertIdempotency]),
+        new(
+            6,
+            "password-reset-email-outbox-drift-repair",
+            [SqlScripts.EnsurePasswordResetEmailOutboxTable])
     ];
 
     public static int GetCurrentVersion(IReadOnlyList<int> appliedVersions)

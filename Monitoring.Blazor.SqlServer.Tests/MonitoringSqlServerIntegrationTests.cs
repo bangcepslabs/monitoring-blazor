@@ -176,7 +176,7 @@ public sealed class MonitoringSqlServerIntegrationTests
             await using var verificationDb = new MonitoringDbContext(options);
             await verificationDb.Database.OpenConnectionAsync();
             await using var command = verificationDb.Database.GetDbConnection().CreateCommand();
-            command.CommandText = "SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 5";
+            command.CommandText = "SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 6";
             Assert.Equal(1, Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
             Assert.True(await verificationDb.Database.CanConnectAsync());
         }
@@ -644,7 +644,7 @@ public sealed class MonitoringSqlServerIntegrationTests
             await using var verificationCommand = verificationConnection.CreateCommand();
             verificationCommand.CommandText = """
                 SELECT
-                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] IN (1, 2, 3, 4, 5)),
+                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] IN (1, 2, 3, 4, 5, 6)),
                     (SELECT COUNT(*) FROM [dbo].[MemberSessions] WHERE [SessionId] = @sessionHash),
                     (SELECT COUNT(*) FROM [sys].[indexes] WHERE [name] = N'IX_MemberSessions_SessionId' AND [is_unique] = 1),
                     (SELECT COUNT(*) FROM [dbo].[AlertNotificationOutbox] WHERE [CompletedUtc] IS NOT NULL),
@@ -653,7 +653,7 @@ public sealed class MonitoringSqlServerIntegrationTests
             verificationCommand.Parameters.AddWithValue("@sessionHash", SessionTokenHash.Hash(token));
             await using var reader = await verificationCommand.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
-            Assert.Equal(5, reader.GetInt32(0));
+            Assert.Equal(6, reader.GetInt32(0));
             Assert.Equal(1, reader.GetInt32(1));
             Assert.Equal(1, reader.GetInt32(2));
             Assert.Equal(6, reader.GetInt32(3));
@@ -717,12 +717,83 @@ public sealed class MonitoringSqlServerIntegrationTests
                     (SELECT COUNT(*) FROM [sys].[columns]
                      WHERE [object_id] = OBJECT_ID(N'[dbo].[Members]') AND [name] = N'LastTwoFactorTimeStep'),
                     (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 4),
-                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 5);
+                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 5),
+                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 6),
+                    (SELECT COUNT(*) FROM [sys].[tables] WHERE [object_id] = OBJECT_ID(N'[dbo].[PasswordResetEmailOutbox]'));
                 """;
             await using var reader = await verificationCommand.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
             Assert.Equal(1, reader.GetInt32(0));
             Assert.Equal(1, reader.GetInt32(1));
+            Assert.Equal(1, reader.GetInt32(2));
+            Assert.Equal(1, reader.GetInt32(3));
+            Assert.Equal(1, reader.GetInt32(4));
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    [Fact]
+    public async Task SchemaMigrationRepairsMissingPasswordResetOutboxWhenHistoryIsAtVersionFive()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeOutboxRepair_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            await using (var connection = new SqlConnection(databaseConnectionString))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE [dbo].[Members] (
+                        [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Members] PRIMARY KEY
+                    );
+                    CREATE TABLE [dbo].[OpsEyeSchemaMigrations] (
+                        [Version] int NOT NULL CONSTRAINT [PK_OpsEyeSchemaMigrations] PRIMARY KEY,
+                        [Name] nvarchar(200) NOT NULL,
+                        [AppliedUtc] datetime2 NOT NULL
+                    );
+                    INSERT INTO [dbo].[OpsEyeSchemaMigrations] ([Version], [Name], [AppliedUtc])
+                    VALUES (1, N'legacy-schema-baseline', SYSUTCDATETIME()),
+                           (2, N'password-reset-email-outbox', SYSUTCDATETIME()),
+                           (3, N'two-factor-totp-replay-protection', SYSUTCDATETIME()),
+                           (4, N'two-factor-replay-column-drift-repair', SYSUTCDATETIME()),
+                           (5, N'alert-idempotency-column-drift-repair', SYSUTCDATETIME());
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .Options;
+            await using (var db = new MonitoringDbContext(options))
+            {
+                await MonitoringSchemaMigrator.MigrateAsync(db);
+            }
+
+            await using var verificationConnection = new SqlConnection(databaseConnectionString);
+            await verificationConnection.OpenAsync();
+            await using var verificationCommand = verificationConnection.CreateCommand();
+            verificationCommand.CommandText = """
+                SELECT
+                    (SELECT COUNT(*) FROM [sys].[tables] WHERE [object_id] = OBJECT_ID(N'[dbo].[PasswordResetEmailOutbox]')),
+                    (SELECT COUNT(*) FROM [sys].[indexes] WHERE [object_id] = OBJECT_ID(N'[dbo].[PasswordResetEmailOutbox]')),
+                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 6);
+                """;
+            await using var reader = await verificationCommand.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(1, reader.GetInt32(0));
+            Assert.Equal(3, reader.GetInt32(1));
             Assert.Equal(1, reader.GetInt32(2));
         }
         finally
@@ -782,7 +853,8 @@ public sealed class MonitoringSqlServerIntegrationTests
                     (SELECT COUNT(*) FROM [sys].[columns]
                      WHERE [object_id] = OBJECT_ID(N'[dbo].[Members]') AND [name] = N'LastTwoFactorTimeStep'),
                     (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 4),
-                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 5);
+                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 5),
+                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 6);
                 """;
             await using var reader = await verificationCommand.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
@@ -791,6 +863,7 @@ public sealed class MonitoringSqlServerIntegrationTests
             Assert.Equal(1, reader.GetInt32(2));
             Assert.Equal(1, reader.GetInt32(3));
             Assert.Equal(1, reader.GetInt32(4));
+            Assert.Equal(1, reader.GetInt32(5));
         }
         finally
         {

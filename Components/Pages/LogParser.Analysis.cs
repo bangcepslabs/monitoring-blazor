@@ -75,7 +75,7 @@ public partial class LogParser
                 }
                 else
                 {
-                    AnalysisTrafficPaths = await Task.Run(() => LogAnalysisPresentationService.SummarizePaths(analysisRows), ct);
+                    AnalysisTrafficPaths = await Task.Run(() => LogAnalysisPresentationService.SummarizePaths(analysisRows, cancellationToken: ct), ct);
                     AnalysisScopeRowCount = applicationRequestCount;
                 }
                 var staticAssetRequestCount = workspaceSummary?.StaticAssetRequests

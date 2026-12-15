@@ -157,4 +157,21 @@ public sealed class LogAnalysisPresentationServiceTests
 
         Assert.Equal(["/Account/Profile.aspx.cs", "/Board/Inform.aspx", "/Controls/upload.ashx"], paths.Select(path => path.Path));
     }
+
+    [Fact]
+    public void SummarizePaths_StopsWhenCanceledDuringEnumeration()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        Assert.Throws<OperationCanceledException>(() => LogAnalysisPresentationService.SummarizePaths(
+            CancelAfterFirstRow(cancellation),
+            cancellationToken: cancellation.Token));
+
+        static IEnumerable<Monitoring.Blazor.Models.ParsedLogRow> CancelAfterFirstRow(CancellationTokenSource cancellation)
+        {
+            yield return new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/first", Ip = "192.0.2.1", Status = "200" };
+            cancellation.Cancel();
+            yield return new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/second", Ip = "192.0.2.2", Status = "200" };
+        }
+    }
 }

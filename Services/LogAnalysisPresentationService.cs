@@ -146,19 +146,55 @@ public static class LogAnalysisPresentationService
     private static bool ContainsAny(string text, params string[] terms) =>
         terms.Any(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
 
-    public static List<LogTrafficPath> SummarizePaths(IEnumerable<ParsedLogRow> rows, int take = 15) => rows
-        .Where(row => !string.IsNullOrWhiteSpace(row.Uri) && !IsStaticAssetPath(row.Uri))
-        .GroupBy(row => NormalizePath(row.Uri), StringComparer.OrdinalIgnoreCase)
-        .Select(group => new LogTrafficPath(
-            group.Key,
-            group.LongCount(),
-            group.Select(row => row.Ip).Where(ip => !string.IsNullOrWhiteSpace(ip)).Distinct(StringComparer.OrdinalIgnoreCase).LongCount(),
-            group.LongCount(row => row.Status.StartsWith("4", StringComparison.Ordinal) || row.Status.StartsWith("5", StringComparison.Ordinal)),
-            group.Select(row => row.Uri).Distinct(StringComparer.OrdinalIgnoreCase).LongCount()))
+    public static List<LogTrafficPath> SummarizePaths(
+        IEnumerable<ParsedLogRow> rows,
+        int take = 15,
+        CancellationToken cancellationToken = default)
+    {
+        var paths = new Dictionary<string, TrafficPathAccumulator>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(row.Uri) || IsStaticAssetPath(row.Uri)) continue;
+
+            var path = NormalizePath(row.Uri);
+            if (!paths.TryGetValue(path, out var accumulator))
+            {
+                accumulator = new TrafficPathAccumulator(path);
+                paths.Add(path, accumulator);
+            }
+
+            accumulator.Add(row);
+        }
+
+        return paths.Values
+        .Select(path => path.ToSummary())
         .OrderByDescending(path => path.Requests)
         .ThenBy(path => path.Path, StringComparer.OrdinalIgnoreCase)
         .Take(Math.Max(1, take))
         .ToList();
+    }
+
+    private sealed class TrafficPathAccumulator(string path)
+    {
+        private readonly HashSet<string> _ips = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _uris = new(StringComparer.OrdinalIgnoreCase);
+        private long _requests;
+        private long _errorResponses;
+
+        public void Add(ParsedLogRow row)
+        {
+            _requests++;
+            if (!string.IsNullOrWhiteSpace(row.Ip)) _ips.Add(row.Ip);
+            if (!string.IsNullOrWhiteSpace(row.Uri)) _uris.Add(row.Uri);
+            if (row.Status.StartsWith("4", StringComparison.Ordinal) || row.Status.StartsWith("5", StringComparison.Ordinal))
+            {
+                _errorResponses++;
+            }
+        }
+
+        public LogTrafficPath ToSummary() => new(path, _requests, _ips.Count, _errorResponses, _uris.Count);
+    }
 
     private static string NormalizePath(string uri)
     {

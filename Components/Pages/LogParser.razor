@@ -357,7 +357,7 @@
                 : CachedTopIpAccess;
             <section class="analysis-inline-report mb-3" aria-label="@Language.T("AI 분석 보고서", "AI analysis report")">
                 <div class="analysis-inline-report__header">
-                    <button type="button" class="analysis-inline-report__toggle" @onclick="ToggleAnalysisReportCollapsed" aria-expanded="@(!IsAnalysisReportCollapsed)">
+                    <button type="button" class="analysis-inline-report__toggle" @onclick="ToggleAnalysisReportCollapsed" aria-expanded="@(!IsAnalysisReportCollapsed)" aria-controls="analysis-inline-report-content">
                         <span class="analysis-inline-report__icon">
                             <i class="bi @(IsAnalysisReportCollapsed ? "bi-chevron-right" : "bi-chevron-down")"></i>
                         </span>
@@ -369,7 +369,7 @@
                         </span>
                     </button>
                     <div class="analysis-inline-report__meta">
-                        <button type="button" class="analysis-inline-report__action" @onclick="ToggleAnalysisReportCollapsed">
+                        <button type="button" class="analysis-inline-report__action" @onclick="ToggleAnalysisReportCollapsed" aria-expanded="@(!IsAnalysisReportCollapsed)" aria-controls="analysis-inline-report-content">
                             @(IsAnalysisReportCollapsed ? Language.T("펼치기", "Expand") : Language.T("접기", "Collapse"))
                         </button>
                         <button type="button" class="analysis-inline-report__action" @onclick="CopyBlockCandidatesAsync" disabled="@(blockCandidateIps.Count == 0)">
@@ -378,6 +378,7 @@
                     </div>
                 </div>
 
+                <div id="analysis-inline-report-content" hidden="@IsAnalysisReportCollapsed">
                 @if (!IsAnalysisReportCollapsed && !IsCustomPromptReport && reportSections.Count > 0)
                 {
                     @if (LastAnalysisUsedFallback)
@@ -568,7 +569,9 @@
                         </div>
                     }
                 }
-                else
+                }
+                </div>
+                @if (IsAnalysisReportCollapsed)
                 {
                     <div class="analysis-inline-report__collapsed-note">@Language.T("AI 분석 보고서가 접혀 있습니다. 펼치기를 눌러 상세 내용을 확인하세요.", "The AI report is collapsed. Expand it to view the details.")</div>
                 }
@@ -578,7 +581,7 @@
         {
             <section class="analysis-history-panel" aria-label="@Language.T("최근 분석 기록", "Recent analysis history")">
                 <div class="analysis-history-panel__header">
-                    <button type="button" class="analysis-inline-report__toggle" @onclick="ToggleRecentReportsCollapsed">
+                    <button type="button" class="analysis-inline-report__toggle" @onclick="ToggleRecentReportsCollapsed" aria-expanded="@(!IsRecentReportsCollapsed)" aria-controls="analysis-history-content">
                         <span class="analysis-inline-report__icon">
                             <i class="bi @(IsRecentReportsCollapsed ? "bi-chevron-right" : "bi-chevron-down")"></i>
                         </span>
@@ -589,11 +592,12 @@
                     </button>
                     <div class="analysis-inline-report__meta">
                         <button class="analysis-inline-report__action analysis-inline-report__action--secondary" @onclick="LoadRecentAnalysisHistoryAsync">@Language.T("새로고침", "Refresh")</button>
-                        <button type="button" class="analysis-inline-report__action" @onclick="ToggleRecentReportsCollapsed">
+                        <button type="button" class="analysis-inline-report__action" @onclick="ToggleRecentReportsCollapsed" aria-expanded="@(!IsRecentReportsCollapsed)" aria-controls="analysis-history-content">
                             @(IsRecentReportsCollapsed ? Language.T("펼치기", "Expand") : Language.T("접기", "Collapse"))
                         </button>
                     </div>
                 </div>
+                <div id="analysis-history-content" hidden="@IsRecentReportsCollapsed">
                 @if (!IsRecentReportsCollapsed)
                 {
                     <div class="analysis-history-list">
@@ -619,7 +623,9 @@
                         }
                     </div>
                 }
-                else
+                }
+                </div>
+                @if (IsRecentReportsCollapsed)
                 {
                     <div class="analysis-inline-report__collapsed-note">@Language.T("최근 분석 기록이 접혀 있습니다. 펼치기를 눌러 목록을 확인하세요.", "Recent analysis history is collapsed. Expand it to view the list.")</div>
                 }

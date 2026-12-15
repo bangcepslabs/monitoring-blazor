@@ -137,10 +137,10 @@ public sealed class IisLogWorkspaceStore
     public async Task<long> GetCountAsync(string workspaceId, IisLogFilterCriteria criteria, CancellationToken cancellationToken = default, string? ownerId = null)
     {
         await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
-        var query = BuildWhere(criteria);
+        var query = IisLogWorkspaceQueryBuilder.BuildWhere(criteria);
         await using var command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM LogRows {query.Where};";
-        AddParameters(command, query.Parameters);
+        IisLogWorkspaceQueryBuilder.AddParameters(command, query.Parameters);
         return (long)(await command.ExecuteScalarAsync(cancellationToken) ?? 0L);
     }
 
@@ -154,8 +154,8 @@ public sealed class IisLogWorkspaceStore
         string? ownerId = null)
     {
         await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
-        var query = BuildWhere(criteria);
-        var orderBy = BuildOrderBy(sorts);
+        var query = IisLogWorkspaceQueryBuilder.BuildWhere(criteria);
+        var orderBy = IisLogWorkspaceQueryBuilder.BuildOrderBy(sorts);
         await using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT Date, Time, Ip, Method, Uri, Status, Referrer, UserAgent
@@ -163,7 +163,7 @@ public sealed class IisLogWorkspaceStore
             ORDER BY {orderBy}
             LIMIT $limit OFFSET $offset;
             """;
-        AddParameters(command, query.Parameters);
+        IisLogWorkspaceQueryBuilder.AddParameters(command, query.Parameters);
         command.Parameters.AddWithValue("$limit", Math.Clamp(pageSize, 1, 500));
         command.Parameters.AddWithValue("$offset", (long)Math.Max(0, page - 1) * Math.Clamp(pageSize, 1, 500));
 
@@ -195,7 +195,7 @@ public sealed class IisLogWorkspaceStore
         string? ownerId = null)
     {
         await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
-        var query = BuildWhere(criteria);
+        var query = IisLogWorkspaceQueryBuilder.BuildWhere(criteria);
         await using var command = connection.CreateCommand();
         var nonStaticAssetPredicate = AddNonStaticAssetPredicate(command);
         command.CommandText = $"""
@@ -204,7 +204,7 @@ public sealed class IisLogWorkspaceStore
             ORDER BY CASE WHEN Status LIKE '5%' THEN 0 WHEN Status LIKE '4%' THEN 1 ELSE 2 END, Id DESC
             LIMIT $limit;
             """;
-        AddParameters(command, query.Parameters);
+        IisLogWorkspaceQueryBuilder.AddParameters(command, query.Parameters);
         var limit = Math.Clamp(maxRows, 1, IisLogPreviewService.MaxPreviewRows);
         command.Parameters.AddWithValue("$limit", limit);
 
@@ -238,7 +238,7 @@ public sealed class IisLogWorkspaceStore
         if (references.Count == 0) return [];
 
         await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
-        var query = BuildWhere(criteria);
+        var query = IisLogWorkspaceQueryBuilder.BuildWhere(criteria);
         var evidence = new List<LogQuestionUriEvidence>(references.Count);
         foreach (var reference in references.Take(10))
         {
@@ -249,13 +249,13 @@ public sealed class IisLogWorkspaceStore
 
             await using var exactStatusCommand = connection.CreateCommand();
             exactStatusCommand.CommandText = $"SELECT Status, COUNT(*) FROM LogRows {query.Where} {(query.Where.Length == 0 ? "WHERE" : "AND")} Uri COLLATE NOCASE = $uri COLLATE NOCASE GROUP BY Status COLLATE NOCASE ORDER BY Status COLLATE NOCASE;";
-            AddParameters(exactStatusCommand, query.Parameters);
+            IisLogWorkspaceQueryBuilder.AddParameters(exactStatusCommand, query.Parameters);
             exactStatusCommand.Parameters.AddWithValue("$uri", reference);
             var exactStatusCounts = await ReadCountPairsAsync(exactStatusCommand, cancellationToken);
 
             await using var pathStatusCommand = connection.CreateCommand();
             pathStatusCommand.CommandText = $"SELECT Status, COUNT(*) FROM LogRows {pathWhere} GROUP BY Status COLLATE NOCASE ORDER BY Status COLLATE NOCASE;";
-            AddParameters(pathStatusCommand, query.Parameters);
+            IisLogWorkspaceQueryBuilder.AddParameters(pathStatusCommand, query.Parameters);
             pathStatusCommand.Parameters.AddWithValue("$path", path);
             var pathStatusCounts = await ReadCountPairsAsync(pathStatusCommand, cancellationToken);
 
@@ -275,7 +275,7 @@ public sealed class IisLogWorkspaceStore
                 ORDER BY VariantCount DESC, Uri COLLATE NOCASE ASC
                 LIMIT 10;
                 """;
-            AddParameters(variantsCommand, query.Parameters);
+            IisLogWorkspaceQueryBuilder.AddParameters(variantsCommand, query.Parameters);
             variantsCommand.Parameters.AddWithValue("$path", path);
 
             var variants = new List<KeyValuePair<string, long>>();
@@ -343,7 +343,7 @@ public sealed class IisLogWorkspaceStore
             ORDER BY Status COLLATE NOCASE, RequestCount DESC
             LIMIT 80;
             """;
-        AddParameters(command, queryParameters);
+        IisLogWorkspaceQueryBuilder.AddParameters(command, queryParameters);
         command.Parameters.AddWithValue(matchParameterName, matchValue);
 
         var results = new List<QuestionUriTrafficSource>();
@@ -374,7 +374,7 @@ public sealed class IisLogWorkspaceStore
             FROM LogRows {whereClause}
             GROUP BY Ip COLLATE NOCASE, UserAgent COLLATE NOCASE;
             """;
-        AddParameters(command, queryParameters);
+        IisLogWorkspaceQueryBuilder.AddParameters(command, queryParameters);
         command.Parameters.AddWithValue(matchParameterName, matchValue);
 
         var results = new List<QuestionUriTrafficSource>();
@@ -405,7 +405,7 @@ public sealed class IisLogWorkspaceStore
         string? ownerId = null)
     {
         await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
-        var query = BuildWhere(criteria);
+        var query = IisLogWorkspaceQueryBuilder.BuildWhere(criteria);
         await using var command = connection.CreateCommand();
         var nonStaticAssetPredicate = AddNonStaticAssetPredicate(command);
         var normalizedPath = GetNormalizedUriPathSql();
@@ -420,7 +420,7 @@ public sealed class IisLogWorkspaceStore
             ORDER BY Requests DESC, Path COLLATE NOCASE ASC
             LIMIT $take;
             """;
-        AddParameters(command, query.Parameters);
+        IisLogWorkspaceQueryBuilder.AddParameters(command, query.Parameters);
         command.Parameters.AddWithValue("$take", Math.Clamp(take, 1, 50));
         var paths = new List<LogTrafficPath>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -439,7 +439,7 @@ public sealed class IisLogWorkspaceStore
     {
         await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
         connection.CreateCollation("OPSEYE_ORDINAL", static (left, right) => StringComparer.Ordinal.Compare(left, right));
-        var query = BuildWhere(criteria);
+        var query = IisLogWorkspaceQueryBuilder.BuildWhere(criteria);
         var nonWhitespaceUri = GetNonWhitespaceUriPredicate();
 
         long totalRows;
@@ -464,7 +464,7 @@ public sealed class IisLogWorkspaceStore
                     COALESCE(SUM(CASE WHEN {staticAssetPredicate} THEN 1 ELSE 0 END), 0)
                 FROM LogRows {query.Where};
                 """;
-            AddParameters(command, query.Parameters);
+            IisLogWorkspaceQueryBuilder.AddParameters(command, query.Parameters);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             await reader.ReadAsync(cancellationToken);
             totalRows = reader.GetInt64(0);
@@ -512,7 +512,7 @@ public sealed class IisLogWorkspaceStore
             GROUP BY Status
             ORDER BY Status COLLATE OPSEYE_ORDINAL;
             """;
-        AddParameters(command, query.Parameters);
+        IisLogWorkspaceQueryBuilder.AddParameters(command, query.Parameters);
 
         var statusCounts = new List<KeyValuePair<string, long>>();
         var applicationStatusCounts = new List<KeyValuePair<string, long>>();
@@ -555,7 +555,7 @@ public sealed class IisLogWorkspaceStore
             ORDER BY GroupCount DESC, {column} COLLATE OPSEYE_ORDINAL
             {(take > 0 ? "LIMIT $take" : string.Empty)};
             """;
-        AddParameters(command, query.Parameters);
+        IisLogWorkspaceQueryBuilder.AddParameters(command, query.Parameters);
         if (take > 0) command.Parameters.AddWithValue("$take", take);
 
         var counts = new List<KeyValuePair<string, long>>();
@@ -657,10 +657,10 @@ public sealed class IisLogWorkspaceStore
         string? ownerId = null)
     {
         await using var connection = await OpenWorkspaceConnectionAsync(workspaceId, ownerId, cancellationToken);
-        var query = BuildWhere(criteria);
+        var query = IisLogWorkspaceQueryBuilder.BuildWhere(criteria);
         await using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT Date, Time, Ip, Method, Uri, Status, Referrer, UserAgent FROM LogRows {query.Where} ORDER BY {BuildOrderBy(sorts)};";
-        AddParameters(command, query.Parameters);
+        command.CommandText = $"SELECT Date, Time, Ip, Method, Uri, Status, Referrer, UserAgent FROM LogRows {query.Where} ORDER BY {IisLogWorkspaceQueryBuilder.BuildOrderBy(sorts)};";
+        IisLogWorkspaceQueryBuilder.AddParameters(command, query.Parameters);
 
         await using var writer = new StreamWriter(output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), 65536, leaveOpen: true);
         await writer.WriteLineAsync("date,time,ip,method,uri,status,referrer,user_agent".AsMemory(), cancellationToken);
@@ -841,90 +841,6 @@ public sealed class IisLogWorkspaceStore
         }
     }
 
-    private static (string Where, List<SqliteParameter> Parameters) BuildWhere(IisLogFilterCriteria criteria)
-    {
-        var clauses = new List<string>();
-        var parameters = new List<SqliteParameter>();
-        AddContains("Date", criteria.Date);
-        AddContains("Time", criteria.Time);
-        AddContains("Ip", criteria.Ip);
-        AddContains("Method", criteria.Method);
-        AddContains("Uri", criteria.Uri);
-        AddContains("Status", criteria.Status);
-        AddContains("Referrer", criteria.Referrer);
-        AddContains("UserAgent", criteria.UserAgent);
-        AddContains("Uri", criteria.UrlQuery);
-        AddContains("Method", criteria.MethodQuery);
-
-        if (!string.IsNullOrWhiteSpace(criteria.StatusGroup))
-        {
-            clauses.Add("substr(Status, 1, length($statusGroup)) = $statusGroup");
-            parameters.Add(new SqliteParameter("$statusGroup", criteria.StatusGroup.Trim()));
-        }
-        if (!string.IsNullOrWhiteSpace(criteria.StatusCode))
-        {
-            clauses.Add("Status = $statusCode COLLATE NOCASE");
-            parameters.Add(new SqliteParameter("$statusCode", criteria.StatusCode.Trim()));
-        }
-        if (!string.IsNullOrWhiteSpace(criteria.TextQuery))
-        {
-            clauses.Add("(instr(lower(Ip), lower($text)) > 0 OR instr(lower(Uri), lower($text)) > 0 OR instr(lower(Referrer), lower($text)) > 0 OR instr(lower(UserAgent), lower($text)) > 0)");
-            parameters.Add(new SqliteParameter("$text", criteria.TextQuery.Trim()));
-        }
-        if (!string.IsNullOrWhiteSpace(criteria.ExcludeIpQuery))
-        {
-            var excludedIps = criteria.ExcludeIpQuery
-                .Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (excludedIps.Length > 0)
-            {
-                var names = excludedIps.Select((_, index) => $"$excluded{index}").ToArray();
-                clauses.Add($"Ip NOT IN ({string.Join(", ", names)})");
-                for (var index = 0; index < excludedIps.Length; index++)
-                {
-                    parameters.Add(new SqliteParameter(names[index], excludedIps[index]));
-                }
-            }
-        }
-
-        return (clauses.Count == 0 ? string.Empty : $"WHERE {string.Join(" AND ", clauses)}", parameters);
-
-        void AddContains(string column, string value)
-        {
-            if (string.IsNullOrWhiteSpace(value)) return;
-            var parameterName = $"$p{parameters.Count}";
-            clauses.Add($"instr(lower({column}), lower({parameterName})) > 0");
-            parameters.Add(new SqliteParameter(parameterName, value.Trim()));
-        }
-    }
-
-    private static string BuildOrderBy(IReadOnlyList<LogRowSort> sorts)
-    {
-        var items = new List<string>();
-        foreach (var sort in sorts)
-        {
-            var column = sort.Column switch
-            {
-                nameof(ParsedLogRow.Date) => "Date",
-                nameof(ParsedLogRow.Time) => "Time",
-                nameof(ParsedLogRow.Ip) => "Ip",
-                nameof(ParsedLogRow.Method) => "Method",
-                nameof(ParsedLogRow.Uri) => "Uri",
-                nameof(ParsedLogRow.Status) => "Status",
-                nameof(ParsedLogRow.Referrer) => "Referrer",
-                nameof(ParsedLogRow.UserAgent) => "UserAgent",
-                _ => null
-            };
-            if (column is not null) items.Add($"{column} {(sort.Ascending ? "ASC" : "DESC")}");
-        }
-
-        items.Add("Id ASC");
-        return string.Join(", ", items);
-    }
-
-    private static void AddParameters(SqliteCommand command, IEnumerable<SqliteParameter> parameters)
-    {
-        foreach (var parameter in parameters) command.Parameters.AddWithValue(parameter.ParameterName, parameter.Value);
-    }
 
     public sealed class WorkspaceWriter : IAsyncDisposable
     {

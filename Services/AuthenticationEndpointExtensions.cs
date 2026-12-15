@@ -196,7 +196,7 @@ public static class AuthenticationEndpointExtensions
         {
             IsPersistent = rememberMe,
             AllowRefresh = true,
-            ExpiresUtc = rememberMe ? DateTimeOffset.UtcNow.AddHours(8) : null
+            ExpiresUtc = rememberMe ? DateTimeOffset.UtcNow.Add(MemberSessionService.PersistentSessionDuration) : null
         };
 
         await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, properties);

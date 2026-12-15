@@ -9,8 +9,8 @@ public sealed class MemberSessionService(
     IHttpContextAccessor httpContextAccessor,
     AuditLogService auditLogService)
 {
-    private static readonly TimeSpan DefaultSessionDuration = TimeSpan.FromHours(8);
-    private static readonly TimeSpan PersistentSessionDuration = TimeSpan.FromDays(30);
+    internal static readonly TimeSpan DefaultSessionDuration = TimeSpan.FromHours(8);
+    internal static readonly TimeSpan PersistentSessionDuration = TimeSpan.FromDays(30);
 
     public async Task<string> CreateSessionAsync(long memberId, bool rememberMe, CancellationToken ct = default)
     {

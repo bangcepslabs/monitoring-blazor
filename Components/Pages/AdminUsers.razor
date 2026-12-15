@@ -30,10 +30,10 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a class="btn btn-outline-secondary" href="/account">
-                <i class="bi bi-person-gear me-2"></i>@Language.T("내 계정", "My account")
+                <i class="bi bi-person-gear me-2" aria-hidden="true"></i>@Language.T("내 계정", "My account")
             </a>
             <a class="btn btn-outline-secondary" href="/admin/audit">
-                <i class="bi bi-journal-text me-2"></i>@Language.T("감사 로그", "Audit log")
+                <i class="bi bi-journal-text me-2" aria-hidden="true"></i>@Language.T("감사 로그", "Audit log")
             </a>
         </div>
     </div>
@@ -79,7 +79,7 @@
                         @Language.T("비밀번호는 12자 이상이어야 하며 대문자, 소문자, 숫자, 특수문자를 각각 포함해야 합니다. 공백은 사용할 수 없습니다.", "Use at least 12 characters, including uppercase and lowercase letters, a number, and a special character. Spaces are not allowed.")
                     </div>
                     <button type="button" class="btn btn-outline-primary" @onclick="CreateMemberAsync" disabled="@(!CanCreateMember)">
-                        <i class="bi bi-person-plus-fill me-2"></i>@Language.T("사용자 생성", "Create user")
+                        <i class="bi bi-person-plus-fill me-2" aria-hidden="true"></i>@Language.T("사용자 생성", "Create user")
                     </button>
                 </div>
             </div>
@@ -95,7 +95,7 @@
                     <div class="d-flex flex-wrap gap-2 mb-3">
                         <input class="form-control flex-grow-1" style="min-width: 220px;" aria-label="@Language.T("사용자 ID 또는 표시 이름 검색", "Search by user ID or display name")" placeholder="@Language.T("사용자 ID 또는 표시 이름 검색", "Search by user ID or display name")" @bind="_searchText" @bind:event="oninput" @bind:after="QueueMemberSearchAsync" />
                         <button type="button" class="btn btn-outline-secondary" @onclick="LoadMembersAsync">
-                            <i class="bi bi-arrow-clockwise me-2"></i>@Language.T("새로고침", "Refresh")
+                            <i class="bi bi-arrow-clockwise me-2" aria-hidden="true"></i>@Language.T("새로고침", "Refresh")
                         </button>
                     </div>
 
@@ -243,19 +243,19 @@
 
                         <div class="d-flex flex-wrap gap-2">
                             <button type="button" class="btn btn-primary" @onclick="SaveSelectedMemberAsync" disabled="@(!CanSaveSelectedMember)">
-                                <i class="bi bi-save me-2"></i>@Language.T("프로필 저장", "Save profile")
+                                <i class="bi bi-save me-2" aria-hidden="true"></i>@Language.T("프로필 저장", "Save profile")
                             </button>
                             <button type="button" class="btn btn-outline-warning" @onclick="ResetSelectedPasswordAsync" disabled="@(!CanResetSelectedPassword)">
-                                <i class="bi bi-key me-2"></i>@Language.T("비밀번호 재설정", "Reset password")
+                                <i class="bi bi-key me-2" aria-hidden="true"></i>@Language.T("비밀번호 재설정", "Reset password")
                             </button>
                             <button type="button" class="btn btn-outline-danger" @onclick="LockSelectedMemberAsync" disabled="@IsLockActionDisabled()">
-                                <i class="bi bi-lock-fill me-2"></i>@Language.T("계정 잠금", "Lock account")
+                                <i class="bi bi-lock-fill me-2" aria-hidden="true"></i>@Language.T("계정 잠금", "Lock account")
                             </button>
                             <button type="button" class="btn btn-outline-success" @onclick="UnlockSelectedMemberAsync" disabled="@IsUnlockActionDisabled()">
-                                <i class="bi bi-unlock me-2"></i>@Language.T("계정 잠금 해제", "Unlock account")
+                                <i class="bi bi-unlock me-2" aria-hidden="true"></i>@Language.T("계정 잠금 해제", "Unlock account")
                             </button>
                             <button type="button" class="btn btn-outline-danger" @onclick="DisableSelectedMemberTwoFactorAsync" disabled="@IsDisableSelectedMemberTwoFactorDisabled()">
-                                <i class="bi bi-shield-slash me-2"></i>@Language.T("2차 인증 해제", "Disable 2FA")
+                                <i class="bi bi-shield-slash me-2" aria-hidden="true"></i>@Language.T("2차 인증 해제", "Disable 2FA")
                             </button>
                             <button type="button" class="btn btn-outline-secondary" @onclick="ClearSelection">
                                 @Language.T("닫기", "Close")

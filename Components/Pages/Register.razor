@@ -17,7 +17,7 @@
     <section class="login-shell" aria-label="@Language.T("회원가입 양식", "Register form")">
         <div class="login-brand">
             <div class="login-brand-mark" aria-hidden="true">
-                <i class="bi bi-person-plus-fill"></i>
+                <i class="bi bi-person-plus-fill" aria-hidden="true"></i>
             </div>
             <div>
                 <div class="login-brand-name">OpsEye</div>
@@ -92,7 +92,7 @@
 
                     <div class="d-grid gap-2">
                         <button type="submit" class="btn btn-primary btn-lg">
-                            <i class="bi bi-person-check-fill me-2"></i>@(_isBootstrap ? Language.T("관리자 생성", "Create Admin") : Language.T("계정 생성", "Create Account"))
+                            <i class="bi bi-person-check-fill me-2" aria-hidden="true"></i>@(_isBootstrap ? Language.T("관리자 생성", "Create Admin") : Language.T("계정 생성", "Create Account"))
                         </button>
                         <a class="btn btn-outline-secondary" href="/login">@Language.T("로그인으로 돌아가기", "Back to login")</a>
                     </div>

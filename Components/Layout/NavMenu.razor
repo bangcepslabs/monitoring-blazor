@@ -1,6 +1,6 @@
 <nav class="nav-shell" aria-label="@Language.T("주 메뉴", "Main navigation")">
     <div class="brand" aria-label="OpsEye">
-        <div class="brand-mark" aria-hidden="true"><i class="bi bi-eye-fill"></i></div>
+        <div class="brand-mark" aria-hidden="true"><i class="bi bi-eye-fill" aria-hidden="true"></i></div>
         <div class="brand-copy">
             <div class="brand-name">OpsEye</div>
             <div class="brand-sub">@Language.T("운영 콘솔", "Operations Console")</div>
@@ -13,7 +13,7 @@
             <li>
                 <NavLink class="menu-link" href="" Match="NavLinkMatch.All" aria-label="@Language.T("대시보드", "Dashboard")" title="@Language.T("대시보드", "Dashboard")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-grid-1x2-fill"></i>
+                        <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("대시보드", "Dashboard")</span>
                 </NavLink>
@@ -27,7 +27,7 @@
             <li>
                 <NavLink class="menu-link" href="server-groups" aria-label="@Language.T("서버 그룹", "Server Groups")" title="@Language.T("서버 그룹", "Server Groups")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-tags-fill"></i>
+                        <i class="bi bi-tags-fill" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("서버 그룹", "Server Groups")</span>
                 </NavLink>
@@ -35,7 +35,7 @@
             <li>
                 <NavLink class="menu-link" href="server-compare" aria-label="@Language.T("서버 비교", "Server Compare")" title="@Language.T("서버 비교", "Server Compare")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-columns-gap"></i>
+                        <i class="bi bi-columns-gap" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("서버 비교", "Server Compare")</span>
                 </NavLink>
@@ -43,7 +43,7 @@
             <li>
                 <NavLink class="menu-link" href="events" aria-label="@Language.T("이벤트 타임라인", "Event Timeline")" title="@Language.T("이벤트 타임라인", "Event Timeline")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-clock-history"></i>
+                        <i class="bi bi-clock-history" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("이벤트 타임라인", "Event Timeline")</span>
                 </NavLink>
@@ -51,7 +51,7 @@
             <li>
                 <NavLink class="menu-link" href="incident-timeline" aria-label="@Language.T("장애·보안 이력", "Incident Timeline")" title="@Language.T("장애·보안 이력", "Incident Timeline")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-exclamation-triangle-fill"></i>
+                        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("장애·보안 이력", "Incident Timeline")</span>
                 </NavLink>
@@ -59,7 +59,7 @@
             <li>
                 <NavLink class="menu-link" href="alerts/history" aria-label="@Language.T("알림 기록", "Alert History")" title="@Language.T("알림 기록", "Alert History")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-bell-fill"></i>
+                        <i class="bi bi-bell-fill" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("알림 이력", "Alert History")</span>
                 </NavLink>
@@ -67,7 +67,7 @@
             <li>
                 <NavLink class="menu-link" href="dependencies" aria-label="@Language.T("연결 서비스", "Dependencies")" title="@Language.T("연결 서비스", "Dependencies")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-diagram-3-fill"></i>
+                        <i class="bi bi-diagram-3-fill" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("연결 서비스", "Dependencies")</span>
                 </NavLink>
@@ -75,7 +75,7 @@
             <li>
                 <NavLink class="menu-link" href="system-status" aria-label="@Language.T("시스템 상태", "System Status")" title="@Language.T("시스템 상태", "System Status")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-shield-check"></i>
+                        <i class="bi bi-shield-check" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("시스템 상태", "System Status")</span>
                 </NavLink>
@@ -89,21 +89,21 @@
             <li>
                 <NavLink class="menu-link" href="log-parser" Match="NavLinkMatch.All" aria-label="@Language.T("IIS 로그 파서", "IIS Log Parser")" title="@Language.T("IIS 로그 파서", "IIS Log Parser")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-file-earmark-text-fill"></i>
+                        <i class="bi bi-file-earmark-text-fill" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("IIS 로그 파서", "IIS Log Parser")</span>
                 </NavLink>
             </li>
             <li>
                 <NavLink class="menu-link" href="log-parser/batch" aria-label="@Language.T("IIS 대량 로그 파서", "IIS Batch Log Parser")" title="@Language.T("IIS 대량 로그 파서", "IIS Batch Log Parser")">
-                    <span class="menu-icon" aria-hidden="true"><i class="bi bi-database-fill-gear"></i></span>
+                    <span class="menu-icon" aria-hidden="true"><i class="bi bi-database-fill-gear" aria-hidden="true"></i></span>
                     <span class="nav-text">@Language.T("IIS 대량 로그", "IIS Batch Logs")</span>
                 </NavLink>
             </li>
             <li>
                 <NavLink class="menu-link" href="java-log-parser" aria-label="@Language.T("Java 로그 파서", "Java Log Parser")" title="@Language.T("Java 로그 파서", "Java Log Parser")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-braces"></i>
+                        <i class="bi bi-braces" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("Java 로그 파서", "Java Log Parser")</span>
                 </NavLink>
@@ -111,7 +111,7 @@
             <li>
                 <NavLink class="menu-link" href="ip-analysis" aria-label="@Language.T("IP 분석", "IP Analysis")" title="@Language.T("IP 분석", "IP Analysis")">
                     <span class="menu-icon" aria-hidden="true">
-                        <i class="bi bi-globe"></i>
+                        <i class="bi bi-globe" aria-hidden="true"></i>
                     </span>
                     <span class="nav-text">@Language.T("IP 분석", "IP Analysis")</span>
                 </NavLink>
@@ -127,7 +127,7 @@
                     <li>
                         <NavLink class="menu-link" href="account" aria-label="@Language.T("계정", "Account")" title="@Language.T("계정", "Account")">
                             <span class="menu-icon" aria-hidden="true">
-                                <i class="bi bi-person-gear"></i>
+                                <i class="bi bi-person-gear" aria-hidden="true"></i>
                             </span>
                             <span class="nav-text">@Language.T("계정", "Account")</span>
                         </NavLink>
@@ -142,7 +142,7 @@
                     <li>
                         <NavLink class="menu-link" href="login" aria-label="@Language.T("로그인", "Login")" title="@Language.T("로그인", "Login")">
                             <span class="menu-icon" aria-hidden="true">
-                                <i class="bi bi-box-arrow-in-right"></i>
+                                <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
                             </span>
                             <span class="nav-text">@Language.T("로그인", "Login")</span>
                         </NavLink>
@@ -150,7 +150,7 @@
                     <li>
                         <NavLink class="menu-link" href="register" aria-label="@Language.T("회원가입", "Register")" title="@Language.T("회원가입", "Register")">
                             <span class="menu-icon" aria-hidden="true">
-                                <i class="bi bi-person-plus"></i>
+                                <i class="bi bi-person-plus" aria-hidden="true"></i>
                             </span>
                             <span class="nav-text">@Language.T("회원가입", "Register")</span>
                         </NavLink>
@@ -168,7 +168,7 @@
                     <li>
                         <NavLink class="menu-link" href="admin/users" aria-label="@Language.T("사용자 관리", "Admin Users")" title="@Language.T("사용자 관리", "Admin Users")">
                             <span class="menu-icon" aria-hidden="true">
-                                <i class="bi bi-shield-lock-fill"></i>
+                                <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
                             </span>
                             <span class="nav-text">@Language.T("사용자 관리", "Admin Users")</span>
                         </NavLink>
@@ -176,7 +176,7 @@
                     <li>
                         <NavLink class="menu-link" href="admin/audit" aria-label="@Language.T("감사 로그", "Audit Log")" title="@Language.T("감사 로그", "Audit Log")">
                             <span class="menu-icon" aria-hidden="true">
-                                <i class="bi bi-journal-text"></i>
+                                <i class="bi bi-journal-text" aria-hidden="true"></i>
                             </span>
                             <span class="nav-text">@Language.T("감사 로그", "Audit Log")</span>
                         </NavLink>
@@ -184,7 +184,7 @@
                     <li>
                         <NavLink class="menu-link" href="admin/change-report" aria-label="@Language.T("변경 보고서", "Change Report")" title="@Language.T("변경 보고서", "Change Report")">
                             <span class="menu-icon" aria-hidden="true">
-                                <i class="bi bi-clipboard-data-fill"></i>
+                                <i class="bi bi-clipboard-data-fill" aria-hidden="true"></i>
                             </span>
                             <span class="nav-text">@Language.T("변경 보고서", "Change Report")</span>
                         </NavLink>

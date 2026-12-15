@@ -334,15 +334,7 @@ public partial class LogParser
     }
 
     private static string Csv(string? value)
-    {
-        var v = value ?? string.Empty;
-        if (v.Contains('"') || v.Contains(',') || v.Contains('\n') || v.Contains('\r'))
-        {
-            v = v.Replace("\"", "\"\"");
-            return $"\"{v}\"";
-        }
-        return v;
-    }
+        => CsvExportSanitizer.Escape(value);
 
     private async Task ScrollToTop()
     {

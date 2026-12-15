@@ -78,7 +78,11 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
                         </a>
                     </Authorized>
                 </AuthorizeView>
-                <a class="dashboard-menu-item" href="/api/reports/dashboard" @onclick="CloseManageMenu"><i class="bi bi-download me-2"></i>@Language.T("보고서 내보내기", "Export Report")</a>
+                <AuthorizeView Roles="Admin">
+                    <Authorized>
+                        <a class="dashboard-menu-item" href="/api/reports/dashboard" @onclick="CloseManageMenu"><i class="bi bi-download me-2"></i>@Language.T("보고서 내보내기", "Export Report")</a>
+                    </Authorized>
+                </AuthorizeView>
                 <a class="dashboard-menu-item" href="/server-groups" @onclick="CloseManageMenu"><i class="bi bi-tags me-2"></i>@Language.T("서버 그룹", "Server Groups")</a>
                 <a class="dashboard-menu-item" href="/events" @onclick="CloseManageMenu"><i class="bi bi-clock-history me-2"></i>@Language.T("이벤트 타임라인", "Event Timeline")</a>
                 <a class="dashboard-menu-item" href="/dependencies" @onclick="CloseManageMenu"><i class="bi bi-diagram-3 me-2"></i>@Language.T("연결 서비스", "Dependencies")</a>

@@ -16,6 +16,7 @@ public sealed class ApiAccessPolicyTests
     [InlineData("/api/alerts/settings")]
     [InlineData("/api/log-export/run")]
     [InlineData("/api/admin/data-health/cleanup")]
+    [InlineData("/api/reports/dashboard")]
     public void RequiresAdmin_ProtectsSensitiveRoutes(string path)
     {
         Assert.True(ApiAccessPolicy.RequiresAdmin(new PathString(path)));

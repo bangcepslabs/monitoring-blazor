@@ -167,10 +167,11 @@
     {
         if (MobileSidebarOpen)
         {
-            _ = InvokeAsync(() =>
+            _ = InvokeAsync(async () =>
             {
                 MobileSidebarOpen = false;
                 StateHasChanged();
+                await JS.InvokeVoidAsync("monitorSettings.focusMainContent");
             });
         }
     }

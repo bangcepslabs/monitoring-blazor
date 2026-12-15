@@ -75,6 +75,10 @@ window.monitorSettings = (function () {
     document.querySelector('.mobile-sidebar-toggle')?.focus();
   }
 
+  function focusMainContent() {
+    document.querySelector('#main-content')?.focus();
+  }
+
   function downloadText(fileName, content, contentType) {
     try {
       const blob = new Blob([content ?? ''], { type: contentType || 'text/plain;charset=utf-8' });
@@ -227,5 +231,5 @@ window.monitorSettings = (function () {
     else toast.remove();
   }
 
-  return { get, set, watch, unwatch, scrollToSection, focusFirstSidebarLink, focusMobileSidebarToggle, downloadText, copyText, getJson, postJson, abortRequest, showToast };
+  return { get, set, watch, unwatch, scrollToSection, focusFirstSidebarLink, focusMobileSidebarToggle, focusMainContent, downloadText, copyText, getJson, postJson, abortRequest, showToast };
 })();

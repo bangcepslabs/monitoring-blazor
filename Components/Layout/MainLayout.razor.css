@@ -29,3 +29,19 @@ main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
     .content { padding: 1rem; }
     .footer { padding: 1rem; }
 }
+@media (max-width: 600px) {
+    .sidebar, .page.sidebar-collapsed .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 40;
+        width: 240px;
+        transform: translateX(-100%);
+        transition: transform 160ms ease;
+    }
+    .sidebar.open, .page.sidebar-collapsed .sidebar.open {
+        width: 240px;
+        transform: translateX(0);
+    }
+    .sidebar-toggle { display: inline-flex; }
+}

@@ -90,7 +90,7 @@ public sealed class EmailSettingsRepository
             FromName = settings.FromName,
             VerificationSubject = settings.VerificationSubject
         };
-        File.WriteAllText(_path, JsonSerializer.Serialize(stored, _options));
+        AtomicFileWriter.WriteAllText(_path, JsonSerializer.Serialize(stored, _options));
     }
 
     private static bool UsesEmailLinks(EmailSettings settings) =>

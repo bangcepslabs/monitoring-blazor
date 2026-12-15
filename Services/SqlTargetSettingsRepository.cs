@@ -102,7 +102,7 @@ public sealed class SqlTargetSettingsRepository
             pair => CopyWithProtectedPassword(pair.Value),
             StringComparer.OrdinalIgnoreCase);
         var json = JsonSerializer.Serialize(stored, _options);
-        File.WriteAllText(_path, json);
+        AtomicFileWriter.WriteAllText(_path, json);
     }
 
     private SqlTargetSettings CopyWithPlaintextPassword(SqlTargetSettings settings) => new()

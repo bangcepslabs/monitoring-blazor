@@ -21,7 +21,7 @@ public sealed class SettingsBackupArchiveService(
             var fileName = $"settings-backup-{createdUtc:yyyyMMdd-HHmmss}.json";
             var path = Path.Combine(directory, fileName);
             var json = JsonSerializer.Serialize(payload, _options);
-            await File.WriteAllTextAsync(path, json, ct);
+            await AtomicFileWriter.WriteAllTextAsync(path, json, ct);
             var removed = CleanupOldArchives();
             if (removed > 0)
             {

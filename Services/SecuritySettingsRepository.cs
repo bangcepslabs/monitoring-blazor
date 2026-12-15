@@ -39,7 +39,7 @@ public sealed class SecuritySettingsRepository
             }
 
             var json = JsonSerializer.Serialize(settings, _options);
-            File.WriteAllText(_path, json);
+            AtomicFileWriter.WriteAllText(_path, json);
         }
     }
 

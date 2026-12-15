@@ -194,7 +194,7 @@ public sealed class LogAutoImportService(
     private static void SaveState(string path, ImportState state)
     {
         var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(path, json);
+        AtomicFileWriter.WriteAllText(path, json);
     }
 
     private sealed class LogImportOptions

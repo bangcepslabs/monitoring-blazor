@@ -264,7 +264,7 @@ public sealed class LogAutoExportService(
     {
         var path = Path.Combine(outputFolder, StateFileName);
         var json = System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(path, json);
+        AtomicFileWriter.WriteAllText(path, json);
     }
 
     private sealed class LogExportOptions

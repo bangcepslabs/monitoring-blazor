@@ -80,7 +80,7 @@ public sealed class ServerCatalogRepository
         }
 
         var json = JsonSerializer.Serialize(metadata, _options);
-        File.WriteAllText(_path, json);
+        AtomicFileWriter.WriteAllText(_path, json);
         var fileInfo = new FileInfo(_path);
         fileInfo.Refresh();
         SetCachedCatalog(metadata);

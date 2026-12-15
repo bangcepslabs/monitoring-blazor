@@ -177,19 +177,7 @@ public sealed class OllamaAnalysisStore(
 
     private static async Task WriteAtomicallyAsync(string path, string contents, CancellationToken ct)
     {
-        var temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            await File.WriteAllTextAsync(temporaryPath, contents, ct);
-            File.Move(temporaryPath, path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporaryPath))
-            {
-                File.Delete(temporaryPath);
-            }
-        }
+        await AtomicFileWriter.WriteAllTextAsync(path, contents, ct);
     }
 
     private string ResolveFolder()

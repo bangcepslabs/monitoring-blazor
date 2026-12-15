@@ -58,7 +58,7 @@ public sealed class RuntimeSettingsRepository
             }
 
             var json = JsonSerializer.Serialize(settings, _options);
-            File.WriteAllText(path, json);
+            AtomicFileWriter.WriteAllText(path, json);
         }
     }
 

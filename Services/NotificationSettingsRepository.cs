@@ -97,7 +97,7 @@ public sealed class NotificationSettingsRepository
             WebhookEnabled = settings.WebhookEnabled,
             WebhookUrl = _secretProtector.Protect(settings.WebhookUrl)
         };
-        File.WriteAllText(_path, JsonSerializer.Serialize(stored, _options));
+        AtomicFileWriter.WriteAllText(_path, JsonSerializer.Serialize(stored, _options));
     }
 
     private static string ResolveDataDirectory(IConfiguration configuration)

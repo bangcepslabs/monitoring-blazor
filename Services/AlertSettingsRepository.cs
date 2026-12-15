@@ -45,7 +45,7 @@ public sealed class AlertSettingsRepository
                 Directory.CreateDirectory(directory);
             }
 
-            File.WriteAllText(_path, json);
+            AtomicFileWriter.WriteAllText(_path, json);
             Interlocked.Increment(ref _revision);
         }
     }

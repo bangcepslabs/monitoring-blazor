@@ -29,15 +29,10 @@ public partial class DataHealth
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            Tables = await db.DatabaseTableSizes.FromSqlRaw("""
-SELECT t.name AS TableName, SUM(p.rows) AS RowCount,
-       CAST(SUM(a.total_pages) * 8.0 / 1024 AS decimal(12,2)) AS SizeMb
-FROM sys.tables t JOIN sys.indexes i ON t.object_id=i.object_id
-JOIN sys.partitions p ON i.object_id=p.object_id AND i.index_id=p.index_id
-JOIN sys.allocation_units a ON p.partition_id=a.container_id
-WHERE t.name IN ('HostSnapshots','AlertEvents','LogIpDailyStats','AlertSuppressions','ApiMetricBuckets')
-GROUP BY t.name ORDER BY SizeMb DESC
-""").AsNoTracking().ToListAsync();
+            Tables = await db.DatabaseTableSizes
+                .FromSqlRaw(AdminMonitoringEndpointExtensions.DatabaseTableSizeQuery)
+                .AsNoTracking()
+                .ToListAsync();
             ApiMetrics = ApiMetricsState.GetSnapshot().ToList();
             StaleHosts = MonitorState.GetSnapshot(TimeSpan.FromSeconds(15)).Where(x => !x.IsOnline).Select(x => x.Info.Hostname).ToList();
         }

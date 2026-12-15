@@ -99,7 +99,6 @@
 .question-template-item:focus-visible {
   background: color-mix(in srgb, var(--card-bg) 92%, var(--accent-subtle));
   border-color: var(--accent-subtle);
-  outline: none;
   transform: translateY(-1px);
 }
 
@@ -663,7 +662,6 @@
   background: color-mix(in srgb, var(--accent-subtle) 48%, var(--card-bg));
   box-shadow: 0 5px 14px rgba(14, 29, 46, 0.08);
   transform: translateY(-1px);
-  outline: none;
 }
 
 .analysis-history-item__top {

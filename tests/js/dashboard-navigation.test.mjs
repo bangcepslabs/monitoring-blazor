@@ -20,8 +20,11 @@ test('alert summary cards use native links for navigation', () => {
 });
 
 test('dashboard chart view controls expose toggle state without pretending to be tabs', () => {
-  assert.match(markup, /class="dashboard-chart-tabs" role="group" aria-label=/);
-  assert.doesNotMatch(markup, /role="tablist"/);
+  const chartControls = markup.match(/<div class="dashboard-chart-tabs"[\s\S]*?<\/div>/)?.[0];
+
+  assert.ok(chartControls, 'chart view controls should exist');
+  assert.match(chartControls, /role="group" aria-label=/);
+  assert.doesNotMatch(chartControls, /role="tab(?:list)?"/);
   assert.match(markup, /aria-pressed="@\(SelectedChartPanel == ChartPanel\.Network\)"/);
   assert.match(markup, /aria-pressed="@\(SelectedChartPanel == ChartPanel\.Resource\)"/);
 });

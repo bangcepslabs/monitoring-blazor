@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace Monitoring.Blazor.Services;
@@ -49,7 +50,7 @@ public static class AlertEndpointExtensions
             var minutes = payload.Minutes <= 0 ? 60 : payload.Minutes;
             suppressor.Set(payload.Hostname, payload.Metric, DateTime.UtcNow.AddMinutes(minutes), payload.Reason ?? "mute", "mute");
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SmallJsonMaxBytes));
 
         app.MapPost("/api/alerts/ack", async (HttpRequest request, AlertSuppressor suppressor, CancellationToken ct) =>
         {
@@ -62,7 +63,7 @@ public static class AlertEndpointExtensions
             var minutes = payload.Minutes <= 0 ? 60 : payload.Minutes;
             suppressor.Set(payload.Hostname, payload.Metric, DateTime.UtcNow.AddMinutes(minutes), payload.Reason ?? "ack", "ack");
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SmallJsonMaxBytes));
 
         app.MapPost("/api/alerts/unmute", async (HttpRequest request, AlertSuppressor suppressor, CancellationToken ct) =>
         {
@@ -73,7 +74,7 @@ public static class AlertEndpointExtensions
             }
 
             return await suppressor.ClearAsync(payload.Hostname, payload.Metric, ct) ? Results.Ok() : Results.NotFound();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SmallJsonMaxBytes));
 
         return app;
     }

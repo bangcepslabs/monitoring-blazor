@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Monitoring.Blazor.Services;
 
@@ -42,7 +43,7 @@ public static class RuntimeSettingsEndpointExtensions
                 "Ollama runtime settings updated",
                 context.RequestAborted);
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SettingsMaxBytes));
 
         app.MapGet("/api/runtime/log-export", (RuntimeSettingsRepository repo, IConfiguration config) =>
         {
@@ -76,7 +77,7 @@ public static class RuntimeSettingsEndpointExtensions
                 "Log export runtime settings updated",
                 context.RequestAborted);
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SettingsMaxBytes));
 
         app.MapGet("/api/runtime/log-import", (RuntimeSettingsRepository repo, IConfiguration config) =>
         {
@@ -111,7 +112,7 @@ public static class RuntimeSettingsEndpointExtensions
                 "Log import runtime settings updated",
                 context.RequestAborted);
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SettingsMaxBytes));
 
         app.MapGet("/api/runtime/log-analysis-rules", (RuntimeSettingsRepository repo) =>
         {
@@ -143,7 +144,7 @@ public static class RuntimeSettingsEndpointExtensions
                 "Log analysis rule settings updated",
                 context.RequestAborted);
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SettingsMaxBytes));
 
         app.MapGet("/api/security/settings", (SecuritySettingsRepository repo, IConfiguration config) =>
         {
@@ -172,7 +173,7 @@ public static class RuntimeSettingsEndpointExtensions
                 "Security settings updated",
                 context.RequestAborted);
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SettingsMaxBytes));
 
         return app;
     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Monitoring.Blazor.Services;
 
@@ -41,7 +42,7 @@ public static class NotificationSettingsEndpointExtensions
                 "Alert settings updated",
                 context.RequestAborted);
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SettingsMaxBytes));
 
         app.MapGet("/api/email/settings", (EmailSettingsRepository repo, IConfiguration config) =>
         {
@@ -78,7 +79,7 @@ public static class NotificationSettingsEndpointExtensions
                 "Email settings updated",
                 context.RequestAborted);
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SettingsMaxBytes));
 
         app.MapGet("/api/notification/settings", (NotificationSettingsRepository repo, IConfiguration config) =>
         {
@@ -118,7 +119,7 @@ public static class NotificationSettingsEndpointExtensions
                 "Notification settings updated",
                 context.RequestAborted);
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.SettingsMaxBytes));
 
         app.MapRuntimeSettingsEndpoints();
 

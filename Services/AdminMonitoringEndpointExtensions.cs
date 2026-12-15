@@ -13,7 +13,9 @@ WITH TableRows AS (
 ), TablePages AS (
     SELECT p.object_id, SUM(a.total_pages) AS TotalPages
     FROM sys.partitions p
-    JOIN sys.allocation_units a ON p.partition_id = a.container_id
+    JOIN sys.allocation_units a ON
+        (a.type IN (1, 3) AND a.container_id = p.hobt_id)
+        OR (a.type = 2 AND a.container_id = p.partition_id)
     GROUP BY p.object_id
 )
 SELECT t.name AS TableName,

@@ -166,7 +166,9 @@ public sealed class MonitoringSqlServerIntegrationTests
                     .AsNoTracking()
                     .ToListAsync();
 
-                Assert.Equal(3, Assert.Single(tableSizes, row => row.TableName == "HostSnapshots").RowCount);
+                var hostSnapshotSize = Assert.Single(tableSizes, row => row.TableName == "HostSnapshots");
+                Assert.Equal(3, hostSnapshotSize.RowCount);
+                Assert.True(hostSnapshotSize.SizeMb > 0);
                 Assert.Contains(tableSizes, row => row.TableName == "MemberSessions");
                 Assert.Contains(tableSizes, row => row.TableName == "MemberLoginAttempts");
                 Assert.Contains(tableSizes, row => row.TableName == "MemberAuditLogs");

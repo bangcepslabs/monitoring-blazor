@@ -142,36 +142,53 @@ public partial class Home
     private IReadOnlyList<HostState> OrderedHosts => _orderedHosts;
     private int _currentHostPage = 1;
 
-    private List<HostState> GetFilteredHosts() => _orderedHosts
+    private int CountFilteredHosts() => _orderedHosts.Count(MatchesHostFilter);
+
+    private List<HostState> GetFilteredHostPage(int page) => _orderedHosts
         .Where(MatchesHostFilter)
+        .Skip((page - 1) * DashboardHostPagination.PageSize)
+        .Take(DashboardHostPagination.PageSize)
         .ToList();
 
     private void ResetHostPage() => _currentHostPage = 1;
 
     private void SetHostPage(int page)
     {
-        var filteredHostCount = GetFilteredHosts().Count;
+        var filteredHostCount = CountFilteredHosts();
         _currentHostPage = DashboardHostPagination.NormalizePage(page, filteredHostCount);
     }
 
-    private List<HostState> GetSqlFilteredHosts()
+    private int CountSqlFilteredHosts()
     {
         var search = SqlHostSearch.Trim();
         return string.IsNullOrEmpty(search)
+            ? _orderedHosts.Count
+            : _orderedHosts.Count(host => MatchesSqlHostSearch(host, search));
+    }
+
+    private List<HostState> GetSqlFilteredHostPage(int page)
+    {
+        var search = SqlHostSearch.Trim();
+        var hosts = string.IsNullOrEmpty(search)
             ? _orderedHosts
-            : _orderedHosts
-                .Where(host => host.Info.Hostname.Contains(search, StringComparison.OrdinalIgnoreCase)
-                    || host.Info.Ip.Contains(search, StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            : _orderedHosts.Where(host => MatchesSqlHostSearch(host, search));
+        return hosts
+            .Skip((page - 1) * DashboardHostPagination.PageSize)
+            .Take(DashboardHostPagination.PageSize)
+            .ToList();
     }
 
     private void ResetSqlHostPage() => _sqlHostPage = 1;
 
     private void SetSqlHostPage(int page)
     {
-        var filteredHostCount = GetSqlFilteredHosts().Count;
+        var filteredHostCount = CountSqlFilteredHosts();
         _sqlHostPage = DashboardHostPagination.NormalizePage(page, filteredHostCount);
     }
+
+    private static bool MatchesSqlHostSearch(HostState host, string search) =>
+        host.Info.Hostname.Contains(search, StringComparison.OrdinalIgnoreCase)
+        || host.Info.Ip.Contains(search, StringComparison.OrdinalIgnoreCase);
 
     private bool MatchesHostFilter(HostState host)
     {

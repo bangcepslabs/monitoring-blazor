@@ -21,12 +21,12 @@
 
 @{
     var overviewCounts = CurrentHost == DashboardView ? GetDashboardOverviewCounts() : default;
-    var filteredHosts = GetFilteredHosts();
-    var hostPageCount = DashboardHostPagination.GetPageCount(filteredHosts.Count);
-    var currentHostPage = DashboardHostPagination.NormalizePage(_currentHostPage, filteredHosts.Count);
-    var firstVisibleHost = filteredHosts.Count == 0 ? 0 : ((currentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
-    var lastVisibleHost = Math.Min(currentHostPage * DashboardHostPagination.PageSize, filteredHosts.Count);
-    var visibleHosts = DashboardHostPagination.GetPage(filteredHosts, currentHostPage);
+    var filteredHostCount = CountFilteredHosts();
+    var hostPageCount = DashboardHostPagination.GetPageCount(filteredHostCount);
+    var currentHostPage = DashboardHostPagination.NormalizePage(_currentHostPage, filteredHostCount);
+    var firstVisibleHost = filteredHostCount == 0 ? 0 : ((currentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
+    var lastVisibleHost = Math.Min(currentHostPage * DashboardHostPagination.PageSize, filteredHostCount);
+    var visibleHosts = GetFilteredHostPage(currentHostPage);
 }
 
 <div class="dashboard-page-heading">
@@ -410,13 +410,13 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
     </div>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2" aria-live="polite">
         <span class="small text-secondary">
-            @if (filteredHosts.Count == 0)
+            @if (filteredHostCount == 0)
             {
                 @Language.T("모든 필터 조건에서 해당하는 호스트를 찾지 못했습니다.", "No hosts match the current filters.")
             }
             else
             {
-                @Language.T($"{firstVisibleHost:N0}–{lastVisibleHost:N0} / {filteredHosts.Count:N0}대", $"Showing {firstVisibleHost:N0}–{lastVisibleHost:N0} of {filteredHosts.Count:N0} hosts")
+                @Language.T($"{firstVisibleHost:N0}–{lastVisibleHost:N0} / {filteredHostCount:N0}대", $"Showing {firstVisibleHost:N0}–{lastVisibleHost:N0} of {filteredHostCount:N0} hosts")
             }
         </span>
         @if (hostPageCount > 1)
@@ -659,12 +659,12 @@ else
 
 <dialog class="sql-modal" id="sql-access-dialog" aria-labelledby="sql-access-title" @ref="_sqlAccessDialog">
     @{
-        var sqlFilteredHosts = GetSqlFilteredHosts();
-        var sqlHostPageCount = DashboardHostPagination.GetPageCount(sqlFilteredHosts.Count);
-        var sqlCurrentHostPage = DashboardHostPagination.NormalizePage(_sqlHostPage, sqlFilteredHosts.Count);
-        var sqlFirstVisibleHost = sqlFilteredHosts.Count == 0 ? 0 : ((sqlCurrentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
-        var sqlLastVisibleHost = Math.Min(sqlCurrentHostPage * DashboardHostPagination.PageSize, sqlFilteredHosts.Count);
-        var sqlVisibleHosts = DashboardHostPagination.GetPage(sqlFilteredHosts, sqlCurrentHostPage);
+        var sqlFilteredHostCount = CountSqlFilteredHosts();
+        var sqlHostPageCount = DashboardHostPagination.GetPageCount(sqlFilteredHostCount);
+        var sqlCurrentHostPage = DashboardHostPagination.NormalizePage(_sqlHostPage, sqlFilteredHostCount);
+        var sqlFirstVisibleHost = sqlFilteredHostCount == 0 ? 0 : ((sqlCurrentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
+        var sqlLastVisibleHost = Math.Min(sqlCurrentHostPage * DashboardHostPagination.PageSize, sqlFilteredHostCount);
+        var sqlVisibleHosts = GetSqlFilteredHostPage(sqlCurrentHostPage);
     }
     <div class="sql-modal-header">
         <div>
@@ -680,13 +680,13 @@ else
                 <label class="visually-hidden" for="sql-host-search">@Language.T("SQL 설정 호스트 검색", "Search SQL hosts")</label>
                 <input id="sql-host-search" class="form-control mb-2" type="search" placeholder="@Language.T("호스트 이름 또는 IP 검색", "Search host name or IP")" @bind="SqlHostSearch" @bind:event="oninput" @bind:after="ResetSqlHostPage" />
                 <div class="small text-secondary mb-2" role="status" aria-live="polite">
-                    @if (sqlFilteredHosts.Count == 0)
+                    @if (sqlFilteredHostCount == 0)
                     {
                         @Language.T("검색 결과가 없습니다.", "No matching hosts.")
                     }
                     else
                     {
-                        @Language.T($"{sqlFirstVisibleHost:N0}–{sqlLastVisibleHost:N0} / {sqlFilteredHosts.Count:N0}대", $"Showing {sqlFirstVisibleHost:N0}–{sqlLastVisibleHost:N0} of {sqlFilteredHosts.Count:N0} hosts")
+                        @Language.T($"{sqlFirstVisibleHost:N0}–{sqlLastVisibleHost:N0} / {sqlFilteredHostCount:N0}대", $"Showing {sqlFirstVisibleHost:N0}–{sqlLastVisibleHost:N0} of {sqlFilteredHostCount:N0} hosts")
                     }
                 </div>
                 <div class="list-group sql-host-list">

@@ -161,14 +161,26 @@ public sealed class MonitoringSqlServerIntegrationTests
                 await db.Database.ExecuteSqlRawAsync(
                     "CREATE INDEX [IX_HostSnapshots_TableSizeTest] ON [dbo].[HostSnapshots] ([CreatedUtc])");
 
-                var tableSizes = await db.DatabaseTableSizes
+                var tableSizesBeforeLob = await db.DatabaseTableSizes
                     .FromSqlRaw(AdminMonitoringEndpointExtensions.DatabaseTableSizeQuery)
                     .AsNoTracking()
                     .ToListAsync();
 
-                var hostSnapshotSize = Assert.Single(tableSizes, row => row.TableName == "HostSnapshots");
-                Assert.Equal(3, hostSnapshotSize.RowCount);
-                Assert.True(hostSnapshotSize.SizeMb > 0);
+                var hostSnapshotSizeBeforeLob = Assert.Single(tableSizesBeforeLob, row => row.TableName == "HostSnapshots");
+                Assert.Equal(3, hostSnapshotSizeBeforeLob.RowCount);
+                Assert.True(hostSnapshotSizeBeforeLob.SizeMb > 0);
+
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE [dbo].[HostSnapshots] ADD [TableSizeLobTest] nvarchar(max) NULL");
+                await db.Database.ExecuteSqlRawAsync(
+                    "UPDATE [dbo].[HostSnapshots] SET [TableSizeLobTest] = REPLICATE(CONVERT(nvarchar(max), N'x'), 100000) WHERE [Hostname] = N'node-0'");
+
+                var tableSizes = await db.DatabaseTableSizes
+                    .FromSqlRaw(AdminMonitoringEndpointExtensions.DatabaseTableSizeQuery)
+                    .AsNoTracking()
+                    .ToListAsync();
+                var hostSnapshotSizeWithLob = Assert.Single(tableSizes, row => row.TableName == "HostSnapshots");
+                Assert.Equal(3, hostSnapshotSizeWithLob.RowCount);
+                Assert.True(hostSnapshotSizeWithLob.SizeMb > hostSnapshotSizeBeforeLob.SizeMb);
                 Assert.Contains(tableSizes, row => row.TableName == "MemberSessions");
                 Assert.Contains(tableSizes, row => row.TableName == "MemberLoginAttempts");
                 Assert.Contains(tableSizes, row => row.TableName == "MemberAuditLogs");

@@ -99,6 +99,13 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
 
 @if (CurrentHost == DashboardView)
 {
+    var filteredHosts = GetFilteredHosts();
+    var hostPageCount = DashboardHostPagination.GetPageCount(filteredHosts.Count);
+    var currentHostPage = DashboardHostPagination.NormalizePage(_currentHostPage, filteredHosts.Count);
+    var firstVisibleHost = filteredHosts.Count == 0 ? 0 : ((currentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
+    var lastVisibleHost = Math.Min(currentHostPage * DashboardHostPagination.PageSize, filteredHosts.Count);
+    var visibleHosts = DashboardHostPagination.GetPage(filteredHosts, currentHostPage);
+
     <div class="row g-2 mb-3 dashboard-mini-metrics">
         <div class="col-6 col-lg-3">
             <div class="card h-100 metric-card metric-card-compact">
@@ -354,11 +361,11 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
     <div class="row g-2 mb-3" role="search" aria-label="@Language.T("호스트 필터", "Host filters")">
         <div class="col-12 col-md-7">
             <label class="visually-hidden" for="host-search">@Language.T("호스트 검색", "Search hosts")</label>
-            <input id="host-search" class="form-control" type="search" placeholder="@Language.T("호스트 검색...", "Search hosts...")" @bind="HostSearch" @bind:event="oninput" />
+            <input id="host-search" class="form-control" type="search" placeholder="@Language.T("호스트 검색...", "Search hosts...")" @bind="HostSearch" @bind:event="oninput" @bind:after="ResetHostPage" />
         </div>
         <div class="col-12 col-md-5">
             <label class="visually-hidden" for="host-filter">@Language.T("호스트 필터", "Filter hosts")</label>
-            <select id="host-filter" class="form-select" @bind="HostFilter">
+            <select id="host-filter" class="form-select" @bind="HostFilter" @bind:after="ResetHostPage">
                 <option value="all">@Language.T("모든 호스트", "All hosts")</option>
                 <option value="online">@Language.T("온라인", "Online")</option>
                 <option value="offline">@Language.T("오프라인", "Offline")</option>
@@ -369,13 +376,37 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
     </div>
 
     <div class="row g-3 dashboard-host-grid">
-        @foreach (var host in FilteredHosts)
+        @foreach (var host in visibleHosts)
         {
             <DashboardHostCard @key="host.Info.Hostname"
                                Host="host"
                                Group="GetServerGroup(host.Info.Hostname)"
                                Tags="GetServerTags(host.Info.Hostname)"
                                OnSelected="SelectHost" />
+        }
+    </div>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2" aria-live="polite">
+        <span class="small text-secondary">
+            @if (filteredHosts.Count == 0)
+            {
+                @Language.T("모든 필터 조건에서 해당하는 호스트를 찾지 못했습니다.", "No hosts match the current filters.")
+            }
+            else
+            {
+                @Language.T($"{firstVisibleHost:N0}–{lastVisibleHost:N0} / {filteredHosts.Count:N0}대", $"Showing {firstVisibleHost:N0}–{lastVisibleHost:N0} of {filteredHosts.Count:N0} hosts")
+            }
+        </span>
+        @if (hostPageCount > 1)
+        {
+            <nav class="d-flex align-items-center gap-2" aria-label="@Language.T("호스트 페이지", "Host pages")">
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SetHostPage(currentHostPage - 1)" disabled="@(currentHostPage <= 1)">
+                    @Language.T("이전", "Previous")
+                </button>
+                <span class="small" aria-current="page">@currentHostPage / @hostPageCount</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SetHostPage(currentHostPage + 1)" disabled="@(currentHostPage >= hostPageCount)">
+                    @Language.T("다음", "Next")
+                </button>
+            </nav>
         }
     </div>
 }

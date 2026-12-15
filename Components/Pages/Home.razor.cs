@@ -137,9 +137,19 @@ public partial class Home
 
     private HostState? SelectedHost => _hostsByName.GetValueOrDefault(CurrentHost);
     private IReadOnlyList<HostState> OrderedHosts => _orderedHosts;
-    private IReadOnlyList<HostState> FilteredHosts => _orderedHosts
+    private int _currentHostPage = 1;
+
+    private List<HostState> GetFilteredHosts() => _orderedHosts
         .Where(MatchesHostFilter)
         .ToList();
+
+    private void ResetHostPage() => _currentHostPage = 1;
+
+    private void SetHostPage(int page)
+    {
+        var filteredHostCount = GetFilteredHosts().Count;
+        _currentHostPage = DashboardHostPagination.NormalizePage(page, filteredHostCount);
+    }
 
     private bool MatchesHostFilter(HostState host)
     {

@@ -94,7 +94,7 @@
   --accent-hover:   #1657bd;
   --accent-subtle:  rgba(36, 107, 219, 0.09);
 
-  --success:        #087f5b;
+  --success:        #087754;
   --success-subtle: rgba(8, 127, 91, 0.06);
   --warning:        #9a5c00;
   --warning-subtle: rgba(154, 92, 0, 0.1);
@@ -639,6 +639,11 @@ footer, .footer {
 /* text-muted */
 .text-muted { color: var(--text-secondary) !important; }
 .text-secondary { color: var(--text-secondary) !important; }
+.text-primary { color: var(--accent) !important; }
+.text-success { color: var(--success) !important; }
+.text-warning { color: var(--warning) !important; }
+.text-danger { color: var(--danger) !important; }
+.text-info { color: var(--info) !important; }
 
 /* ?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧??   而댄룷?뚰듃蹂??ㅽ????먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧??*/
 

@@ -43,7 +43,13 @@ public static class SettingsBackupEndpointExtensions
         }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.DefaultMaxBytes));
 
         app.MapGet("/api/settings/backups", (SettingsBackupArchiveService archiveService) =>
-            Results.Ok(archiveService.GetRecentArchives(20)));
+            Results.Ok(archiveService.GetRecentArchives(20).Select(archive => new
+            {
+                archive.FileName,
+                archive.CreatedUtc,
+                archive.SizeBytes,
+                archive.Kind
+            })));
 
         return app;
     }

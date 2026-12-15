@@ -141,6 +141,33 @@ public sealed class LogAnalysisQuestionPromptTests
     }
 
     [Fact]
+    public async Task WorkspaceUriEvidence_LimitsResultsToTenReferences()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "uri-evidence-limit-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Monitoring:DataDirectory"] = directory })
+                .Build();
+            var store = new IisLogWorkspaceStore(configuration);
+            await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None, "test-member");
+            await writer.CompleteAsync(CancellationToken.None);
+
+            var references = Enumerable.Range(0, 100).Select(index => $"/route/{index}").ToArray();
+            var result = await store.GetQuestionUriEvidenceAsync(
+                writer.Id, new IisLogFilterCriteria(), references, CancellationToken.None, "test-member");
+
+            Assert.Equal(10, result.Count);
+            Assert.Equal("/route/0", result[0].RequestedUri);
+            Assert.Equal("/route/9", result[^1].RequestedUri);
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Build_PlacesUserQuestionAfterLogEvidenceWithoutFixedReportSections()
     {
         var prompt = LogAnalysisQuestionPrompt.Build("  /board 요청의 급증 원인은?  ", "{\"requests\":123}", 123, 123, false);

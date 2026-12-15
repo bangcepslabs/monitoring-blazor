@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Monitoring.Blazor.Models;
@@ -116,6 +117,13 @@ public sealed class AuthenticationEndpointTests
             Assert.Equal("POST", Assert.Single(endpoints["/auth/register"].Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
             Assert.Equal("POST", Assert.Single(endpoints["/auth/password-reset-request"].Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
             Assert.Equal("POST", Assert.Single(endpoints["/auth/logout"].Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
+
+            foreach (var path in new[] { "/auth/bootstrap", "/auth/login", "/auth/two-factor", "/auth/register", "/auth/password-reset-request", "/auth/logout" })
+            {
+                Assert.Equal(
+                    ApiRequestBodyLimits.AuthenticationMaxBytes,
+                    endpoints[path].Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize);
+            }
 
             foreach (var path in new[] { "/auth/bootstrap", "/auth/login", "/auth/two-factor", "/auth/register", "/auth/password-reset-request" })
             {

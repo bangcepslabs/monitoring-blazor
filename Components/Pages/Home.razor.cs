@@ -19,6 +19,8 @@ public partial class Home
     private PeriodicTimer? _refreshTimer;
     private Task? _refreshLoopTask;
     private CancellationTokenSource? _timerCts;
+    private readonly CancellationTokenSource _stateChangeRefreshCts = new();
+    private int _stateChangeRefreshPending;
     private bool _chartResourcesInitialized;
     private IJSObjectReference? _monitorChartsModule;
     private IJSObjectReference? _accessibleDialogModule;
@@ -399,11 +401,42 @@ public partial class Home
 
     private void OnStateChanged()
     {
-        InvokeAsync(() =>
+        if (!AutoRefresh || _isDisposed || Interlocked.Exchange(ref _stateChangeRefreshPending, 1) != 0)
         {
-            RefreshSnapshot();
-            StateHasChanged();
-        });
+            return;
+        }
+
+        _ = RefreshAfterStateChangeAsync();
+    }
+
+    private async Task RefreshAfterStateChangeAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(250), _stateChangeRefreshCts.Token);
+            await InvokeAsync(() =>
+            {
+                if (_isDisposed || !AutoRefresh)
+                {
+                    return;
+                }
+
+                RefreshSnapshot();
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException) when (_stateChangeRefreshCts.IsCancellationRequested)
+        {
+            // Component disposal cancels a queued state refresh.
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Dashboard state refresh failed ({ErrorType}).", exception.GetType().Name);
+        }
+        finally
+        {
+            Volatile.Write(ref _stateChangeRefreshPending, 0);
+        }
     }
 
     private void StartRefreshLoop()
@@ -812,6 +845,7 @@ public partial class Home
     {
         _isDisposed = true;
         MonitorState.Changed -= OnStateChanged;
+        _stateChangeRefreshCts.Cancel();
         InvalidateSqlDiagnostics();
         _timerCts?.Cancel();
         _refreshTimer?.Dispose();

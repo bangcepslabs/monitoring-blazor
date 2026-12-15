@@ -1,6 +1,6 @@
 @page "/"
 @attribute [Authorize]
-@implements IDisposable
+@implements IAsyncDisposable
 @inject Monitoring.Blazor.Services.MonitorStateService MonitorState
 @inject IJSRuntime JS
 @inject NavigationManager NavigationManager

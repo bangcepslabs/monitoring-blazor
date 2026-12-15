@@ -349,6 +349,19 @@ window.monitorCharts = (function () {
 
   // ── public API ───────────────────────────────────────────────
   return {
+    dispose: function () {
+      for (const chart of [networkChart, resourceChart, cpuGauge, memoryGauge, diskGauge]) {
+        chart?.destroy();
+      }
+
+      networkChart = resourceChart = cpuGauge = memoryGauge = diskGauge = null;
+      networkCanvas = resourceCanvas = null;
+      cpuGaugeCanvas = memGaugeCanvas = diskGaugeCanvas = null;
+      netFull = { labels: [], tx: [], rx: [] };
+      resFull = { labels: [], cpu: [], mem: [] };
+      netView = resView = netWin = resWin = 0;
+    },
+
     init: async function () {
       await window.chartLoader.load();
 

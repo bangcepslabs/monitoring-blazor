@@ -17,7 +17,9 @@ public partial class Home
     private const int ChartWindowPoints = 120;
     private readonly TimeSpan _offlineThreshold = TimeSpan.FromSeconds(15);
     private PeriodicTimer? _refreshTimer;
+    private Task? _refreshLoopTask;
     private CancellationTokenSource? _timerCts;
+    private bool _chartResourcesInitialized;
     private IReadOnlyList<HostState> Hosts { get; set; } = Array.Empty<HostState>();
     private List<HostState> _orderedHosts = [];
     private readonly Dictionary<string, HostState> _hostsByName = new(StringComparer.OrdinalIgnoreCase);
@@ -322,6 +324,19 @@ public partial class Home
         if (CurrentHost == DashboardView || SelectedHost is null)
         {
             IsChartLoading = false;
+            if (_chartResourcesInitialized)
+            {
+                try
+                {
+                    await JS.InvokeVoidAsync("monitorCharts.dispose");
+                }
+                catch (JSDisconnectedException)
+                {
+                }
+
+                _chartResourcesInitialized = false;
+            }
+
             return;
         }
 
@@ -344,6 +359,7 @@ public partial class Home
         {
             return;
         }
+        _chartResourcesInitialized = true;
 
         // 각 차트별로 realtime 모드이거나 명시적 업데이트 요청 시 갱신
         var info = SelectedHost.Info;
@@ -383,7 +399,7 @@ public partial class Home
         _refreshTimer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         var timer = _refreshTimer;
         var timerToken = _timerCts.Token;
-        _ = PeriodicTimerLoop.RunAsync(timer, RefreshDashboardTickAsync, timerToken);
+        _refreshLoopTask = PeriodicTimerLoop.RunAsync(timer, RefreshDashboardTickAsync, timerToken);
     }
 
     private async Task RefreshDashboardTickAsync(CancellationToken cancellationToken)
@@ -410,6 +426,7 @@ public partial class Home
                         var initialized = await JS.InvokeAsync<bool>("monitorCharts.init", cancellationToken);
                         if (initialized)
                         {
+                            _chartResourcesInitialized = true;
                             if (NetworkRangePreset == "realtime")
                                 await PushNetworkChartAsync(SelectedHost.Info.Hostname);
                             if (ResourceRangePreset == "realtime")
@@ -771,14 +788,30 @@ public partial class Home
         return metadata.TagList;
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         MonitorState.Changed -= OnStateChanged;
         _timerCts?.Cancel();
         _refreshTimer?.Dispose();
+        if (_refreshLoopTask is not null)
+        {
+            await _refreshLoopTask;
+        }
+
         _timerCts?.Dispose();
         _alertDialogRef?.Dispose();
         _sqlDialogRef?.Dispose();
+
+        try
+        {
+            await JS.InvokeVoidAsync("monitorCharts.dispose");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 
     private enum DetailTab

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Monitoring.Blazor.Models;
 
@@ -20,7 +21,8 @@ public static class AuthenticationEndpointExtensions
         {
             var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, environment, ct, bootstrapOnly: true);
             return result;
-        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
+        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth")
+          .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
 
         app.MapPost("/auth/login", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberSessionService memberSessions, IDbContextFactory<MonitoringDbContext> dbFactory, SecuritySettingsRepository securitySettingsRepository, IConfiguration configuration, CancellationToken ct) =>
         {
@@ -65,7 +67,8 @@ public static class AuthenticationEndpointExtensions
             await memberAuth.UpdateLastLoginUtcAsync(loginResult.Member.Id, DateTime.UtcNow, ct);
             await WriteMemberAuditAsync(dbFactory, loginResult.Member.UserName, loginResult.Member.UserName, "login", true, rememberMe ? "remember me" : "session", ct);
             return Results.Redirect(returnUrl);
-        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
+        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth")
+          .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
 
         app.MapPost("/auth/two-factor", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberSessionService memberSessions, MemberTwoFactorService twoFactor, IDbContextFactory<MonitoringDbContext> dbFactory, CancellationToken ct) =>
         {
@@ -110,13 +113,15 @@ public static class AuthenticationEndpointExtensions
             context.Session.Remove(PendingTwoFactorUserNameKey);
             await WriteMemberAuditAsync(dbFactory, member.UserName, member.UserName, "two_factor", true, "verified", ct);
             return Results.Redirect(string.IsNullOrWhiteSpace(pendingReturnUrl) ? returnUrl : pendingReturnUrl);
-        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("two-factor");
+        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("two-factor")
+          .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
 
         app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
         {
             var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, environment, ct, bootstrapOnly: false);
             return result;
-        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
+        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth")
+          .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
 
         app.MapPost("/auth/password-reset-request", async (
             HttpRequest request,
@@ -166,7 +171,8 @@ public static class AuthenticationEndpointExtensions
             }
 
             return Results.Redirect("/forgot-password?result=requested");
-        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth");
+        }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth")
+          .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
 
         app.MapPost("/auth/logout", async (HttpContext context, IDbContextFactory<MonitoringDbContext> dbFactory) =>
         {
@@ -174,7 +180,8 @@ public static class AuthenticationEndpointExtensions
             await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             await WriteMemberAuditAsync(dbFactory, actor, actor, "logout", true, null, CancellationToken.None);
             return Results.Redirect("/login");
-        }).DisableAntiforgery();
+        }).DisableAntiforgery()
+          .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
 
 
         return app;

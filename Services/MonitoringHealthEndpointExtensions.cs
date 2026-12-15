@@ -10,6 +10,7 @@ public static class MonitoringHealthEndpointExtensions
         using var process = Process.GetCurrentProcess();
         var processId = process.Id;
         var processStartedUtc = new DateTimeOffset(process.StartTime.ToUniversalTime());
+        var buildId = typeof(MonitoringHealthEndpointExtensions).Module.ModuleVersionId.ToString("N");
 
         app.MapGet("/health", () => Results.Ok(new { status = "ok", check = "live" }));
         app.MapGet("/health/live", () => Results.Ok(new { status = "ok", check = "live" }));
@@ -66,6 +67,7 @@ public static class MonitoringHealthEndpointExtensions
                         status = "not_ready",
                         processId,
                         processStartedUtc,
+                        buildId,
                         database = databaseReady,
                         databaseInitialized,
                         databaseInitializationFailure = databaseInitializationHealth.FailureType,
@@ -88,6 +90,7 @@ public static class MonitoringHealthEndpointExtensions
                     status = "ready",
                     processId,
                     processStartedUtc,
+                    buildId,
                     database = true,
                     databaseInitialized = true,
                     databaseInitializationFailure = (string?)null,
@@ -119,6 +122,7 @@ public static class MonitoringHealthEndpointExtensions
                         status = "not_ready",
                         processId,
                         processStartedUtc,
+                        buildId,
                         database = false,
                         databaseInitialized = databaseInitializationHealth.IsReady,
                         databaseInitializationFailure = databaseInitializationHealth.FailureType,

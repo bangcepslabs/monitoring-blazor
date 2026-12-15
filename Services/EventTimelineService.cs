@@ -18,6 +18,7 @@ public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> 
             .Take(take)
             .Select(x => new
             {
+                Id = x.Id,
                 TimestampUtc = x.TimestampUtc,
                 Category = "Alert",
                 SourceOrder = 0,
@@ -35,6 +36,7 @@ public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> 
             .Take(take)
             .Select(x => new
             {
+                Id = x.Id,
                 TimestampUtc = x.CreatedUtc,
                 Category = "Login",
                 SourceOrder = 1,
@@ -52,6 +54,7 @@ public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> 
             .Take(take)
             .Select(x => new
             {
+                Id = x.Id,
                 TimestampUtc = x.CreatedUtc,
                 Category = "Audit",
                 SourceOrder = 2,
@@ -72,6 +75,7 @@ public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> 
         var recentRows = await query
             .OrderByDescending(x => x.TimestampUtc)
             .ThenBy(x => x.SourceOrder)
+            .ThenByDescending(x => x.Id)
             .Take(take)
             .ToListAsync(ct);
 

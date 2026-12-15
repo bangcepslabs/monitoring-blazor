@@ -38,7 +38,7 @@ public static class DashboardReportEndpointExtensions
                         Disk = host.Info.Dynamic.DiskInfo.Percent
                     };
                 }).ToList(),
-                RecentAlerts = await db.AlertEvents.OrderByDescending(x => x.TimestampUtc).Take(20).Select(x => new DashboardReportAlertDto
+                RecentAlerts = await db.AlertEvents.OrderByDescending(x => x.TimestampUtc).ThenByDescending(x => x.Id).Take(20).Select(x => new DashboardReportAlertDto
                 {
                     TimestampUtc = x.TimestampUtc,
                     Hostname = x.Hostname,
@@ -48,7 +48,7 @@ public static class DashboardReportEndpointExtensions
                     Message = x.Message,
                     Type = x.Type.ToString()
                 }).ToListAsync(ct),
-                RecentLoginFailures = await db.MemberLoginAttempts.Where(x => !x.Success).OrderByDescending(x => x.CreatedUtc).Take(20).Select(x => new DashboardReportLoginDto
+                RecentLoginFailures = await db.MemberLoginAttempts.Where(x => !x.Success).OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id).Take(20).Select(x => new DashboardReportLoginDto
                 {
                     CreatedUtc = x.CreatedUtc,
                     UserName = x.UserName,

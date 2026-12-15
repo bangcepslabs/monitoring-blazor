@@ -20,6 +20,7 @@ public static class AlertEndpointExtensions
 
             var data = await query
                 .OrderByDescending(x => x.TimestampUtc)
+                .ThenByDescending(x => x.Id)
                 .Take(limit)
                 .ToListAsync(ct);
 

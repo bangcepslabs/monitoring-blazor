@@ -12,6 +12,7 @@ public partial class Login
     private string? _message;
     private bool _passwordResetEnabled;
     private ElementReference _globeCanvas;
+    private IJSObjectReference? _loginGlobeModule;
 
     protected override async Task OnInitializedAsync()
     {
@@ -65,7 +66,8 @@ public partial class Login
 
         try
         {
-            await JS.InvokeVoidAsync("loginGlobe.init", _globeCanvas);
+            _loginGlobeModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/login-globe.js");
+            await _loginGlobeModule.InvokeVoidAsync("init", _globeCanvas);
         }
         catch (JSDisconnectedException)
         {
@@ -77,7 +79,11 @@ public partial class Login
     {
         try
         {
-            await JS.InvokeVoidAsync("loginGlobe.dispose", _globeCanvas);
+            if (_loginGlobeModule is not null)
+            {
+                await _loginGlobeModule.InvokeVoidAsync("dispose", _globeCanvas);
+                await _loginGlobeModule.DisposeAsync();
+            }
         }
         catch (JSDisconnectedException)
         {

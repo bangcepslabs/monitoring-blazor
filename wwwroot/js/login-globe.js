@@ -1,4 +1,4 @@
-(function () {
+const loginGlobe = (function () {
     "use strict";
 
     const instances = new WeakMap();
@@ -474,5 +474,8 @@
         }
     }
 
-    window.loginGlobe = { init, dispose };
+    return { init, dispose };
 })();
+
+export const init = loginGlobe.init;
+export const dispose = loginGlobe.dispose;

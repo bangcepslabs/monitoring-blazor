@@ -799,17 +799,12 @@ public partial class Home
 
     private IReadOnlyList<string> GetServerTags(string hostname)
     {
-        if (!ServerCatalog.TryGetValue(hostname, out var metadata) || string.IsNullOrWhiteSpace(metadata.Tags))
+        if (!ServerCatalog.TryGetValue(hostname, out var metadata))
         {
             return Array.Empty<string>();
         }
 
-        return metadata.Tags
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(tag => !string.IsNullOrWhiteSpace(tag))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(5)
-            .ToList();
+        return metadata.TagList;
     }
 
     public void Dispose()

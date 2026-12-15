@@ -20,11 +20,12 @@ public sealed class ServerCatalogRepositoryTests
                 })
                 .Build();
             var repository = new ServerCatalogRepository(configuration);
-            repository.Save("node-1", new ServerMetadata { Group = "group-one", Tags = "prod" });
+            repository.Save("node-1", new ServerMetadata { Group = "group-one", Tags = "prod, api, Prod, db, proxy, cache, extra" });
 
             var readOnlySnapshot = repository.LoadSnapshot();
             Assert.Same(readOnlySnapshot, repository.LoadSnapshot());
             Assert.Equal("group-one", readOnlySnapshot["NODE-1"].Group);
+            Assert.Equal(["prod", "api", "db", "proxy", "cache"], readOnlySnapshot["node-1"].TagList);
 
             var callerSnapshot = repository.LoadAll();
             callerSnapshot["node-1"].Group = "caller-modification";

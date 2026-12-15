@@ -6,5 +6,22 @@ public sealed class ServerMetadata
     public string Tags { get; set; } = string.Empty;
 }
 
-public sealed record ServerCatalogEntry(string Group, string Tags);
+public sealed record ServerCatalogEntry
+{
+    public ServerCatalogEntry(string group, string tags)
+    {
+        Group = group;
+        Tags = tags;
+        TagList = Array.AsReadOnly(tags
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(5)
+            .ToArray());
+    }
+
+    public string Group { get; }
+    public string Tags { get; }
+    public IReadOnlyList<string> TagList { get; }
+}
 

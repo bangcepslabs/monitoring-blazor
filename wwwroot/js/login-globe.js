@@ -290,6 +290,8 @@ const loginGlobe = (function () {
             frameInterval: 1000 / 30,
             frame: 0,
             disposed: false,
+            visible: false,
+            landMaskRequested: false,
             reducedMotion: reducedMotionQuery.matches,
             pointerX: 0,
             pointerY: 0,
@@ -309,6 +311,15 @@ const loginGlobe = (function () {
 
         function resize() {
             const rect = canvas.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) {
+                state.visible = false;
+                window.cancelAnimationFrame(state.frame);
+                state.frame = 0;
+                return;
+            }
+
+            const wasVisible = state.visible;
+            state.visible = true;
             state.width = Math.max(1, rect.width);
             state.height = Math.max(1, rect.height);
             state.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -324,6 +335,16 @@ const loginGlobe = (function () {
             state.nodes = NETWORK_NODES.map((node) => toSphere(node[0], node[1], "node", 1.7));
             state.sphereLight = createSphereLight(context, state, radiusFor(state), centerXFor(state), state.height * 0.5);
             draw(0);
+
+            if (!state.landMaskRequested) {
+                state.landMaskRequested = true;
+                void loadAccurateLandMask(state);
+            }
+
+            if (!wasVisible && !state.reducedMotion) {
+                state.lastTime = performance.now();
+                state.frame = window.requestAnimationFrame(draw);
+            }
         }
 
         function radiusFor(currentState) {
@@ -335,7 +356,7 @@ const loginGlobe = (function () {
         }
 
         function draw(time) {
-            if (state.disposed) {
+            if (state.disposed || !state.visible) {
                 return;
             }
 
@@ -459,11 +480,6 @@ const loginGlobe = (function () {
         instances.set(canvas, state);
         state.rebuild = resize;
         resize();
-        loadAccurateLandMask(state);
-        if (!state.reducedMotion) {
-            state.lastTime = performance.now();
-            state.frame = window.requestAnimationFrame(draw);
-        }
     }
 
     function dispose(canvas) {

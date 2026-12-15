@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD}"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env}"
     ports:
       - "${MSSQL_BIND_ADDRESS:-127.0.0.1}:${MSSQL_PORT:-1433}:1433"
     volumes:
@@ -33,8 +33,8 @@ services:
       Monitoring__PublicBaseUrl: "${PUBLIC_BASE_URL:-}"
       Monitoring__TrustedProxyIps: "${TRUSTED_PROXY_IPS:-}"
       Monitoring__DataDirectory: "/data/appdata"
-      Monitoring__Ingest__ApiKey: "${MONITOR_AGENT_API_KEY}"
-      ConnectionStrings__MonitoringDb: "Server=db,1433;Database=${MSSQL_DATABASE:-MonitoringDb};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Encrypt=False"
+      Monitoring__Ingest__ApiKey: "${MONITOR_AGENT_API_KEY:?Set MONITOR_AGENT_API_KEY in .env}"
+      ConnectionStrings__MonitoringDb: "Server=db,1433;Database=${MSSQL_DATABASE:-MonitoringDb};User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};TrustServerCertificate=True;Encrypt=False"
       Monitoring__Ollama__Enabled: "${OLLAMA_ENABLED:-false}"
       Monitoring__Ollama__BaseUrl: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
       Monitoring__Ollama__Model: "${OLLAMA_MODEL:-gemma3:4b}"
@@ -68,7 +68,7 @@ services:
       Monitoring__Email__FromName: "${SMTP_FROM_NAME:-OpsEye}"
       Monitoring__Email__VerificationSubject: "${SMTP_VERIFICATION_SUBJECT:-Confirm your email address}"
       Monitoring__SlowQuery__ThresholdSeconds: "${SLOW_QUERY_THRESHOLD_SECONDS:-5}"
-      Monitoring__SqlTargets__HOST-01: "Server=db,1433;Database=master;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Encrypt=False"
+      Monitoring__SqlTargets__HOST-01: "Server=db,1433;Database=master;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};TrustServerCertificate=True;Encrypt=False"
     ports:
       - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:8080"
     volumes:

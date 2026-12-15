@@ -50,6 +50,17 @@ public sealed class OllamaAnalysisStoreTests
         Assert.Equal(newerTimestamp, latest.TimestampUtc);
     }
 
+    [Fact]
+    public async Task SaveAsync_PropagatesCallerCancellation()
+    {
+        await using var fixture = await AnalysisStoreFixture.CreateAsync();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fixture.Store.SaveAsync(CreateEntry("cancelled result", DateTime.UtcNow), cancellation.Token));
+    }
+
     private static OllamaAnalysisEntry CreateEntry(string response, DateTime timestamp) => new()
     {
         TimestampUtc = timestamp,

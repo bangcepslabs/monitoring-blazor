@@ -37,6 +37,10 @@ public sealed class OllamaAnalysisStore(
                 _saveLock.Release();
             }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Failed to save Ollama analysis result.");

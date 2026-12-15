@@ -134,6 +134,54 @@ public sealed class MonitoringSqlServerIntegrationTests
     }
 
     [Fact]
+    public async Task AdminTableSizeQuery_CountsRowsOnceAndIncludesAuthenticationTables()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeTableSizes_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .Options;
+            await using (var db = new MonitoringDbContext(options))
+            {
+                await MonitoringSchemaMigrator.MigrateAsync(db);
+                db.HostSnapshots.AddRange(Enumerable.Range(0, 3).Select(index => new HostSnapshotEntity
+                {
+                    Hostname = $"node-{index}",
+                    CreatedUtc = DateTime.UtcNow.AddMinutes(-index)
+                }));
+                await db.SaveChangesAsync();
+                await db.Database.ExecuteSqlRawAsync(
+                    "CREATE INDEX [IX_HostSnapshots_TableSizeTest] ON [dbo].[HostSnapshots] ([CreatedUtc])");
+
+                var tableSizes = await db.DatabaseTableSizes
+                    .FromSqlRaw(AdminMonitoringEndpointExtensions.DatabaseTableSizeQuery)
+                    .AsNoTracking()
+                    .ToListAsync();
+
+                Assert.Equal(3, Assert.Single(tableSizes, row => row.TableName == "HostSnapshots").RowCount);
+                Assert.Contains(tableSizes, row => row.TableName == "MemberSessions");
+                Assert.Contains(tableSizes, row => row.TableName == "MemberLoginAttempts");
+                Assert.Contains(tableSizes, row => row.TableName == "MemberAuditLogs");
+                Assert.Contains(tableSizes, row => row.TableName == "PasswordResetRequests");
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    [Fact]
     public async Task DatabaseInitializationRecoveryWorker_RetriesAndAppliesSqlServerSchema()
     {
         var masterConnectionString = GetIsolatedMasterConnectionString();

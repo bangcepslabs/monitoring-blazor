@@ -4,6 +4,30 @@ namespace Monitoring.Blazor.Services;
 
 public static class AdminMonitoringEndpointExtensions
 {
+    internal const string DatabaseTableSizeQuery = """
+WITH TableRows AS (
+    SELECT object_id, SUM(rows) AS [RowCount]
+    FROM sys.partitions
+    WHERE index_id IN (0, 1)
+    GROUP BY object_id
+), TablePages AS (
+    SELECT p.object_id, SUM(a.total_pages) AS TotalPages
+    FROM sys.partitions p
+    JOIN sys.allocation_units a ON p.partition_id = a.container_id
+    GROUP BY p.object_id
+)
+SELECT t.name AS TableName,
+       COALESCE(r.[RowCount], CONVERT(bigint, 0)) AS [RowCount],
+       CAST(COALESCE(s.TotalPages, 0) * 8.0 / 1024 AS decimal(12,2)) AS SizeMb
+FROM sys.tables t
+LEFT JOIN TableRows r ON r.object_id = t.object_id
+LEFT JOIN TablePages s ON s.object_id = t.object_id
+WHERE t.name IN ('HostSnapshots', 'AlertEvents', 'LogIpDailyStats', 'AlertSuppressions', 'ApiMetricBuckets',
+                 'MemberSessions', 'MemberLoginAttempts', 'MemberAuditLogs', 'PasswordResetRequests',
+                 'MemberRecoveryCodes', 'AlertNotificationOutbox', 'PasswordResetEmailOutbox')
+ORDER BY SizeMb DESC
+""";
+
     public static WebApplication MapAdminMonitoringEndpoints(this WebApplication app)
     {
         app.MapGet("/api/admin/data-health", async (
@@ -12,18 +36,7 @@ public static class AdminMonitoringEndpointExtensions
             CancellationToken ct) =>
         {
             await using var db = await dbFactory.CreateDbContextAsync(ct);
-            var tables = await db.DatabaseTableSizes.FromSqlRaw("""
-SELECT t.name AS TableName,
-       SUM(p.rows) AS RowCount,
-       CAST(SUM(a.total_pages) * 8.0 / 1024 AS decimal(12,2)) AS SizeMb
-FROM sys.tables t
-JOIN sys.indexes i ON t.object_id = i.object_id
-JOIN sys.partitions p ON i.object_id = p.object_id AND i.index_id = p.index_id
-JOIN sys.allocation_units a ON p.partition_id = a.container_id
-WHERE t.name IN ('HostSnapshots', 'AlertEvents', 'LogIpDailyStats', 'AlertSuppressions', 'ApiMetricBuckets')
-GROUP BY t.name
-ORDER BY SizeMb DESC
-""").AsNoTracking().ToListAsync(ct);
+            var tables = await db.DatabaseTableSizes.FromSqlRaw(DatabaseTableSizeQuery).AsNoTracking().ToListAsync(ct);
             return Results.Ok(new
             {
                 tables,

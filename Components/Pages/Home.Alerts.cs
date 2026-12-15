@@ -38,6 +38,7 @@ public partial class Home
         {
             await using var db = await DbFactory.CreateDbContextAsync();
             RecentAlerts = await db.AlertEvents
+                .AsNoTracking()
                 .OrderByDescending(x => x.TimestampUtc)
                 .Take(5)
                 .ToListAsync();
@@ -59,6 +60,7 @@ public partial class Home
         {
             await using var db = await DbFactory.CreateDbContextAsync();
             RecentLoginFailures = await db.MemberLoginAttempts
+                .AsNoTracking()
                 .Where(x => !x.Success)
                 .OrderByDescending(x => x.CreatedUtc)
                 .Take(5)

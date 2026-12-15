@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -27,10 +28,7 @@ public sealed class MonitoringHealthEndpointTests
         using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal("not_ready", body.RootElement.GetProperty("status").GetString());
-        Assert.True(body.RootElement.GetProperty("emailLinksEnabled").GetBoolean());
-        Assert.True(body.RootElement.GetProperty("emailSettingsReadable").GetBoolean());
-        Assert.False(body.RootElement.GetProperty("emailLinkOriginReady").GetBoolean());
+        AssertMinimalPublicReadiness(body.RootElement, "not_ready");
     }
 
     [Fact]
@@ -45,8 +43,7 @@ public sealed class MonitoringHealthEndpointTests
         using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("ready", body.RootElement.GetProperty("status").GetString());
-        Assert.True(body.RootElement.GetProperty("emailLinkOriginReady").GetBoolean());
+        AssertMinimalPublicReadiness(body.RootElement, "ready");
     }
 
     [Fact]
@@ -61,8 +58,7 @@ public sealed class MonitoringHealthEndpointTests
         using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.False(body.RootElement.GetProperty("emailLinksEnabled").GetBoolean());
-        Assert.False(body.RootElement.GetProperty("emailLinkOriginReady").GetBoolean());
+        AssertMinimalPublicReadiness(body.RootElement, "ready");
     }
 
     [Fact]
@@ -77,15 +73,42 @@ public sealed class MonitoringHealthEndpointTests
         using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertMinimalPublicReadiness(body.RootElement, "ready");
+    }
+
+    [Fact]
+    public async Task Ready_ReturnsDiagnosticsToAdministrator()
+    {
+        await using var server = await ReadinessServer.StartAsync(
+            "Production",
+            "https://monitor.example.com",
+            emailLinksEnabled: true,
+            administrator: true);
+
+        using var response = await server.Client.GetAsync("/health/ready");
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("ready", body.RootElement.GetProperty("status").GetString());
         Assert.True(body.RootElement.GetProperty("emailLinksEnabled").GetBoolean());
         Assert.True(body.RootElement.GetProperty("emailLinkOriginReady").GetBoolean());
+    }
+
+    private static void AssertMinimalPublicReadiness(JsonElement body, string expectedStatus)
+    {
+        Assert.Equal(expectedStatus, body.GetProperty("status").GetString());
+        Assert.Equal("status", Assert.Single(body.EnumerateObject()).Name);
     }
 
     private sealed class ReadinessServer(WebApplication app, HttpClient client, string dataDirectory) : IAsyncDisposable
     {
         public HttpClient Client { get; } = client;
 
-        public static async Task<ReadinessServer> StartAsync(string environmentName, string? publicBaseUrl, bool emailLinksEnabled)
+        public static async Task<ReadinessServer> StartAsync(
+            string environmentName,
+            string? publicBaseUrl,
+            bool emailLinksEnabled,
+            bool administrator = false)
         {
             var dataDirectory = Path.Combine(Path.GetTempPath(), $"opseye-health-{Guid.NewGuid():N}");
             Directory.CreateDirectory(dataDirectory);
@@ -129,6 +152,16 @@ public sealed class MonitoringHealthEndpointTests
             appBuilder.Services.AddSingleton(databaseHealth);
 
             var app = appBuilder.Build();
+            if (administrator)
+            {
+                app.Use((context, next) =>
+                {
+                    context.User = new ClaimsPrincipal(new ClaimsIdentity(
+                        [new Claim(ClaimTypes.Role, "Admin")],
+                        authenticationType: "test"));
+                    return next();
+                });
+            }
             app.MapMonitoringHealthEndpoints();
             await app.StartAsync();
 

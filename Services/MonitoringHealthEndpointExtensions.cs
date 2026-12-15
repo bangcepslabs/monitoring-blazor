@@ -9,6 +9,7 @@ public static class MonitoringHealthEndpointExtensions
         app.MapGet("/health", () => Results.Ok(new { status = "ok", check = "live" }));
         app.MapGet("/health/live", () => Results.Ok(new { status = "ok", check = "live" }));
         app.MapGet("/health/ready", async (
+            HttpContext context,
             IDbContextFactory<MonitoringDbContext> dbFactory,
             MonitorStateService monitorState,
             MonitoringHealthState healthState,
@@ -50,6 +51,11 @@ public static class MonitoringHealthEndpointExtensions
                 var ready = databaseReady && databaseInitialized && serverMonitorReady && agentKeyConfigured && emailLinksReady;
                 if (!ready)
                 {
+                    if (context.User.IsInRole("Admin") != true)
+                    {
+                        return Results.Json(new { status = "not_ready" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+                    }
+
                     return Results.Json(new
                     {
                         status = "not_ready",
@@ -63,6 +69,11 @@ public static class MonitoringHealthEndpointExtensions
                         hosts = hostCount,
                         workers = new { serverMonitorReady }
                     }, statusCode: StatusCodes.Status503ServiceUnavailable);
+                }
+
+                if (context.User.IsInRole("Admin") != true)
+                {
+                    return Results.Json(new { status = "ready" });
                 }
 
                 return Results.Ok(new
@@ -82,6 +93,13 @@ public static class MonitoringHealthEndpointExtensions
             catch (Exception exception)
             {
                 app.Logger.LogWarning(exception, "Readiness check failed.");
+                if (context.User.IsInRole("Admin") != true)
+                {
+                    return Results.Json(
+                        new { status = "not_ready" },
+                        statusCode: StatusCodes.Status503ServiceUnavailable);
+                }
+
                 return Results.Json(
                     new
                     {

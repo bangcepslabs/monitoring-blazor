@@ -56,16 +56,19 @@ public sealed class MonitoringSnapshotWorkerTests
         var queue = new MonitoringSnapshotQueue();
         Assert.True(queue.Enqueue(new MonitoringInfo { Hostname = "node-1" }, collectedUtc));
         var healthState = new MonitoringHealthState();
+        var databaseInitializationHealth = new DatabaseInitializationHealthState();
         var worker = new MonitoringSnapshotWorker(
             queue,
             factory,
             NullLogger<MonitoringSnapshotWorker>.Instance,
             healthState,
-            ReadyDatabaseInitializationHealthState());
+            databaseInitializationHealth);
 
         await worker.StartAsync(CancellationToken.None);
         try
         {
+            Assert.Equal(1, queue.PendingCount);
+            databaseInitializationHealth.MarkSucceeded();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             while (!healthState.IsReady("snapshot-persistence", TimeSpan.FromMinutes(1)))
             {

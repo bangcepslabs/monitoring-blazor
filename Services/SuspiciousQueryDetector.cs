@@ -6,6 +6,43 @@ public sealed record SuspiciousQueryMatch(string QueryString, IReadOnlyList<stri
 
 public static class SuspiciousQueryDetector
 {
+    private static readonly string[] TraversalPatterns =
+    [
+        "%2e%2e", "../", "..\\", "%5c", "%2f", "%252e%252e", "..%2f", "..%5c"
+    ];
+
+    private static readonly string[] XssPatterns =
+    [
+        "<script", "%3cscript", "onerror=", "onload=", "alert(", "javascript:", "document.cookie", "svg/onload", "img src=x"
+    ];
+
+    private static readonly string[] SqlInjectionPatterns =
+    [
+        "union select", "information_schema", " or 1=1", "' or '1'='1", "\" or \"1\"=\"1", "sleep(", "benchmark(",
+        "waitfor delay", "xp_cmdshell", "select@@version", "cast(", "convert("
+    ];
+
+    private static readonly string[] CommandInjectionPatterns =
+    [
+        "cmd=", "exec=", "powershell", "wget ", "curl ", "bash ", "cmd.exe", "/bin/sh", "/bin/bash", "nc -e", "certutil", "tftp "
+    ];
+
+    private static readonly string[] ProbingPatterns =
+    [
+        "/etc/passwd", "web.config", "win.ini", "administrator", "phpmyadmin", "wp-", ".git/config", ".svn/entries", "id_rsa",
+        "docker-compose", "application.properties"
+    ];
+
+    private static readonly string[] FileInclusionPatterns =
+    [
+        "file=", "path=", "page=", "include=", "template=", "php://", "file://", "data://", "expect://"
+    ];
+
+    private static readonly string[] RemoteCodeExecutionPatterns =
+    [
+        "${jndi:", "${::-j}", "#{", "class.module.classloader", "_method=delete", "_method=put", "deserialize", "ysoserial"
+    ];
+
     public static SuspiciousQueryMatch? Detect(string? uri)
     {
         if (string.IsNullOrWhiteSpace(uri)) return null;
@@ -18,41 +55,42 @@ public static class SuspiciousQueryDetector
         if (string.IsNullOrWhiteSpace(query)) return null;
 
         var reasons = new List<string>();
-        var lowerVariants = ExpandQueryVariants(query)
-            .Select(value => value.ToLowerInvariant())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var queryVariants = ExpandQueryVariants(query);
 
         if (query.Length >= 120) reasons.Add("long_query");
-        if (lowerVariants.Any(lower => lower.Contains("%2e%2e") || lower.Contains("../") || lower.Contains("..\\") ||
-            lower.Contains("%5c") || lower.Contains("%2f") || lower.Contains("%252e%252e") || lower.Contains("..%2f") || lower.Contains("..%5c")))
+        if (ContainsAny(queryVariants, TraversalPatterns))
             reasons.Add("traversal_or_encoded_path");
-        if (lowerVariants.Any(lower => lower.Contains("<script") || lower.Contains("%3cscript") || lower.Contains("onerror=") ||
-            lower.Contains("onload=") || lower.Contains("alert(") || lower.Contains("javascript:") || lower.Contains("document.cookie") ||
-            lower.Contains("svg/onload") || lower.Contains("img src=x")))
+        if (ContainsAny(queryVariants, XssPatterns))
             reasons.Add("xss_pattern");
-        if (lowerVariants.Any(lower => lower.Contains("union select") || lower.Contains("information_schema") || lower.Contains(" or 1=1") ||
-            lower.Contains("' or '1'='1") || lower.Contains("\" or \"1\"=\"1") || lower.Contains("sleep(") || lower.Contains("benchmark(") ||
-            lower.Contains("waitfor delay") || lower.Contains("xp_cmdshell") || lower.Contains("select@@version") || lower.Contains("cast(") || lower.Contains("convert(")))
+        if (ContainsAny(queryVariants, SqlInjectionPatterns))
             reasons.Add("sqli_pattern");
-        if (lowerVariants.Any(lower => lower.Contains("cmd=") || lower.Contains("exec=") || lower.Contains("powershell") || lower.Contains("wget ") ||
-            lower.Contains("curl ") || lower.Contains("bash ") || lower.Contains("cmd.exe") || lower.Contains("/bin/sh") || lower.Contains("/bin/bash") ||
-            lower.Contains("nc -e") || lower.Contains("certutil") || lower.Contains("tftp ")))
+        if (ContainsAny(queryVariants, CommandInjectionPatterns))
             reasons.Add("command_injection_pattern");
-        if (lowerVariants.Any(lower => lower.Contains("/etc/passwd") || lower.Contains("web.config") || lower.Contains("win.ini") ||
-            lower.Contains("administrator") || lower.Contains("phpmyadmin") || lower.Contains("wp-") || lower.Contains(".git/config") ||
-            lower.Contains(".svn/entries") || lower.Contains("id_rsa") || lower.Contains("docker-compose") || lower.Contains("application.properties")))
+        if (ContainsAny(queryVariants, ProbingPatterns))
             reasons.Add("probing_pattern");
-        if (lowerVariants.Any(lower => lower.Contains("file=") || lower.Contains("path=") || lower.Contains("page=") || lower.Contains("include=") ||
-            lower.Contains("template=") || lower.Contains("php://") || lower.Contains("file://") || lower.Contains("data://") || lower.Contains("expect://")))
+        if (ContainsAny(queryVariants, FileInclusionPatterns))
             reasons.Add("lfi_or_rfi_pattern");
-        if (lowerVariants.Any(lower => lower.Contains("${jndi:") || lower.Contains("${::-j}") || lower.Contains("#{") ||
-            lower.Contains("class.module.classloader") || lower.Contains("_method=delete") || lower.Contains("_method=put") ||
-            lower.Contains("deserialize") || lower.Contains("ysoserial")))
+        if (ContainsAny(queryVariants, RemoteCodeExecutionPatterns))
             reasons.Add("rce_or_framework_probe_pattern");
         if (query.Count(character => character == '&') >= 6) reasons.Add("many_parameters");
 
         return reasons.Count == 0 ? null : new SuspiciousQueryMatch(query, reasons);
+    }
+
+    private static bool ContainsAny(IReadOnlyList<string> variants, IReadOnlyList<string> patterns)
+    {
+        foreach (var variant in variants)
+        {
+            foreach (var pattern in patterns)
+            {
+                if (variant.Contains(pattern, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static IReadOnlyList<string> ExpandQueryVariants(string query)

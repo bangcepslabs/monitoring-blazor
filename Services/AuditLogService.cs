@@ -48,9 +48,9 @@ public sealed class AuditLogService(
             await using var db = await dbFactory.CreateDbContextAsync(ct);
             db.MemberAuditLogs.Add(new MemberAuditLogEntity
             {
-                ActorUserName = ResolveActorUserName(),
-                TargetUserName = string.IsNullOrWhiteSpace(targetUserName) ? null : targetUserName.Trim().ToLowerInvariant(),
-                Action = action.Trim(),
+                ActorUserName = TextLengthPolicy.Limit(ResolveActorUserName(), 100) ?? "system",
+                TargetUserName = TextLengthPolicy.Limit(targetUserName?.ToLowerInvariant(), 100),
+                Action = TextLengthPolicy.Limit(action, 100) ?? "unknown",
                 Details = TextLengthPolicy.Limit(details, MaxDetailsLength),
                 Success = success,
                 CreatedUtc = DateTime.UtcNow
@@ -70,7 +70,9 @@ public sealed class AuditLogService(
 
     private string ResolveActorUserName()
     {
-        var userName = httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Name);
+        var principal = httpContextAccessor.HttpContext?.User;
+        var userName = principal?.FindFirstValue(MemberClaimTypes.UserName)
+            ?? principal?.FindFirstValue(ClaimTypes.Name);
         return string.IsNullOrWhiteSpace(userName) ? "system" : userName.Trim().ToLowerInvariant();
     }
 

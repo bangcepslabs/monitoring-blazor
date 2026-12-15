@@ -186,6 +186,7 @@ public static class AuthenticationEndpointExtensions
     {
         new(ClaimTypes.NameIdentifier, member.Id.ToString(CultureInfo.InvariantCulture)),
         new(ClaimTypes.Name, string.IsNullOrWhiteSpace(member.DisplayName) ? member.UserName : member.DisplayName),
+        new(MemberClaimTypes.UserName, member.UserName),
         new(ClaimTypes.Role, member.Role),
         new("sid", sessionId)
     };

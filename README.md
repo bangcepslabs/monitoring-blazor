@@ -64,7 +64,7 @@ Production 설정 파일에는 연결 문자열을 두지 않습니다. 값이 �
 ## Database
 앱 시작 시 SQL Server 애플리케이션 잠금을 획득해 스키마 초기화를 한 번에 한 인스턴스만 수행합니다. 새 데이터베이스는 EF Core `EnsureCreated()`로 기본 스키마를 만들고, `OpsEyeSchemaMigrations` 이력 테이블의 미적용 버전별 SQL을 각각 트랜잭션으로 실행한 뒤 적용 버전을 기록합니다. 이력이 없는 기존 설치는 호환용 기준 버전으로 등록됩니다. 스키마 버전을 낮추는 자동 롤백은 제공하지 않으므로 배포 전 데이터베이스 백업을 권장합니다.
 
-주요 테이블에는 `HostSnapshots`, `AlertEvents`, `ApiMetricBuckets`, `AlertNotificationOutbox`, `AlertSuppressions`, `LogIpDailyStats`, `Members`, `MemberAuditLogs`, `MemberLoginAttempts`, `MemberSessions`, `PasswordResetRequests`, `MemberRecoveryCodes`, `EmailVerificationRequests`가 있습니다.
+주요 테이블에는 `HostSnapshots`, `AlertEvents`, `ApiMetricBuckets`, `AlertNotificationOutbox`, `AlertSuppressions`, `LogIpDailyStats`, `Members`, `MemberAuditLogs`, `MemberLoginAttempts`, `MemberSessions`, `PasswordResetRequests`, `PasswordResetEmailOutbox`, `MemberRecoveryCodes`, `EmailVerificationRequests`가 있습니다.
 
 DB 초기화가 실패하면 앱은 경고를 기록하고 계속 실행하며 `/health/ready`는 HTTP 503을 반환합니다. 백그라운드 복구 작업이 30초마다 스키마 초기화와 알림 억제 규칙 로드를 다시 시도합니다. `/health/ready`는 DB 연결과 초기화 완료 여부, 모니터링 워커 상태, Agent API 키 설정을 확인하고, 초기화가 성공하면 준비 상태로 전환합니다.
 

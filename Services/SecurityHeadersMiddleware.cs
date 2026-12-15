@@ -14,6 +14,12 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
             "base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'");
         context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
 
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.Headers.CacheControl = "no-store, max-age=0";
+            context.Response.Headers.Pragma = "no-cache";
+        }
+
         return next(context);
     }
 }

@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
+using System.Buffers;
+using System.Text;
 using System.Text.Json;
 
 namespace Monitoring.Blazor.Services;
@@ -9,6 +11,10 @@ public sealed class OllamaClient(
     IConfiguration configuration,
     RuntimeSettingsRepository runtimeSettingsRepository)
 {
+    private const int MaxResponseBytes = 4 * 1024 * 1024;
+    private const int MaxStreamLineCharacters = 1024 * 1024;
+    private static readonly JsonSerializerOptions WebJsonOptions = new(JsonSerializerDefaults.Web);
+
     public sealed record ConnectionStatus(bool Enabled, bool Reachable, bool ModelAvailable, string Model, string Message);
 
     public async Task<ConnectionStatus> CheckConnectionAsync(CancellationToken ct)
@@ -19,27 +25,39 @@ public sealed class OllamaClient(
             return new(false, false, false, settings.Model, "Ollama is disabled in the application settings.");
         }
 
+        var validationError = OllamaRuntimeSettingsValidation.Validate(settings);
+        if (validationError is not null)
+        {
+            return new(true, false, false, settings.Model, $"Ollama settings are invalid: {validationError}");
+        }
+
         try
         {
             using var client = httpClientFactory.CreateClient(nameof(OllamaClient));
+            client.Timeout = TimeSpan.FromSeconds(10);
             client.BaseAddress = new Uri(settings.BaseUrl);
-            using var response = await client.GetAsync("/api/tags", ct);
+            using var timeoutCts = new CancellationTokenSource(client.Timeout);
+            using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+            using var response = await client.GetAsync("/api/tags", HttpCompletionOption.ResponseHeadersRead, requestCts.Token);
             if (!response.IsSuccessStatusCode)
             {
                 return new(true, false, false, settings.Model, $"Ollama returned HTTP {(int)response.StatusCode}.");
             }
 
-            using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var responseBytes = await ReadBoundedContentAsync(response.Content, requestCts.Token);
+            using var document = JsonDocument.Parse(responseBytes);
             var available = document.RootElement.TryGetProperty("models", out var models) &&
+                models.ValueKind == JsonValueKind.Array &&
                 models.EnumerateArray().Any(item =>
                     item.TryGetProperty("name", out var name) &&
+                    name.ValueKind == JsonValueKind.String &&
                     string.Equals(name.GetString(), settings.Model, StringComparison.OrdinalIgnoreCase));
 
             return available
                 ? new(true, true, true, settings.Model, "Ollama is reachable and the configured model is installed.")
                 : new(true, true, false, settings.Model, $"Ollama is reachable, but model '{settings.Model}' is not installed.");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException or JsonException or InvalidDataException)
         {
             return new(true, false, false, settings.Model, OllamaAnalysisFeedback.ConnectionFailure);
         }
@@ -54,9 +72,15 @@ public sealed class OllamaClient(
             return "Ollama is disabled in configuration.";
         }
 
+        var validationError = OllamaRuntimeSettingsValidation.Validate(settings);
+        if (validationError is not null)
+        {
+            throw new InvalidOperationException($"Ollama runtime settings are invalid: {validationError}");
+        }
+
         var model = settings.Model;
         var baseUrl = settings.BaseUrl;
-        var client = httpClientFactory.CreateClient(nameof(OllamaClient));
+        using var client = httpClientFactory.CreateClient(nameof(OllamaClient));
         client.BaseAddress = new Uri(baseUrl);
         var timeoutSeconds = settings.TimeoutSeconds;
         if (timeoutSeconds > 0)
@@ -79,9 +103,16 @@ public sealed class OllamaClient(
             }
         };
 
-        using var response = await client.PostAsJsonAsync("/api/generate", payload, ct);
-        await EnsureSuccessWithDetailsAsync(response, model, ct);
-        var result = await response.Content.ReadFromJsonAsync<OllamaGenerateResponse>(cancellationToken: ct);
+        using var timeoutCts = new CancellationTokenSource(client.Timeout);
+        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/generate")
+        {
+            Content = JsonContent.Create(payload)
+        };
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, requestCts.Token);
+        await EnsureSuccessWithDetailsAsync(response, model, requestCts.Token);
+        var responseBytes = await ReadBoundedContentAsync(response.Content, requestCts.Token);
+        var result = JsonSerializer.Deserialize<OllamaGenerateResponse>(responseBytes, WebJsonOptions);
         return result?.Response ?? string.Empty;
     }
 
@@ -97,9 +128,15 @@ public sealed class OllamaClient(
             throw new InvalidOperationException("Ollama is disabled in the application settings. Enable it in Settings > AI Analysis.");
         }
 
+        var validationError = OllamaRuntimeSettingsValidation.Validate(settings);
+        if (validationError is not null)
+        {
+            throw new InvalidOperationException($"Ollama runtime settings are invalid: {validationError}");
+        }
+
         var model = settings.Model;
         var baseUrl = settings.BaseUrl;
-        var client = httpClientFactory.CreateClient(nameof(OllamaClient));
+        using var client = httpClientFactory.CreateClient(nameof(OllamaClient));
         client.BaseAddress = new Uri(baseUrl);
         var timeoutSeconds = settings.TimeoutSeconds;
         if (timeoutSeconds > 0)
@@ -137,15 +174,8 @@ public sealed class OllamaClient(
         await using var stream = await response.Content.ReadAsStreamAsync(requestToken);
         using var reader = new StreamReader(stream);
 
-        while (true)
+        await foreach (var line in ReadBoundedLinesAsync(reader, requestToken))
         {
-            requestToken.ThrowIfCancellationRequested();
-            var line = await reader.ReadLineAsync(requestToken);
-            if (line is null)
-            {
-                break;
-            }
-
             if (string.IsNullOrWhiteSpace(line))
             {
                 continue;
@@ -191,7 +221,8 @@ public sealed class OllamaClient(
             return;
         }
 
-        var responseText = await response.Content.ReadAsStringAsync(ct);
+        var responseBytes = await ReadBoundedContentAsync(response.Content, ct);
+        var responseText = Encoding.UTF8.GetString(responseBytes);
         var detail = TryExtractErrorMessage(responseText);
         if (string.IsNullOrWhiteSpace(detail))
         {
@@ -205,6 +236,104 @@ public sealed class OllamaClient(
         }
 
         throw new InvalidOperationException(detail);
+    }
+
+    private static async Task<byte[]> ReadBoundedContentAsync(HttpContent content, CancellationToken ct)
+    {
+        if (content.Headers.ContentLength is > MaxResponseBytes)
+        {
+            throw new InvalidDataException($"Ollama response exceeded the {MaxResponseBytes:N0}-byte limit.");
+        }
+
+        await using var stream = await content.ReadAsStreamAsync(ct);
+        using var result = new MemoryStream();
+        var buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
+        try
+        {
+            while (true)
+            {
+                var remaining = MaxResponseBytes - (int)result.Length;
+                var bytesToRead = Math.Min(buffer.Length, remaining + 1);
+                var bytesRead = await stream.ReadAsync(buffer.AsMemory(0, bytesToRead), ct);
+                if (bytesRead == 0)
+                {
+                    return result.ToArray();
+                }
+
+                if (result.Length + bytesRead > MaxResponseBytes)
+                {
+                    throw new InvalidDataException($"Ollama response exceeded the {MaxResponseBytes:N0}-byte limit.");
+                }
+
+                await result.WriteAsync(buffer.AsMemory(0, bytesRead), ct);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static async IAsyncEnumerable<string> ReadBoundedLinesAsync(
+        StreamReader reader,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        const int bufferSize = 8 * 1024;
+        var buffer = ArrayPool<char>.Shared.Rent(bufferSize);
+        var line = new StringBuilder();
+        var hasCharacters = false;
+        var skipLineFeed = false;
+
+        try
+        {
+            while (true)
+            {
+                var count = await reader.ReadAsync(buffer.AsMemory(0, bufferSize), ct);
+                if (count == 0)
+                {
+                    if (hasCharacters)
+                    {
+                        yield return line.ToString();
+                    }
+
+                    yield break;
+                }
+
+                for (var index = 0; index < count; index++)
+                {
+                    var character = buffer[index];
+                    if (skipLineFeed)
+                    {
+                        skipLineFeed = false;
+                        if (character == '\n')
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (character is '\r' or '\n')
+                    {
+                        yield return line.ToString();
+                        line.Clear();
+                        hasCharacters = false;
+                        skipLineFeed = character == '\r';
+                        continue;
+                    }
+
+                    if (line.Length >= MaxStreamLineCharacters)
+                    {
+                        throw new InvalidDataException($"Ollama stream line exceeded the {MaxStreamLineCharacters:N0}-character limit.");
+                    }
+
+                    line.Append(character);
+                    hasCharacters = true;
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
     }
 
     private static string? TryExtractErrorMessage(string? responseText)

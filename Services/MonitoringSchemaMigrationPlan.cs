@@ -39,7 +39,11 @@ internal static class MonitoringSchemaMigrationPlan
         new(
             4,
             "two-factor-replay-column-drift-repair",
-            [SqlScripts.EnsureMemberTwoFactorReplayProtection])
+            [SqlScripts.EnsureMemberTwoFactorReplayProtection]),
+        new(
+            5,
+            "alert-idempotency-column-drift-repair",
+            [SqlScripts.EnsureAlertIdempotency])
     ];
 
     public static int GetCurrentVersion(IReadOnlyList<int> appliedVersions)

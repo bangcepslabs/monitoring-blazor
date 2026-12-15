@@ -23,6 +23,7 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Equal(2, getCurrentVersion.Invoke(null, [new[] { 1, 2 }]));
         Assert.Equal(3, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3 }]));
         Assert.Equal(4, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4 }]));
+        Assert.Equal(5, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5 }]));
         var exception = Assert.Throws<TargetInvocationException>(() => getCurrentVersion.Invoke(null, [new[] { 1, 3 }]));
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
@@ -99,12 +100,32 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.NotNull(getPending);
 
         var pending = Assert.IsAssignableFrom<IEnumerable>(getPending!.Invoke(null, [3]));
-        var migration = Assert.Single(pending.Cast<object>());
+        var migration = pending.Cast<object>().First();
 
         Assert.Equal(4, migration.GetType().GetProperty("Version")!.GetValue(migration));
         Assert.Equal("two-factor-replay-column-drift-repair", migration.GetType().GetProperty("Name")!.GetValue(migration));
         var commands = (IEnumerable<string>)migration.GetType().GetProperty("Commands")!.GetValue(migration)!;
         Assert.Contains(commands, command => command.Contains("LastTwoFactorTimeStep", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void VersionFourDatabaseRepairsMissingAlertIdColumnAsVersionFive()
+    {
+        var planType = typeof(MonitoringDbContext).Assembly.GetType(
+            "Monitoring.Blazor.Services.MonitoringSchemaMigrationPlan");
+        Assert.NotNull(planType);
+        var getPending = planType!.GetMethod(
+            "GetPending",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(getPending);
+
+        var pending = Assert.IsAssignableFrom<IEnumerable>(getPending!.Invoke(null, [4]));
+        var migration = Assert.Single(pending.Cast<object>());
+
+        Assert.Equal(5, migration.GetType().GetProperty("Version")!.GetValue(migration));
+        Assert.Equal("alert-idempotency-column-drift-repair", migration.GetType().GetProperty("Name")!.GetValue(migration));
+        var commands = (IEnumerable<string>)migration.GetType().GetProperty("Commands")!.GetValue(migration)!;
+        Assert.Contains(commands, command => command.Contains("IX_AlertEvents_AlertId", StringComparison.Ordinal));
     }
 
     [Fact]

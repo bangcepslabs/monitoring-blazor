@@ -58,21 +58,24 @@ END;
 """;
 
     internal const string EnsureAlertIdempotency = """
-IF COL_LENGTH(N'[dbo].[AlertEvents]', N'AlertId') IS NULL
+IF OBJECT_ID(N'[dbo].[AlertEvents]', N'U') IS NOT NULL
 BEGIN
-    ALTER TABLE [dbo].[AlertEvents] ADD [AlertId] uniqueidentifier NULL;
-END;
+    IF COL_LENGTH(N'[dbo].[AlertEvents]', N'AlertId') IS NULL
+    BEGIN
+        ALTER TABLE [dbo].[AlertEvents] ADD [AlertId] uniqueidentifier NULL;
+    END;
 
-IF NOT EXISTS (
-    SELECT 1
-    FROM sys.indexes
-    WHERE name = N'IX_AlertEvents_AlertId'
-      AND object_id = OBJECT_ID(N'[dbo].[AlertEvents]')
-)
-BEGIN
-    CREATE UNIQUE INDEX [IX_AlertEvents_AlertId]
-        ON [dbo].[AlertEvents] ([AlertId])
-        WHERE [AlertId] IS NOT NULL;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM sys.indexes
+        WHERE name = N'IX_AlertEvents_AlertId'
+          AND object_id = OBJECT_ID(N'[dbo].[AlertEvents]')
+    )
+    BEGIN
+        EXEC(N'CREATE UNIQUE INDEX [IX_AlertEvents_AlertId]
+            ON [dbo].[AlertEvents] ([AlertId])
+            WHERE [AlertId] IS NOT NULL;');
+    END;
 END;
 """;
 

@@ -380,24 +380,49 @@ public partial class SettingsPanel
         SetStatusMessage(null);
         try
         {
-            await SaveJsonAsync("api/alerts/settings", AlertSettings);
+            var operations = new (string Key, string Label, Func<Task> Save)[]
+            {
+                ("alerts", Language.T("알림", "Alerts"), () => SaveJsonAsync("api/alerts/settings", AlertSettings)),
+                ("security", Language.T("보안", "Security"), () => SaveJsonAsync("api/security/settings", SecuritySettings)),
+                ("email", Language.T("이메일", "Email"), () => SaveJsonAsync("api/email/settings", EmailSettings)),
+                ("notifications", Language.T("외부 알림", "Notifications"), () => SaveJsonAsync("api/notification/settings", NotificationSettings)),
+                ("ollama", "Ollama", () => SaveJsonAsync("api/runtime/ollama", OllamaSettings)),
+                ("log-export", Language.T("로그 내보내기", "Log export"), () => SaveJsonAsync("api/runtime/log-export", LogExportSettings)),
+                ("log-import", Language.T("로그 가져오기", "Log import"), () => SaveJsonAsync("api/runtime/log-import", LogImportSettings)),
+                ("analysis-rules", Language.T("분석 규칙", "Analysis rules"), () => SaveJsonAsync("api/runtime/log-analysis-rules", LogAnalysisSettings))
+            };
+            var failedSettings = new List<string>();
+            foreach (var operation in operations)
+            {
+                try
+                {
+                    await operation.Save();
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(
+                        "Settings panel save section {Section} failed ({ErrorType}).",
+                        operation.Key,
+                        ex.GetType().Name);
+                    failedSettings.Add(operation.Label);
+                }
+            }
 
-            await SaveJsonAsync("api/security/settings", SecuritySettings);
-
-            await SaveJsonAsync("api/email/settings", EmailSettings);
-
-            await SaveJsonAsync("api/notification/settings", NotificationSettings);
-
-            await SaveJsonAsync("api/runtime/ollama", OllamaSettings);
-
-            await SaveJsonAsync("api/runtime/log-export", LogExportSettings);
-
-            await SaveJsonAsync("api/runtime/log-import", LogImportSettings);
-
-            await SaveJsonAsync("api/runtime/log-analysis-rules", LogAnalysisSettings);
-
-            SetStatusMessage(Language.T("설정을 저장했습니다.", "Settings saved."));
-            await JS.InvokeVoidAsync("monitorSettings.showToast", StatusMessage, "success");
+            var allFailed = failedSettings.Count == operations.Length;
+            var statusMessage = failedSettings.Count == 0
+                ? Language.T("설정을 저장했습니다.", "Settings saved.")
+                : allFailed
+                    ? Language.T("설정을 저장하지 못한 항목: ", "Settings could not be saved: ") + string.Join(", ", failedSettings)
+                    : Language.T("저장하지 못한 항목: ", "Could not save: ") + string.Join(", ", failedSettings) + Language.T(". 나머지 설정은 저장했습니다.", ". The remaining settings were saved.");
+            SetStatusMessage(statusMessage, isError: failedSettings.Count > 0);
+            try
+            {
+                await JS.InvokeVoidAsync("monitorSettings.showToast", StatusMessage, failedSettings.Count == 0 ? "success" : "danger");
+            }
+            catch (JSException)
+            {
+                // Keep the inline result when browser notifications are unavailable.
+            }
         }
         catch (Exception ex)
         {

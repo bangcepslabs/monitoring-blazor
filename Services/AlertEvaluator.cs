@@ -45,6 +45,8 @@ public sealed class AlertEvaluator(
 
     public void Dispose() => Interlocked.Exchange(ref _configurationReloadRegistration, null)?.Dispose();
 
+    internal void RemoveHostState(string hostname) => _states.TryRemove(hostname, out _);
+
     private void EnsureConfigurationReloadSubscription()
     {
         if (Volatile.Read(ref _configurationReloadRegistration) is not null)

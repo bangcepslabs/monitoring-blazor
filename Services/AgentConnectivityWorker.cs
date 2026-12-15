@@ -19,6 +19,12 @@ public sealed class AgentConnectivityWorker(
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             var hosts = monitorState.GetSnapshot(TimeSpan.FromSeconds(thresholdSeconds));
+            var activeHostnames = hosts
+                .Select(host => host.Info.Hostname)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _offlineHosts.RemoveWhere(hostname => !activeHostnames.Contains(hostname));
+            _persistedOfflineSuppressions.RemoveWhere(hostname => !activeHostnames.Contains(hostname));
+
             foreach (var host in hosts)
             {
                 if (!host.IsOnline)

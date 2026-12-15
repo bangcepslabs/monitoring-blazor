@@ -30,9 +30,12 @@ public static class MonitoringAgentEndpointExtensions
             }
 
             var json = Encoding.UTF8.GetString(payload);
-            return state.TryUpdateClientFromJson(json)
-                ? Results.Ok()
-                : Results.BadRequest("Invalid payload.");
+            return state.ProcessClientJson(json) switch
+            {
+                MonitoringIngestResult.Accepted => Results.Ok(),
+                MonitoringIngestResult.HostCapacityReached => Results.StatusCode(StatusCodes.Status503ServiceUnavailable),
+                _ => Results.BadRequest("Invalid payload.")
+            };
         }).AllowAnonymous().RequireRateLimiting("ingest");
 
         app.MapPost("/api/monitor/trigger-refresh", (MonitorStateService state) => CreateRefreshResponse(state))

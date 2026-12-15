@@ -95,7 +95,29 @@ public sealed class MonitoringAgentEndpointTests
         }
     }
 
-    private static WebApplication CreateApp(out MonitorStateService state)
+    [Fact]
+    public async Task ClientMessage_ReturnsServiceUnavailableWhenHostCapacityIsReached()
+    {
+        var app = CreateApp(out _, maxHostCount: 1);
+        try
+        {
+            var endpoint = GetClientMessageEndpoint(app);
+            var firstContext = CreateRequestContext(app, "{\"hostname\":\"node-1\"}");
+            await endpoint.RequestDelegate!(firstContext);
+
+            var rejectedContext = CreateRequestContext(app, "{\"hostname\":\"node-2\"}");
+            await endpoint.RequestDelegate!(rejectedContext);
+
+            Assert.Equal(StatusCodes.Status200OK, firstContext.Response.StatusCode);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, rejectedContext.Response.StatusCode);
+        }
+        finally
+        {
+            await app.DisposeAsync();
+        }
+    }
+
+    private static WebApplication CreateApp(out MonitorStateService state, int maxHostCount = MonitorStateService.MaxHostCount)
     {
         var configuration = new ConfigurationBuilder().Build();
         var settingsPath = Path.Combine(Path.GetTempPath(), $"opseye-agent-{Guid.NewGuid():N}");
@@ -106,7 +128,14 @@ public sealed class MonitoringAgentEndpointTests
             new AlertSuppressor(dbFactory: null!),
             settingsRepository,
             NullLogger<AlertEvaluator>.Instance);
-        state = new MonitorStateService(evaluator, new MonitoringSnapshotQueue());
+        state = maxHostCount == MonitorStateService.MaxHostCount
+            ? new MonitorStateService(evaluator, new MonitoringSnapshotQueue())
+            : new MonitorStateService(
+                evaluator,
+                new MonitoringSnapshotQueue(),
+                maxHostCount,
+                MonitorStateService.HostRetention,
+                () => DateTime.UtcNow);
 
         var builder = WebApplication.CreateBuilder();
         builder.Services.AddAuthorization();

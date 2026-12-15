@@ -1,13 +1,54 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 using Monitoring.Blazor.Models;
 
 namespace Monitoring.Blazor.Services;
 
-public sealed class MonitorStateService(AlertEvaluator alertEvaluator, MonitoringSnapshotQueue snapshotQueue)
+internal enum MonitoringIngestResult
 {
-    private readonly ConcurrentDictionary<string, HostState> _hosts = new(StringComparer.OrdinalIgnoreCase);
+    Accepted,
+    InvalidPayload,
+    HostCapacityReached
+}
+
+public sealed class MonitorStateService
+{
+    internal const int MaxHostCount = 10_000;
+    internal static readonly TimeSpan HostRetention = TimeSpan.FromDays(30);
+
+    private static readonly TimeSpan CleanupInterval = TimeSpan.FromMinutes(1);
+
+    private readonly object _gate = new();
+    private readonly Dictionary<string, HostState> _hosts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly AlertEvaluator _alertEvaluator;
+    private readonly MonitoringSnapshotQueue _snapshotQueue;
+    private readonly int _maxHostCount;
+    private readonly TimeSpan _hostRetention;
+    private readonly Func<DateTime> _utcNow;
     private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private DateTime _nextCleanupUtc = DateTime.MinValue;
+
+    public MonitorStateService(AlertEvaluator alertEvaluator, MonitoringSnapshotQueue snapshotQueue)
+        : this(alertEvaluator, snapshotQueue, MaxHostCount, HostRetention, () => DateTime.UtcNow)
+    {
+    }
+
+    internal MonitorStateService(
+        AlertEvaluator alertEvaluator,
+        MonitoringSnapshotQueue snapshotQueue,
+        int maxHostCount,
+        TimeSpan hostRetention,
+        Func<DateTime> utcNow)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxHostCount);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(hostRetention, TimeSpan.Zero);
+        ArgumentNullException.ThrowIfNull(utcNow);
+
+        _alertEvaluator = alertEvaluator;
+        _snapshotQueue = snapshotQueue;
+        _maxHostCount = maxHostCount;
+        _hostRetention = hostRetention;
+        _utcNow = utcNow;
+    }
 
     public event Action? Changed;
 
@@ -18,10 +59,15 @@ public sealed class MonitorStateService(AlertEvaluator alertEvaluator, Monitorin
             throw new ArgumentException("Monitoring data does not fit the persisted schema.", nameof(info));
         }
 
-        Upsert(info);
+        if (Upsert(info) == MonitoringIngestResult.HostCapacityReached)
+        {
+            throw new InvalidOperationException("Monitoring host capacity has been reached.");
+        }
     }
 
-    public bool TryUpdateClientFromJson(string json)
+    public bool TryUpdateClientFromJson(string json) => ProcessClientJson(json) == MonitoringIngestResult.Accepted;
+
+    internal MonitoringIngestResult ProcessClientJson(string json)
     {
         MonitoringInfo? info;
         try
@@ -30,22 +76,34 @@ public sealed class MonitorStateService(AlertEvaluator alertEvaluator, Monitorin
         }
         catch (JsonException)
         {
-            return false;
+            return MonitoringIngestResult.InvalidPayload;
         }
 
         if (info is null || !IsPersistable(info))
         {
-            return false;
+            return MonitoringIngestResult.InvalidPayload;
         }
 
-        Upsert(info);
-        return true;
+        return Upsert(info);
     }
 
     public IReadOnlyList<HostState> GetSnapshot(TimeSpan offlineThreshold)
     {
-        var now = DateTime.UtcNow;
-        return _hosts.Values
+        var now = _utcNow();
+        bool expiredHostsRemoved;
+        HostState[] hosts;
+        lock (_gate)
+        {
+            expiredHostsRemoved = RemoveExpiredHostsIfDue(now);
+            hosts = _hosts.Values.ToArray();
+        }
+
+        if (expiredHostsRemoved)
+        {
+            Changed?.Invoke();
+        }
+
+        return hosts
             .Select(item => new HostState
             {
                 Info = item.Info,
@@ -68,26 +126,69 @@ public sealed class MonitorStateService(AlertEvaluator alertEvaluator, Monitorin
         info.Dynamic.DiskInfo is not null &&
         info.Dynamic.NetworkInfo is not null;
 
-    private void Upsert(MonitoringInfo info)
+    private MonitoringIngestResult Upsert(MonitoringInfo info)
     {
-        var now = DateTime.UtcNow;
-        _hosts.AddOrUpdate(
-            info.Hostname,
-            _ => new HostState
+        var now = _utcNow();
+        bool expiredHostsRemoved;
+        MonitoringIngestResult result;
+        lock (_gate)
+        {
+            expiredHostsRemoved = RemoveExpiredHostsIfDue(now);
+            if (!_hosts.ContainsKey(info.Hostname) && _hosts.Count >= _maxHostCount)
             {
-                Info = info,
-                LastUpdatedUtc = now,
-                IsOnline = true
-            },
-            (_, _) => new HostState
+                result = MonitoringIngestResult.HostCapacityReached;
+            }
+            else
             {
-                Info = info,
-                LastUpdatedUtc = now,
-                IsOnline = true
-            });
+                _hosts[info.Hostname] = new HostState
+                {
+                    Info = info,
+                    LastUpdatedUtc = now,
+                    IsOnline = true
+                };
+                result = MonitoringIngestResult.Accepted;
+            }
+        }
 
-        snapshotQueue.Enqueue(info, now);
-        alertEvaluator.Evaluate(info);
+        if (result == MonitoringIngestResult.HostCapacityReached)
+        {
+            if (expiredHostsRemoved)
+            {
+                Changed?.Invoke();
+            }
+
+            return result;
+        }
+
+        _snapshotQueue.Enqueue(info, now);
+        _alertEvaluator.Evaluate(info);
         Changed?.Invoke();
+        return result;
+    }
+
+    private bool RemoveExpiredHostsIfDue(DateTime now)
+    {
+        if (now < _nextCleanupUtc)
+        {
+            return false;
+        }
+
+        var cutoff = now - _hostRetention;
+        var expiredHostnames = _hosts
+            .Where(pair => pair.Value.LastUpdatedUtc < cutoff)
+            .Select(pair => pair.Key)
+            .ToArray();
+        var removedAny = false;
+        foreach (var hostname in expiredHostnames)
+        {
+            if (_hosts.Remove(hostname))
+            {
+                _alertEvaluator.RemoveHostState(hostname);
+                removedAny = true;
+            }
+        }
+
+        _nextCleanupUtc = now + CleanupInterval;
+        return removedAny;
     }
 }

@@ -520,7 +520,9 @@ public partial class SettingsPanel
             SettingsBackupPayload? payload;
             try
             {
-                payload = JsonSerializer.Deserialize<SettingsBackupPayload>(_backupJson);
+                payload = JsonSerializer.Deserialize<SettingsBackupPayload>(
+                    _backupJson,
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
             }
             catch (JsonException)
             {

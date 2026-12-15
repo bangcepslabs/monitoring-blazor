@@ -132,6 +132,63 @@ public sealed class MonitoringSqlServerIntegrationTests
     }
 
     [Fact]
+    public async Task DatabaseInitializationRecoveryWorker_RetriesAndAppliesSqlServerSchema()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeDbRecovery_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+            .UseSqlServer(databaseConnectionString)
+            .Options;
+        var dbFactory = new SqlServerTestDbContextFactory(options);
+        var initializer = new FailFirstDatabaseInitializationRunner(
+            new DatabaseInitializationRunner(dbFactory, new AlertSuppressor(dbFactory)));
+        var healthState = new DatabaseInitializationHealthState();
+        var worker = new DatabaseInitializationRecoveryWorker(
+            initializer,
+            healthState,
+            new DatabaseInitializationRetryOptions(TimeSpan.FromMilliseconds(10)),
+            NullLogger<DatabaseInitializationRecoveryWorker>.Instance);
+        try
+        {
+            await worker.StartAsync(CancellationToken.None);
+            await initializer.SecondAttemptStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(healthState.IsReady);
+            Assert.Equal(nameof(InvalidOperationException), healthState.FailureType);
+
+            initializer.AllowSecondAttemptToRun();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (!healthState.IsReady)
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+
+            Assert.Null(healthState.FailureType);
+            Assert.Equal(2, initializer.Attempts);
+
+            await using var verificationDb = new MonitoringDbContext(options);
+            await verificationDb.Database.OpenConnectionAsync();
+            await using var command = verificationDb.Database.GetDbConnection().CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 5";
+            Assert.Equal(1, Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
+            Assert.True(await verificationDb.Database.CanConnectAsync());
+        }
+        finally
+        {
+            initializer.AllowSecondAttemptToRun();
+            await worker.StopAsync(CancellationToken.None);
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    [Fact]
     public async Task EventTimelineQuery_ExecutesCombinedSqlServerQuery()
     {
         var masterConnectionString = GetIsolatedMasterConnectionString();
@@ -809,6 +866,33 @@ public sealed class MonitoringSqlServerIntegrationTests
             {
                 throw failure;
             }
+        }
+    }
+
+    private sealed class FailFirstDatabaseInitializationRunner(IDatabaseInitializationRunner inner)
+        : IDatabaseInitializationRunner
+    {
+        private readonly TaskCompletionSource _secondAttemptStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _allowSecondAttempt = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _attempts;
+
+        public int Attempts => Volatile.Read(ref _attempts);
+
+        public TaskCompletionSource SecondAttemptStarted => _secondAttemptStarted;
+
+        public void AllowSecondAttemptToRun() => _allowSecondAttempt.TrySetResult();
+
+        public async Task InitializeAsync(CancellationToken cancellationToken)
+        {
+            var attempt = Interlocked.Increment(ref _attempts);
+            if (attempt == 1)
+            {
+                throw new InvalidOperationException("Simulated transient initialization failure.");
+            }
+
+            _secondAttemptStarted.TrySetResult();
+            await _allowSecondAttempt.Task.WaitAsync(cancellationToken);
+            await inner.InitializeAsync(cancellationToken);
         }
     }
 

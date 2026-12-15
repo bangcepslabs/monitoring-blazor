@@ -78,6 +78,60 @@ public sealed class MonitoringSqlServerIntegrationTests
     }
 
     [Fact]
+    public async Task RetentionBatchDelete_UsesBoundedSqlServerDeletesAndKeepsRecentRows()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeRetentionBatches_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            var commandCounter = new DeleteCommandCounter();
+            var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .AddInterceptors(commandCounter)
+                .Options;
+            await using (var db = new MonitoringDbContext(options))
+            {
+                await MonitoringSchemaMigrator.MigrateAsync(db);
+                var cutoff = DateTime.UtcNow.AddDays(-30);
+                db.HostSnapshots.AddRange(
+                    Enumerable.Range(0, 1_001).Select(index => new HostSnapshotEntity
+                    {
+                        Hostname = $"old-{index}",
+                        CreatedUtc = cutoff.AddDays(-1)
+                    }));
+                db.HostSnapshots.Add(new HostSnapshotEntity { Hostname = "recent", CreatedUtc = cutoff.AddDays(1) });
+                await db.SaveChangesAsync();
+            }
+
+            var deletionOptions = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .AddInterceptors(commandCounter)
+                .Options;
+            await using var cleanupDb = new MonitoringDbContext(deletionOptions);
+            commandCounter.Reset();
+
+            var deleted = await RetentionBatchDelete.DeleteAsync(
+                cleanupDb.HostSnapshots.Where(item => item.CreatedUtc < DateTime.UtcNow.AddDays(-30)));
+
+            Assert.Equal(1_001, deleted);
+            Assert.Equal(3, commandCounter.DeleteCount);
+            Assert.Equal(["recent"], await cleanupDb.HostSnapshots.Select(item => item.Hostname).ToListAsync());
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    [Fact]
     public async Task EventTimelineQuery_ExecutesCombinedSqlServerQuery()
     {
         var masterConnectionString = GetIsolatedMasterConnectionString();
@@ -937,5 +991,28 @@ public sealed class MonitoringSqlServerIntegrationTests
         }
 
         public void Disable() => Interlocked.Exchange(ref _enabled, 0);
+    }
+
+    private sealed class DeleteCommandCounter : DbCommandInterceptor
+    {
+        private int _deleteCount;
+
+        public int DeleteCount => Volatile.Read(ref _deleteCount);
+
+        public void Reset() => Interlocked.Exchange(ref _deleteCount, 0);
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.TrimStart().StartsWith("DELETE", StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref _deleteCount);
+            }
+
+            return ValueTask.FromResult(result);
+        }
     }
 }

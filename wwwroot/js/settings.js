@@ -1,4 +1,6 @@
 window.monitorSettings = (function () {
+  const toastCleanup = new WeakMap();
+
   function get(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -137,23 +139,65 @@ window.monitorSettings = (function () {
       container = document.createElement('div');
       container.id = 'ops-toast-region';
       container.className = 'ops-toast-region';
-      container.setAttribute('aria-live', 'polite');
-      container.setAttribute('aria-atomic', 'true');
       document.body.appendChild(container);
+    }
+
+    while (container.children.length >= 5) {
+      removeToast(container.firstElementChild);
     }
 
     const toast = document.createElement('div');
     toast.className = `ops-toast ops-toast--${tone}`;
-    toast.setAttribute('role', 'status');
-    toast.innerHTML = `<span class="ops-toast__icon" aria-hidden="true">${tone === 'danger' ? '!' : tone === 'warning' ? '!' : '✓'}</span><span class="ops-toast__message"></span><button type="button" class="ops-toast__close" aria-label="Close">×</button>`;
+    toast.setAttribute('role', tone === 'danger' ? 'alert' : 'status');
+    toast.setAttribute('aria-atomic', 'true');
+    toast.innerHTML = `<span class="ops-toast__icon" aria-hidden="true">${tone === 'success' ? '✓' : '!'}</span><span class="ops-toast__message"></span><button type="button" class="ops-toast__close">×</button>`;
     toast.querySelector('.ops-toast__message').textContent = message;
-    toast.querySelector('.ops-toast__close').addEventListener('click', () => toast.remove());
-    container.appendChild(toast);
+    const closeButton = toast.querySelector('.ops-toast__close');
+    closeButton.setAttribute('aria-label', document.documentElement.lang === 'ko' ? '알림 닫기' : 'Dismiss notification');
 
-    window.setTimeout(() => {
+    let remainingMs = 4200;
+    let dismissTimer = null;
+    let timerStartedAt = 0;
+    let removalTimer = null;
+    const pauseDismiss = () => {
+      if (dismissTimer === null) return;
+      window.clearTimeout(dismissTimer);
+      dismissTimer = null;
+      remainingMs = Math.max(0, remainingMs - (Date.now() - timerStartedAt));
+    };
+    const dismiss = () => {
+      if (!toast.isConnected || toast.classList.contains('ops-toast--leaving')) return;
       toast.classList.add('ops-toast--leaving');
-      window.setTimeout(() => toast.remove(), 180);
-    }, 4200);
+      removalTimer = window.setTimeout(() => removeToast(toast), 180);
+    };
+    const resumeDismiss = () => {
+      if (tone === 'danger' || dismissTimer !== null || remainingMs <= 0 || !toast.isConnected) return;
+      timerStartedAt = Date.now();
+      dismissTimer = window.setTimeout(dismiss, remainingMs);
+    };
+    toastCleanup.set(toast, () => {
+      if (dismissTimer !== null) window.clearTimeout(dismissTimer);
+      if (removalTimer !== null) window.clearTimeout(removalTimer);
+      toast.remove();
+    });
+    toast.addEventListener('pointerenter', pauseDismiss);
+    toast.addEventListener('pointerleave', () => {
+      if (!toast.contains(document.activeElement)) resumeDismiss();
+    });
+    toast.addEventListener('focusin', pauseDismiss);
+    toast.addEventListener('focusout', event => {
+      if (!toast.contains(event.relatedTarget) && !toast.matches(':hover')) resumeDismiss();
+    });
+    closeButton.addEventListener('click', () => removeToast(toast));
+    container.appendChild(toast);
+    resumeDismiss();
+  }
+
+  function removeToast(toast) {
+    if (!toast) return;
+    const cleanup = toastCleanup.get(toast);
+    if (cleanup) cleanup();
+    else toast.remove();
   }
 
   return { get, set, watch, unwatch, scrollToSection, downloadText, copyText, getJson, postJson, abortRequest, showToast };

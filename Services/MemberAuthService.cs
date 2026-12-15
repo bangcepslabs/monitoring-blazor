@@ -215,12 +215,12 @@ public sealed class MemberAuthService(
     {
         db.MemberLoginAttempts.Add(new MemberLoginAttemptEntity
         {
-            UserName = NormalizeUserName(userName),
+            UserName = RequestMetadataPolicy.Limit(NormalizeUserName(userName), 100) ?? "anonymous",
             MemberId = memberId,
             Success = success,
             Reason = reason,
-            IpAddress = string.IsNullOrWhiteSpace(ipAddress) ? null : ipAddress.Trim(),
-            UserAgent = string.IsNullOrWhiteSpace(userAgent) ? null : userAgent.Trim(),
+            IpAddress = RequestMetadataPolicy.Limit(ipAddress, 100),
+            UserAgent = RequestMetadataPolicy.Limit(userAgent, 500),
             CreatedUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync(ct);

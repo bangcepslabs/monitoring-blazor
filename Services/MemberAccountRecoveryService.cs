@@ -35,8 +35,8 @@ public sealed class MemberAccountRecoveryService(
             TokenHash = HashToken(token),
             CreatedUtc = nowUtc,
             ExpiresUtc = expiresUtc,
-            RequestedIp = ResolveRequestIpAddress(),
-            RequestedUserAgent = ResolveRequestUserAgent()
+            RequestedIp = RequestMetadataPolicy.Limit(ResolveRequestIpAddress(), 100),
+            RequestedUserAgent = RequestMetadataPolicy.Limit(ResolveRequestUserAgent(), 500)
         });
         await db.SaveChangesAsync(ct);
         await auditLogService.WriteAsync("password_reset_request", normalizedUserName, true, "reset token generated", ct);
@@ -85,8 +85,8 @@ public sealed class MemberAccountRecoveryService(
             TokenHash = HashToken(token),
             CreatedUtc = nowUtc,
             ExpiresUtc = expiresUtc,
-            RequestedIp = ResolveRequestIpAddress(),
-            RequestedUserAgent = ResolveRequestUserAgent()
+            RequestedIp = RequestMetadataPolicy.Limit(ResolveRequestIpAddress(), 100),
+            RequestedUserAgent = RequestMetadataPolicy.Limit(ResolveRequestUserAgent(), 500)
         });
         db.PasswordResetEmailOutbox.Add(passwordResetEmailOutboxService.Create(normalizedEmail, member.DisplayName, resetUrl, expiresUtc, nowUtc));
         await db.SaveChangesAsync(ct);

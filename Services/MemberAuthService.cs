@@ -39,30 +39,6 @@ public sealed class MemberAuthService(
         return await db.Members.AnyAsync(ct);
     }
 
-    public async Task<MemberEntity?> FindActiveMemberAsync(string userName, CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(userName))
-        {
-            return null;
-        }
-
-        var normalized = NormalizeUserName(userName);
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Members.FirstOrDefaultAsync(x => x.IsActive && x.UserName == normalized, ct);
-    }
-
-    public async Task<MemberEntity?> ValidatePasswordAsync(string userName, string password, CancellationToken ct = default)
-    {
-        var member = await FindActiveMemberAsync(userName, ct);
-        if (member is null)
-        {
-            return null;
-        }
-
-        var result = passwordHasher.VerifyHashedPassword(member, member.PasswordHash, password);
-        return result == PasswordVerificationResult.Failed ? null : member;
-    }
-
     public async Task<LoginResult> AuthenticateAsync(string userName, string password, CancellationToken ct = default)
     {
         var normalizedUserName = NormalizeUserName(userName);

@@ -411,8 +411,8 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
 
         await _recovery.ResetPasswordWithTokenAsync(token, "Different!Password456");
 
-        Assert.Null(await _auth.ValidatePasswordAsync("reset-token-user", "Strong!Password123"));
-        Assert.NotNull(await _auth.ValidatePasswordAsync("reset-token-user", "Different!Password456"));
+        Assert.False((await _auth.AuthenticateAsync("reset-token-user", "Strong!Password123")).Succeeded);
+        Assert.True((await _auth.AuthenticateAsync("reset-token-user", "Different!Password456")).Succeeded);
         await Assert.ThrowsAsync<InvalidOperationException>(() => _recovery.ResetPasswordWithTokenAsync(token, "Another!Password789"));
     }
 

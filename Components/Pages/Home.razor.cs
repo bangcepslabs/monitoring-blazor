@@ -75,6 +75,7 @@ public partial class Home
     private bool _pendingResourceChartUpdate;
     private bool IsChartLoading { get; set; }
     private ChartPanel SelectedChartPanel { get; set; } = ChartPanel.Network;
+    private DashboardOverviewCounts _dashboardOverviewCounts;
     private readonly record struct DashboardOverviewCounts(
         int OnlineHosts,
         int OfflineHosts,
@@ -85,7 +86,9 @@ public partial class Home
         int AnomalyAlerts);
     private readonly List<string> _staleHistoryHostnames = [];
 
-    private DashboardOverviewCounts GetDashboardOverviewCounts()
+    private DashboardOverviewCounts GetDashboardOverviewCounts() => _dashboardOverviewCounts;
+
+    private void RefreshDashboardOverviewCounts()
     {
         var onlineHosts = 0;
         var offlineHosts = 0;
@@ -123,7 +126,7 @@ public partial class Home
             }
         }
 
-        return new DashboardOverviewCounts(
+        _dashboardOverviewCounts = new DashboardOverviewCounts(
             onlineHosts,
             offlineHosts,
             warningHosts,
@@ -404,6 +407,7 @@ public partial class Home
             .ThenByDescending(GetHostSeverity)
             .ThenBy(x => x.Info.Hostname, StringComparer.OrdinalIgnoreCase)
             .ToList();
+        RefreshDashboardOverviewCounts();
         foreach (var host in Hosts)
         {
             if (!Histories.TryGetValue(host.Info.Hostname, out var history))
@@ -947,6 +951,7 @@ public partial class Home
         }
         finally
         {
+            RefreshDashboardOverviewCounts();
             await InvokeAsync(StateHasChanged);
         }
     }

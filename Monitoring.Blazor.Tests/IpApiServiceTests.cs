@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Services;
@@ -15,7 +14,7 @@ public sealed class IpApiServiceTests
     {
         var handler = new RecordingHandler();
         using var httpClient = new HttpClient(handler);
-        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var cache = new BoundedIpApiResultCache();
         var service = new IpApiService(httpClient, cache, NullLogger<IpApiService>.Instance);
 
         await service.GetIpInfoAsync("2001:0db8:0000:0000:0000:0000:0000:0001");
@@ -30,7 +29,7 @@ public sealed class IpApiServiceTests
     {
         var handler = new RecordingHandler();
         using var httpClient = new HttpClient(handler);
-        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var cache = new BoundedIpApiResultCache();
         var service = new IpApiService(httpClient, cache, NullLogger<IpApiService>.Instance);
 
         var result = await service.GetIpInfoAsync("not-an-ip");
@@ -44,7 +43,7 @@ public sealed class IpApiServiceTests
     {
         var handler = new RateLimitHeaderHandler();
         using var httpClient = new HttpClient(handler);
-        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var cache = new BoundedIpApiResultCache();
         var service = new IpApiService(httpClient, cache, NullLogger<IpApiService>.Instance);
 
         await service.GetIpInfoAsync("192.0.2.10");
@@ -64,13 +63,39 @@ public sealed class IpApiServiceTests
         var handler = new FailureHandler(queriedIp, throwException);
         var logger = new RecordingLogger();
         using var httpClient = new HttpClient(handler);
-        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var cache = new BoundedIpApiResultCache();
         var service = new IpApiService(httpClient, cache, logger);
 
         await service.GetIpInfoAsync(queriedIp);
 
         Assert.NotEmpty(logger.Messages);
         Assert.All(logger.Messages, message => Assert.DoesNotContain(queriedIp, message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GetIpInfoAsync_OversizedProviderResponseReturnsError()
+    {
+        var handler = new PayloadHandler($"{{\"status\":\"success\",\"city\":\"{new string('x', 20_000)}\"}}", omitContentLength: true);
+        using var httpClient = new HttpClient(handler);
+        var service = new IpApiService(httpClient, new BoundedIpApiResultCache(), NullLogger<IpApiService>.Instance);
+
+        var result = await service.GetIpInfoAsync("198.51.100.8");
+
+        Assert.Equal("error", result.Status);
+        Assert.Equal(string.Empty, result.City);
+    }
+
+    [Fact]
+    public async Task GetIpInfoAsync_ProviderTextFieldsAreCappedBeforeCaching()
+    {
+        var handler = new PayloadHandler($"{{\"status\":\"success\",\"query\":\"203.0.113.1\",\"city\":\"{new string('x', 2_000)}\"}}");
+        using var httpClient = new HttpClient(handler);
+        var service = new IpApiService(httpClient, new BoundedIpApiResultCache(), NullLogger<IpApiService>.Instance);
+
+        var result = await service.GetIpInfoAsync("203.0.113.1");
+
+        Assert.Equal("203.0.113.1", result.Query);
+        Assert.Equal(256, result.City.Length);
     }
 
     [Theory]
@@ -155,6 +180,20 @@ public sealed class IpApiServiceTests
             }
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
+        }
+    }
+
+    private sealed class PayloadHandler(string payload, bool omitContentLength = false) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var content = new StringContent(payload);
+            if (omitContentLength)
+            {
+                content.Headers.ContentLength = null;
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
         }
     }
 

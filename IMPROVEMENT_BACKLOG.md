@@ -81,6 +81,7 @@
 - 진행: provider 오류 로그에서 조회 대상 IP와 예외 전체를 제거해, URL이나 예외 메시지를 통한 IP 주소 재노출을 막았습니다. HTTP 상태 또는 예외 유형만 기록하며 두 실패 경로의 로그 비노출 테스트를 추가했습니다.
 - 진행: 응답 `X-Rl: 0`이면 `X-Ttl` 초까지 후속 조회를 멈추고, 429 또는 잘못된/누락된 TTL은 보수적으로 60초 대기하도록 했습니다. 회귀 테스트에서 기존 동작은 1초 제한을 무시해 실패했고, 수정 후 후속 요청이 대기하는 것을 확인했습니다. 전체 Release 테스트 330/330, 빌드 경고·오류 0, C# 서식 검증을 통과했습니다.
 - 진행: `X-Ttl`이 60초보다 길 때 이를 임의로 줄이지 않도록 수정했습니다. provider 문서에 반복 초과 차단이 최대 1시간이라고 명시되어 있어, 유효 TTL은 최대 1시간까지 반영하고 잘못되거나 누락된 TTL은 60초 fallback을 유지합니다. TTL 61초·1시간·2시간(상한), fallback, 제한 미소진 동작의 단위 테스트를 추가했습니다.
+- 진행: IP별 조회 결과를 공유 `IMemoryCache`에 무제한 보관하던 경로를 10,000개 상한 LRU 캐시로 교체했습니다. 만료 정책은 유지하며 오래 사용하지 않은 항목부터 교체합니다. provider 응답 본문은 스트리밍 중 16 KiB에서 제한하고 문자열 필드는 최대 256자로 정리해 각 캐시 항목 크기도 제한합니다. 용량 초과 교체, 만료 제거, 초과 응답 거절, 필드 상한 회귀 테스트를 추가했습니다.
 - 남음: 현재 무료 endpoint는 비상업 용도만 허용하고 HTTP만 제공한다는 점을 공식 문서에서 확인했습니다. 운영 환경이 업무·상업용인지와 IP를 외부 provider로 보내도 되는지 사용자 결정이 필요합니다. 선택지는 유료 HTTPS provider, 라이선스가 확인된 로컬 GeoIP DB, 외부 조회 비활성화입니다.
 - 공식 문서 재확인(2026-12-15): [ip-api 이용 약관](https://ip-api.com/docs/legal)은 무료 API를 비상업 용도·비상업 환경으로 제한하고, [JSON API 문서](https://ip-api.com/docs/api:json)는 무료 endpoint가 HTTP만 제공하며 HTTPS는 Pro에서 가능하다고 명시합니다. 현재 `IpApiService`는 실제 조회 IP를 HTTP URL 경로로 전송합니다.
 - 근거: [ip-api JSON endpoint limits and HTTPS](https://ip-api.com/docs/api:json), [ip-api terms of service](https://ip-api.com/docs/legal)

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Monitoring.Blazor.Models;
 
@@ -11,6 +11,8 @@ public sealed class IpApiService
 {
     private const int MaxRequestsPerMinute = 40;
     private const int MaxInFlightLookups = 128;
+    private const int MaxProviderResponseBytes = 16 * 1024;
+    private const int MaxProviderTextFieldLength = 256;
     private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan MaxProviderRateLimitDelay = TimeSpan.FromHours(1);
     private static readonly TimeSpan SuccessCacheDuration = TimeSpan.FromHours(24);
@@ -23,10 +25,10 @@ public sealed class IpApiService
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly HttpClient _httpClient;
-    private readonly IMemoryCache _cache;
+    private readonly BoundedIpApiResultCache _cache;
     private readonly ILogger<IpApiService> _logger;
 
-    public IpApiService(HttpClient httpClient, IMemoryCache cache, ILogger<IpApiService> logger)
+    public IpApiService(HttpClient httpClient, BoundedIpApiResultCache cache, ILogger<IpApiService> logger)
     {
         _httpClient = httpClient;
         _cache = cache;
@@ -49,7 +51,7 @@ public sealed class IpApiService
         }
 
         var cacheKey = BuildCacheKey(normalized);
-        if (_cache.TryGetValue(cacheKey, out IpApiResult? cached) && cached is not null)
+        if (_cache.TryGetValue(cacheKey, out var cached) && cached is not null)
         {
             return cached;
         }
@@ -83,14 +85,16 @@ public sealed class IpApiService
         try
         {
             var cacheKey = BuildCacheKey(ip);
-            if (_cache.TryGetValue(cacheKey, out IpApiResult? cached) && cached is not null)
+            if (_cache.TryGetValue(cacheKey, out var cached) && cached is not null)
             {
                 return cached;
             }
 
             await WaitForRateSlotAsync();
 
-            using var response = await _httpClient.GetAsync($"http://ip-api.com/json/{Uri.EscapeDataString(ip)}");
+            using var response = await _httpClient.GetAsync(
+                $"http://ip-api.com/json/{Uri.EscapeDataString(ip)}",
+                HttpCompletionOption.ResponseHeadersRead);
             await UpdateProviderRateLimitAsync(response);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
@@ -107,17 +111,17 @@ public sealed class IpApiService
                 return failed;
             }
 
-            var content = await response.Content.ReadAsStringAsync();
-            var result = JsonSerializer.Deserialize<IpApiResult>(content, JsonOptions) ?? CreateResult(ip, "error");
-            if (string.IsNullOrWhiteSpace(result.Query))
+            var content = await ReadProviderResponseAsync(response.Content);
+            if (content is null)
             {
-                result.Query = ip;
+                var oversized = CreateResult(ip, "error");
+                _cache.Set(cacheKey, oversized, FailureCacheDuration);
+                _logger.LogWarning("ip-api response exceeded the {MaxResponseBytes}-byte limit.", MaxProviderResponseBytes);
+                return oversized;
             }
 
-            if (string.IsNullOrWhiteSpace(result.Status))
-            {
-                result.Status = "error";
-            }
+            var result = JsonSerializer.Deserialize<IpApiResult>(content, JsonOptions) ?? CreateResult(ip, "error");
+            NormalizeProviderResult(result, ip);
 
             var ttl = string.Equals(result.Status, "success", StringComparison.OrdinalIgnoreCase)
                 ? SuccessCacheDuration
@@ -232,6 +236,56 @@ public sealed class IpApiService
         return response.Headers.TryGetValues(name, out var values) &&
             int.TryParse(values.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
     }
+
+    private static async Task<string?> ReadProviderResponseAsync(HttpContent content)
+    {
+        if (content.Headers.ContentLength > MaxProviderResponseBytes)
+        {
+            return null;
+        }
+
+        await using var stream = await content.ReadAsStreamAsync();
+        var buffer = new byte[MaxProviderResponseBytes + 1];
+        var totalBytesRead = 0;
+        while (totalBytesRead < buffer.Length)
+        {
+            var bytesRead = await stream.ReadAsync(buffer.AsMemory(totalBytesRead));
+            if (bytesRead == 0)
+            {
+                break;
+            }
+
+            totalBytesRead += bytesRead;
+        }
+
+        return totalBytesRead > MaxProviderResponseBytes
+            ? null
+            : Encoding.UTF8.GetString(buffer, 0, totalBytesRead);
+    }
+
+    private static void NormalizeProviderResult(IpApiResult result, string requestedIp)
+    {
+        result.Query = requestedIp;
+        result.Status = LimitText(result.Status, 64);
+        result.Country = LimitText(result.Country, MaxProviderTextFieldLength);
+        result.CountryCode = LimitText(result.CountryCode, MaxProviderTextFieldLength);
+        result.Region = LimitText(result.Region, MaxProviderTextFieldLength);
+        result.RegionName = LimitText(result.RegionName, MaxProviderTextFieldLength);
+        result.City = LimitText(result.City, MaxProviderTextFieldLength);
+        result.Zip = LimitText(result.Zip, MaxProviderTextFieldLength);
+        result.Timezone = LimitText(result.Timezone, MaxProviderTextFieldLength);
+        result.Isp = LimitText(result.Isp, MaxProviderTextFieldLength);
+        result.Org = LimitText(result.Org, MaxProviderTextFieldLength);
+        result.As = LimitText(result.As, MaxProviderTextFieldLength);
+
+        if (string.IsNullOrWhiteSpace(result.Status))
+        {
+            result.Status = "error";
+        }
+    }
+
+    private static string LimitText(string? value, int maxLength)
+        => string.IsNullOrEmpty(value) ? string.Empty : value[..Math.Min(value.Length, maxLength)];
 
     private static string? NormalizeIp(string? ip)
     {

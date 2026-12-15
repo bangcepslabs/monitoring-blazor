@@ -105,6 +105,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         };
     });
 builder.Services.AddHttpClient(nameof(SystemInfoCollector));
+builder.Services.AddSingleton<BoundedIpApiResultCache>();
 builder.Services.AddHttpClient<IpApiService>();
 builder.Services.AddHttpClient(nameof(OllamaClient), client =>
 {

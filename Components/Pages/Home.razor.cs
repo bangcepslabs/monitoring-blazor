@@ -22,6 +22,7 @@ public partial class Home
     private PeriodicTimer? _refreshTimer;
     private CancellationTokenSource? _timerCts;
     private List<HostState> Hosts { get; set; } = [];
+    private List<HostState> _orderedHosts = [];
     private string HostSearch { get; set; } = string.Empty;
     private string HostFilter { get; set; } = "all";
     private Dictionary<string, HistorySeries> Histories { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -134,11 +135,8 @@ public partial class Home
 
     private HostState? SelectedHost =>
         Hosts.FirstOrDefault(x => string.Equals(x.Info.Hostname, CurrentHost, StringComparison.OrdinalIgnoreCase));
-    private IEnumerable<HostState> OrderedHosts => Hosts
-        .OrderBy(x => GetServerGroup(x.Info.Hostname), StringComparer.OrdinalIgnoreCase)
-        .ThenByDescending(GetHostSeverity)
-        .ThenBy(x => x.Info.Hostname, StringComparer.OrdinalIgnoreCase);
-    private IReadOnlyList<HostState> FilteredHosts => OrderedHosts
+    private IReadOnlyList<HostState> OrderedHosts => _orderedHosts;
+    private IReadOnlyList<HostState> FilteredHosts => _orderedHosts
         .Where(MatchesHostFilter)
         .ToList();
 
@@ -402,6 +400,11 @@ public partial class Home
         DashboardHistoryCachePruner.PruneInactiveHosts(ChartHistories, _activeHistoryHostnames, _staleHistoryHostnames);
         LastRefreshLocal = DateTime.Now;
         ServerCatalog = ServerCatalogRepository.LoadAll();
+        _orderedHosts = Hosts
+            .OrderBy(x => GetServerGroup(x.Info.Hostname), StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(GetHostSeverity)
+            .ThenBy(x => x.Info.Hostname, StringComparer.OrdinalIgnoreCase)
+            .ToList();
         foreach (var host in Hosts)
         {
             if (!Histories.TryGetValue(host.Info.Hostname, out var history))

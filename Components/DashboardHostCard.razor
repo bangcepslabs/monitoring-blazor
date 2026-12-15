@@ -3,7 +3,9 @@
 <div class="col-12 col-md-6 col-xl-4">
     <div class="card h-100 host-card @(Host.IsOnline ? "" : "host-offline")"
          role="button"
-         tabindex="0"
+         tabindex="@(Host.IsOnline ? "0" : "-1")"
+         aria-disabled="@(!Host.IsOnline)"
+         aria-pressed="@IsSelected"
          aria-label="@Language.T($"{Host.Info.Hostname} 상세 정보 열기", $"Open details for {Host.Info.Hostname}")"
          @onkeydown="HandleKeyDown"
          @onclick="SelectAsync">
@@ -52,6 +54,7 @@
 
 @code {
     [Parameter, EditorRequired] public HostState Host { get; set; } = default!;
+    [Parameter] public bool IsSelected { get; set; }
     [Parameter] public string? Group { get; set; }
     [Parameter] public IReadOnlyList<string> Tags { get; set; } = [];
     [Parameter] public EventCallback<string> OnSelected { get; set; }
@@ -59,10 +62,12 @@
     private double CpuUsage => Host.Info.Dynamic.CpuInfo.Usage;
     private double MemoryUsage => Host.Info.Dynamic.MemoryInfo.Usage;
 
-    private Task SelectAsync() => OnSelected.InvokeAsync(Host.Info.Hostname);
+    private Task SelectAsync() => Host.IsOnline
+        ? OnSelected.InvokeAsync(Host.Info.Hostname)
+        : Task.CompletedTask;
 
     private Task HandleKeyDown(KeyboardEventArgs args) =>
-        args.Key is "Enter" or " " ? SelectAsync() : Task.CompletedTask;
+        Host.IsOnline && args.Key is "Enter" or " " ? SelectAsync() : Task.CompletedTask;
 
     private string GetHostFreshness()
     {

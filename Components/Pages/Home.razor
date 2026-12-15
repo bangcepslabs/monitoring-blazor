@@ -92,11 +92,12 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
 
     @if (CurrentHost != DashboardView)
     {
-        <div class="dashboard-toolbar-hosts">
+        <div class="dashboard-toolbar-hosts" role="group" aria-label="@Language.T("호스트 빠른 전환", "Quick host switch")">
             @foreach (var host in visibleHosts)
             {
-                <button class="btn dashboard-host-button @(CurrentHost == host.Info.Hostname ? "btn-primary" : "btn-outline-secondary") @(host.IsOnline ? "host-online" : "host-offline")"
+                <button type="button" class="btn dashboard-host-button @(CurrentHost == host.Info.Hostname ? "btn-primary" : "btn-outline-secondary") @(host.IsOnline ? "host-online" : "host-offline")"
                         disabled="@(!host.IsOnline)"
+                        aria-pressed="@(CurrentHost == host.Info.Hostname)"
                         aria-label="@(host.Info.Hostname + " " + (host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline")))"
                         @onclick="() => SelectHost(host.Info.Hostname)">
                     <span class="status-dot @(host.IsOnline ? "status-online" : "status-offline")" aria-hidden="true"></span>
@@ -395,11 +396,12 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
         </div>
     </div>
 
-    <div class="row g-3 dashboard-host-grid">
+    <div class="row g-3 dashboard-host-grid" role="group" aria-label="@Language.T("호스트 선택", "Select a host")">
         @foreach (var host in visibleHosts)
         {
             <DashboardHostCard @key="host.Info.Hostname"
                                Host="host"
+                               IsSelected="@(CurrentHost == host.Info.Hostname)"
                                Group="GetServerGroup(host.Info.Hostname)"
                                Tags="GetServerTags(host.Info.Hostname)"
                                OnSelected="SelectHost" />

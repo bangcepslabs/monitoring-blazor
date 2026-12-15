@@ -44,6 +44,9 @@
     <Content Update="wwwroot/lib/**/*.map">
       <CopyToPublishDirectory>Never</CopyToPublishDirectory>
     </Content>
+    <Content Remove="wwwroot/lib/bootstrap/dist/css/**/*.css" />
+    <Content Include="wwwroot/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <Content Remove="wwwroot/lib/bootstrap/dist/js/**/*.js" />
     <Content Update="appsettings.Development.json">
       <CopyToPublishDirectory>Never</CopyToPublishDirectory>
     </Content>

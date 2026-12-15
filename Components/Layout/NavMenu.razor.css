@@ -11,20 +11,20 @@
 .nav-shell ::deep .menu-link.active::before { content: ""; position: absolute; top: 12px; bottom: 12px; left: 0; width: 3px; border-radius: 2px; background: var(--accent); }
 .menu-icon { display: grid; place-items: center; width: 22px; min-width: 22px; font-size: 1rem; color: inherit; }
 .nav-text { line-height: 1.45; }
-.health-card { margin-top: auto; padding: .85rem; border: 1px solid var(--card-border); border-radius: 10px; background: var(--bg-elevated); }
-.health-label { font-size: .7rem; color: var(--text-secondary); }
-.health-value { display: flex; align-items: center; gap: .5rem; margin-top: .45rem; color: var(--text-primary); font-size: .76rem; }
-.health-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
-.health-line { display: none; }
+.workspace-card { margin-top: auto; padding: .85rem; border: 1px solid var(--card-border); border-radius: 10px; background: var(--bg-elevated); }
+.workspace-label { font-size: .7rem; color: var(--text-secondary); }
+.workspace-value { display: flex; align-items: center; gap: .5rem; margin-top: .45rem; color: var(--text-primary); font-size: .76rem; }
+.workspace-mark { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.workspace-line { display: none; }
 @media (max-width: 800px) {
     .nav-shell { padding: 1rem .45rem; }
     .brand { justify-content: center; padding-inline: 0; }
-    .brand-copy, .menu-title, .nav-text, .health-card { display: none; }
+    .brand-copy, .menu-title, .nav-text, .workspace-card { display: none; }
     .nav-shell ::deep .menu-link { justify-content: center; padding: .55rem 0; min-height: 42px; }
 }
 @media (max-width: 600px) {
     .nav-shell { padding: 1.2rem .85rem; }
     .brand { justify-content: flex-start; padding: .4rem .55rem 1.35rem; }
-    .brand-copy, .menu-title, .nav-text, .health-card { display: block; }
+    .brand-copy, .menu-title, .nav-text, .workspace-card { display: block; }
     .nav-shell ::deep .menu-link { justify-content: flex-start; padding: .5rem .65rem; }
 }

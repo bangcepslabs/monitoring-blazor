@@ -122,7 +122,7 @@ body { color: var(--text-primary); background: var(--bg-page); line-height: 1.65
 .page.sidebar-collapsed .sidebar .brand-copy,
 .page.sidebar-collapsed .sidebar .menu-title,
 .page.sidebar-collapsed .sidebar .nav-text,
-.page.sidebar-collapsed .sidebar .health-card { display: none; }
+.page.sidebar-collapsed .sidebar .workspace-card { display: none; }
 .page.sidebar-collapsed .sidebar .brand,
 .page.sidebar-collapsed .sidebar .menu-link { justify-content: center; padding-inline: 0; }
 .workspace-loading { display: flex; gap: .8rem; align-items: center; justify-content: center; min-height: 55vh; color: var(--text-secondary); }

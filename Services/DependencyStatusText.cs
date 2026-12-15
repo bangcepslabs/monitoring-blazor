@@ -6,6 +6,7 @@ public static class DependencyStatusText
     public static string Name(string value, LanguageState language) => value switch
     {
         "Database" => language.T("데이터베이스", "Database"),
+        "Ollama" => language.T("AI 분석 서버", "Ollama"),
         "Notifications" => language.T("알림 채널", "Notifications"),
         "Paths" => language.T("저장 경로", "Paths"),
         "SQL Targets" => language.T("SQL 연결 대상", "SQL targets"),
@@ -40,6 +41,11 @@ public static class DependencyStatusText
 
         if (entry.Name == "Paths")
         {
+            if (value == "Log export is disabled.")
+            {
+                return language.T("로그 내보내기가 비활성화되어 있습니다.", value);
+            }
+
             return entry.Healthy
                 ? language.T("로그와 내보내기 폴더를 사용할 수 있습니다.", "Log and output folders are available.")
                 : language.T("로그 또는 내보내기 폴더를 사용할 수 없습니다.", "A log or output folder is unavailable.");
@@ -56,6 +62,7 @@ public static class DependencyStatusText
         {
             return value switch
             {
+                "Ollama is disabled." => language.T("Ollama 분석이 비활성화되어 있습니다.", value),
                 "No Ollama base URL configured." => language.T("Ollama 서버 주소를 설정하세요.", value),
                 "Ollama connection check failed." => language.T("Ollama 연결 상태를 확인할 수 없습니다.", "Ollama connection status could not be checked."),
                 "Could not reach Ollama. Check settings and server status." => language.T("Ollama 서버에 연결할 수 없습니다. 설정과 서버 상태를 확인하세요.", "Could not reach Ollama. Check the settings and server status."),

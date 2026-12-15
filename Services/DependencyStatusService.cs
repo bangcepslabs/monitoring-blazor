@@ -7,7 +7,10 @@ public sealed class DependencyStatusService(
     IDbContextFactory<MonitoringDbContext> dbFactory,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
+    RuntimeSettingsRepository runtimeSettingsRepository,
+    EmailSettingsRepository emailSettingsRepository,
     NotificationSettingsRepository notificationSettingsRepository,
+    SqlTargetSettingsRepository sqlTargetSettingsRepository,
     ILogger<DependencyStatusService> logger)
 {
     public async Task<List<DependencyStatusEntry>> GetStatusesAsync(CancellationToken ct = default)
@@ -48,14 +51,20 @@ public sealed class DependencyStatusService(
     {
         try
         {
-            var baseUrl = configuration.GetValue<string>("Monitoring:Ollama:BaseUrl");
-            if (string.IsNullOrWhiteSpace(baseUrl))
+            var fallback = configuration.GetSection("Monitoring:Ollama").Get<OllamaRuntimeSettings>() ?? new OllamaRuntimeSettings();
+            var settings = runtimeSettingsRepository.LoadOllama(fallback);
+            if (!settings.Enabled)
             {
-                return new DependencyStatusEntry("Ollama", "Disabled", "No Ollama base URL configured.", false);
+                return new DependencyStatusEntry("Ollama", "Disabled", "Ollama is disabled.", true);
+            }
+
+            if (string.IsNullOrWhiteSpace(settings.BaseUrl))
+            {
+                return new DependencyStatusEntry("Ollama", "Needs attention", "No Ollama base URL configured.", false);
             }
 
             var client = httpClientFactory.CreateClient();
-            client.BaseAddress = new Uri(baseUrl);
+            client.BaseAddress = new Uri(settings.BaseUrl);
             client.Timeout = TimeSpan.FromSeconds(5);
             using var response = await client.GetAsync("api/tags", ct);
             return new DependencyStatusEntry("Ollama", response.IsSuccessStatusCode ? "Healthy" : "Unavailable", $"HTTP {(int)response.StatusCode}", response.IsSuccessStatusCode);
@@ -69,7 +78,8 @@ public sealed class DependencyStatusService(
 
     private DependencyStatusEntry CheckEmailSettings()
     {
-        var emailSettings = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
+        var fallback = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
+        var emailSettings = emailSettingsRepository.Load(fallback);
         var configured = emailSettings.Enabled && !string.IsNullOrWhiteSpace(emailSettings.SmtpHost) && !string.IsNullOrWhiteSpace(emailSettings.FromAddress);
         return new DependencyStatusEntry("SMTP", configured ? "Configured" : "Needs attention", configured ? "Email/SMTP settings are complete." : "Email/SMTP settings are incomplete.", configured);
     }
@@ -126,8 +136,15 @@ public sealed class DependencyStatusService(
 
     private DependencyStatusEntry CheckPaths()
     {
-        var logFolder = configuration.GetValue<string>("Monitoring:LogExport:LogFolder") ?? string.Empty;
-        var outputFolder = configuration.GetValue<string>("Monitoring:LogExport:OutputFolder") ?? string.Empty;
+        var fallback = configuration.GetSection("Monitoring:LogExport").Get<LogExportRuntimeSettings>() ?? new LogExportRuntimeSettings();
+        var settings = runtimeSettingsRepository.LoadLogExport(fallback);
+        if (!settings.Enabled)
+        {
+            return new DependencyStatusEntry("Paths", "Disabled", "Log export is disabled.", true);
+        }
+
+        var logFolder = settings.LogFolder;
+        var outputFolder = settings.OutputFolder;
         var logFolderExists = Directory.Exists(logFolder);
         var outputFolderExists = Directory.Exists(outputFolder);
         var ok = logFolderExists && outputFolderExists;
@@ -139,7 +156,7 @@ public sealed class DependencyStatusService(
 
     private DependencyStatusEntry CheckSqlTargets()
     {
-        var targets = configuration.GetSection("Monitoring:SqlTargets").GetChildren().Count();
+        var targets = sqlTargetSettingsRepository.LoadAll().Count;
         return new DependencyStatusEntry("SQL Targets", targets > 0 ? "Configured" : "Missing", targets > 0 ? $"{targets} target(s) configured." : "No SQL target entries configured.", targets > 0);
     }
 }

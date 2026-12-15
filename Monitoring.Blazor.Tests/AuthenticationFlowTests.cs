@@ -98,7 +98,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
             await db.SaveChangesAsync();
         }
 
-        var listedMember = Assert.Single(await _members.GetMembersAsync());
+        var listedMember = Assert.Single((await _members.GetMembersAsync()).Members);
         var returnedProperties = listedMember.GetType().GetProperties().Select(property => property.Name).ToArray();
 
         Assert.Equal(member.Id, listedMember.Id);
@@ -107,6 +107,24 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         Assert.DoesNotContain(nameof(MemberEntity.PasswordHash), returnedProperties);
         Assert.DoesNotContain(nameof(MemberEntity.TwoFactorSecret), returnedProperties);
         Assert.DoesNotContain(nameof(MemberEntity.LastTwoFactorTimeStep), returnedProperties);
+    }
+
+    [Fact]
+    public async Task GetMembersAsync_FiltersAndPagesWithDatabaseQuery()
+    {
+        await _members.RegisterMemberAsync("page-a", "Page Alpha", "Strong!Password123");
+        await _members.RegisterMemberAsync("page-b", "Page Beta", "Strong!Password123");
+        await _members.RegisterMemberAsync("page-c", "Page Gamma", "Strong!Password123");
+
+        var page = await _members.GetMembersAsync("PAGE-", nameof(AdminMemberSummary.UserName), sortAscending: true, page: 2, pageSize: 1);
+
+        Assert.Equal(3, page.TotalCount);
+        Assert.Equal(2, page.CurrentPage);
+        Assert.Equal("page-b", Assert.Single(page.Members).UserName);
+
+        var finalPage = await _members.GetMembersAsync("page-", nameof(AdminMemberSummary.UserName), sortAscending: true, page: 99, pageSize: 1);
+        Assert.Equal(3, finalPage.CurrentPage);
+        Assert.Equal("page-c", Assert.Single(finalPage.Members).UserName);
     }
 
     [Fact]

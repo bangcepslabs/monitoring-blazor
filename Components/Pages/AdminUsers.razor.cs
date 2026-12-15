@@ -7,7 +7,7 @@ using Monitoring.Blazor.Services;
 
 namespace Monitoring.Blazor.Components.Pages;
 
-public partial class AdminUsers
+public partial class AdminUsers : IDisposable
 {
     private long? _currentMemberId;
     private readonly List<AdminMemberSummary> _members = new();
@@ -16,6 +16,9 @@ public partial class AdminUsers
     private AdminMemberSummary? _selectedMemberOriginal;
     private string _searchText = string.Empty;
     private int _currentMemberPage = 1;
+    private int _totalMemberCount;
+    private CancellationTokenSource? _memberLoadCancellation;
+    private CancellationTokenSource? _memberSearchCancellation;
 
     private string _newUserName = string.Empty;
     private string _newDisplayName = string.Empty;
@@ -31,38 +34,41 @@ public partial class AdminUsers
     private string? _message;
     private bool _isError;
 
-    private List<AdminMemberSummary> GetSortedMembers()
-    {
-        IEnumerable<AdminMemberSummary> filtered = string.IsNullOrWhiteSpace(_searchText)
-            ? _members
-            : _members.Where(member =>
-                member.UserName.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
-                member.DisplayName.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
-                member.Role.Contains(_searchText, StringComparison.OrdinalIgnoreCase));
-
-        var sorted = _memberSortColumn switch
-        {
-            nameof(AdminMemberSummary.DisplayName) => _memberSortAscending
-                ? filtered.OrderBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase)
-                : filtered.OrderByDescending(x => x.DisplayName, StringComparer.OrdinalIgnoreCase),
-            nameof(AdminMemberSummary.Role) => _memberSortAscending
-                ? filtered.OrderBy(x => x.Role, StringComparer.OrdinalIgnoreCase)
-                : filtered.OrderByDescending(x => x.Role, StringComparer.OrdinalIgnoreCase),
-            nameof(AdminMemberSummary.IsActive) => _memberSortAscending
-                ? filtered.OrderBy(x => x.IsActive).ThenBy(x => x.UserName, StringComparer.OrdinalIgnoreCase)
-                : filtered.OrderByDescending(x => x.IsActive).ThenBy(x => x.UserName, StringComparer.OrdinalIgnoreCase),
-            _ => _memberSortAscending
-                ? filtered.OrderBy(x => x.UserName, StringComparer.OrdinalIgnoreCase)
-                : filtered.OrderByDescending(x => x.UserName, StringComparer.OrdinalIgnoreCase)
-        };
-
-        return sorted.ToList();
-    }
-
     private void ResetMemberPage() => _currentMemberPage = 1;
 
-    private void SetMemberPage(int page) =>
-        _currentMemberPage = DashboardHostPagination.NormalizePage(page, GetSortedMembers().Count);
+    private async Task QueueMemberSearchAsync()
+    {
+        _memberSearchCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _memberSearchCancellation = cancellation;
+        ResetMemberPage();
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(250), cancellation.Token);
+            if (!cancellation.IsCancellationRequested)
+            {
+                await LoadMembersAsync();
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_memberSearchCancellation, cancellation))
+            {
+                _memberSearchCancellation = null;
+            }
+
+            cancellation.Dispose();
+        }
+    }
+
+    private async Task SetMemberPage(int page)
+    {
+        _currentMemberPage = DashboardHostPagination.NormalizePage(page, _totalMemberCount);
+        await LoadMembersAsync();
+    }
 
     private bool CanCreateMember => !string.IsNullOrWhiteSpace(_newUserName)
         && !string.IsNullOrWhiteSpace(_newDisplayName)
@@ -96,21 +102,53 @@ public partial class AdminUsers
 
     private async Task LoadMembersAsync()
     {
-        _members.Clear();
-        _members.AddRange(await MemberAdministrationService.GetMembersAsync());
-
-        if (_selectedMember is not null)
+        _memberSearchCancellation?.Cancel();
+        _memberLoadCancellation?.Cancel();
+        using var cancellation = new CancellationTokenSource();
+        _memberLoadCancellation = cancellation;
+        try
         {
-            var refreshed = _members.FirstOrDefault(x => x.Id == _selectedMember.Id);
-            if (refreshed is null)
+            var page = await MemberAdministrationService.GetMembersAsync(
+                _searchText,
+                _memberSortColumn,
+                _memberSortAscending,
+                _currentMemberPage,
+                DashboardHostPagination.PageSize,
+                cancellation.Token);
+            if (cancellation.IsCancellationRequested)
             {
-                ClearSelection();
+                return;
             }
-            else
+
+            _members.Clear();
+            _members.AddRange(page.Members);
+            _totalMemberCount = page.TotalCount;
+            _currentMemberPage = page.CurrentPage;
+
+            if (_selectedMember is not null)
             {
-                _selectedMember = CloneMember(refreshed);
-                _selectedMemberOriginal = CloneMember(refreshed);
-                await LoadSelectedMemberSecurityAsync();
+                var refreshed = _members.FirstOrDefault(x => x.Id == _selectedMember.Id)
+                    ?? await MemberAdministrationService.GetMemberSummaryAsync(_selectedMember.Id, cancellation.Token);
+                if (refreshed is null)
+                {
+                    ClearSelection();
+                }
+                else
+                {
+                    _selectedMember = CloneMember(refreshed);
+                    _selectedMemberOriginal = CloneMember(refreshed);
+                    await LoadSelectedMemberSecurityAsync();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_memberLoadCancellation, cancellation))
+            {
+                _memberLoadCancellation = null;
             }
         }
     }
@@ -254,17 +292,20 @@ public partial class AdminUsers
 
     private bool IsCurrentUserSelected() => _currentMemberId.HasValue && _selectedMember?.Id == _currentMemberId.Value;
 
-    private void SetMemberSort(string column)
+    private async Task SetMemberSortAsync(string column)
     {
         ResetMemberPage();
         if (string.Equals(_memberSortColumn, column, StringComparison.Ordinal))
         {
             _memberSortAscending = !_memberSortAscending;
-            return;
+        }
+        else
+        {
+            _memberSortColumn = column;
+            _memberSortAscending = true;
         }
 
-        _memberSortColumn = column;
-        _memberSortAscending = true;
+        await LoadMembersAsync();
     }
 
     private string GetSortGlyph(string column)
@@ -443,5 +484,11 @@ public partial class AdminUsers
     {
         _message = null;
         _isError = false;
+    }
+
+    public void Dispose()
+    {
+        _memberSearchCancellation?.Cancel();
+        _memberLoadCancellation?.Cancel();
     }
 }

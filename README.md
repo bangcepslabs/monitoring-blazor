@@ -120,7 +120,7 @@ docker compose up --build
 - SQL Server: `localhost,1433`
 
 `.env`에서 `MSSQL_SA_PASSWORD`와 `MONITOR_AGENT_API_KEY`를 먼저 채우면 최소 구동이 가능합니다.
-SQL Server 포트는 기본적으로 호스트의 `127.0.0.1`에만 공개됩니다. 원격 관리가 필요하면 `.env`의 `MSSQL_BIND_ADDRESS`를 변경하고 호스트 방화벽도 제한하세요. 앱 컨테이너는 Docker 내부 네트워크로 DB에 연결합니다.
+앱과 SQL Server 포트는 기본적으로 호스트의 `127.0.0.1`에만 공개됩니다. 원격 운영은 앱 포트를 공용 HTTP로 직접 노출하지 말고 TLS를 종료하는 리버스 프록시와 방화벽을 사용하세요. 같은 호스트의 프록시가 앱에 연결해야 한다면 `.env`의 `APP_BIND_ADDRESS`를 기본 loopback으로 유지하면 됩니다. 원격 프록시 구성상 바인딩 변경이 필요하면 `APP_BIND_ADDRESS`와 호스트 방화벽을 함께 제한하세요. SQL Server 원격 관리가 필요하면 `.env`의 `MSSQL_BIND_ADDRESS`도 변경하고 방화벽을 제한해야 합니다. 앱 컨테이너는 Docker 내부 네트워크로 DB에 연결합니다.
 필요하면 `OLLAMA_*`, `SMTP_*`, `EMAIL_*`만 추가로 켭니다.
 이메일 인증·비밀번호 재설정을 사용할 때는 `.env`의 `PUBLIC_BASE_URL`에 실제 HTTPS 공개 origin(예: `https://monitor.example.com`)을 설정하세요. 값이 비어 있거나 잘못되면 Production은 요청 Host를 대신 사용하지 않고 링크 발송을 거부합니다. 이메일 기능을 켜기 전에 주소가 외부에서 접근 가능한 앱 origin인지 확인하세요.
 앱 설정은 `docker-data/app`에 저장되어 컨테이너를 다시 올려도 유지됩니다.

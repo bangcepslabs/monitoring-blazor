@@ -315,4 +315,5 @@
 - DB 초기화 실패 후 복구 워커의 재시도 간격을 30초에서 10초로 줄여, DB 복구 뒤 readiness 회복이 다음 주기까지 지연되는 시간을 낮췄습니다.
 - CSP 및 `Permissions-Policy` 헤더 값도 회귀 테스트에서 검증하도록 보완했습니다. 이전 테스트는 CSP의 self-only base/form/frame과 object 차단, 카메라·마이크·위치 권한 차단을 확인하지 않았습니다. Release 테스트 414/414 통과.
 - 모든 .NET 프로젝트에 NuGet 전체(transitive 포함) 취약점 감사를 켜고 낮음~심각 취약점 경고 NU1901–NU1904를 오류로 처리하도록 했습니다. CI restore 단계에서도 취약 패키지가 통과하지 않게 합니다.
+- Docker Compose 앱 포트도 기본 all-interface 공개에서 `127.0.0.1` 바인딩으로 좁혔습니다. `.env`에서 `APP_BIND_ADDRESS`를 명시적으로 바꾸지 않으면 평문 HTTP 앱 포트가 LAN·인터넷에 노출되지 않으며, README에 TLS 프록시·방화벽 요구를 추가했습니다.
 - 로컬 개발의 두 launch profile이 모든 네트워크 인터페이스(`0.0.0.0`)에 웹앱을 공개하던 설정을 loopback(`127.0.0.1`)으로 좁혔습니다. README의 기본 접속 주소와 일치시키고 같은 네트워크의 다른 장치에서 개발 앱에 접근할 수 있던 노출을 줄였습니다.

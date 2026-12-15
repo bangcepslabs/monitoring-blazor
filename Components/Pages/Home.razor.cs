@@ -81,6 +81,8 @@ public partial class Home
         int ThresholdAlerts,
         int RecoveryAlerts,
         int AnomalyAlerts);
+    private readonly HashSet<string> _activeHistoryHostnames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _staleHistoryHostnames = [];
 
     private DashboardOverviewCounts GetDashboardOverviewCounts()
     {
@@ -390,6 +392,14 @@ public partial class Home
     private void RefreshSnapshot()
     {
         Hosts = MonitorState.GetSnapshot(_offlineThreshold).ToList();
+        _activeHistoryHostnames.Clear();
+        foreach (var host in Hosts)
+        {
+            _activeHistoryHostnames.Add(host.Info.Hostname);
+        }
+
+        DashboardHistoryCachePruner.PruneInactiveHosts(Histories, _activeHistoryHostnames, _staleHistoryHostnames);
+        DashboardHistoryCachePruner.PruneInactiveHosts(ChartHistories, _activeHistoryHostnames, _staleHistoryHostnames);
         LastRefreshLocal = DateTime.Now;
         ServerCatalog = ServerCatalogRepository.LoadAll();
         foreach (var host in Hosts)

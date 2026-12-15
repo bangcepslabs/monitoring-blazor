@@ -373,6 +373,15 @@ public partial class SettingsPanel
             return;
         }
 
+        if (LogExportRuntimeSettingsValidation.Validate(LogExportSettings) is not null ||
+            LogImportRuntimeSettingsValidation.Validate(LogImportSettings) is not null)
+        {
+            SetStatusMessage(
+                Language.T("로그 작업 경로, 예약 시각, 날짜 오프셋 또는 서버 이름 설정을 확인해 주세요.", "Check the log job paths, schedule time, date offset, and server name settings."),
+                isError: true);
+            return;
+        }
+
         IsSaving = true;
         SetStatusMessage(null);
         try

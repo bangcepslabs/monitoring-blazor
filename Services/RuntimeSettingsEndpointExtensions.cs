@@ -65,6 +65,12 @@ public static class RuntimeSettingsEndpointExtensions
                 return Results.BadRequest("Invalid settings");
             }
 
+            var validationError = LogExportRuntimeSettingsValidation.Validate(settings);
+            if (validationError is not null)
+            {
+                return Results.BadRequest(validationError);
+            }
+
             var baseSettings = context.RequestServices.GetRequiredService<IConfiguration>().GetSection("Monitoring:LogExport").Get<LogExportRuntimeSettings>() ?? new LogExportRuntimeSettings();
             var before = repo.LoadLogExport(baseSettings);
             repo.SaveLogExport(settings);
@@ -97,6 +103,12 @@ public static class RuntimeSettingsEndpointExtensions
             if (settings is null)
             {
                 return Results.BadRequest("Invalid settings");
+            }
+
+            var validationError = LogImportRuntimeSettingsValidation.Validate(settings);
+            if (validationError is not null)
+            {
+                return Results.BadRequest(validationError);
             }
 
             var baseSettings = context.RequestServices.GetRequiredService<IConfiguration>().GetSection("Monitoring:LogImport").Get<LogImportRuntimeSettings>() ?? new LogImportRuntimeSettings();

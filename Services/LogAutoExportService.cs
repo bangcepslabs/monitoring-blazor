@@ -14,10 +14,17 @@ public sealed class LogAutoExportService(
 
     public async Task<string> RunOnceAsync(CancellationToken ct)
     {
-        var options = LoadOptions();
+        var options = LoadLogExportSettings();
         if (!options.Enabled)
         {
             return "Log export is disabled.";
+        }
+
+        var validationError = LogExportRuntimeSettingsValidation.Validate(options);
+        if (validationError is not null)
+        {
+            logger.LogWarning("Log export skipped because its runtime settings are invalid: {Reason}", validationError);
+            return "Log export skipped because its runtime settings are invalid.";
         }
 
         if (string.IsNullOrWhiteSpace(options.LogFolder) || string.IsNullOrWhiteSpace(options.OutputFolder))
@@ -77,7 +84,12 @@ public sealed class LogAutoExportService(
     public TimeSpan GetDelayToNextRun()
     {
         var now = DateTime.Now;
-        var options = LoadOptions();
+        var options = LoadLogExportSettings();
+        if (options.RunHour is < 0 or > 23 || options.RunMinute is < 0 or > 59)
+        {
+            return TimeSpan.FromMinutes(15);
+        }
+
         var next = new DateTime(now.Year, now.Month, now.Day, options.RunHour, options.RunMinute, 0);
         if (now >= next)
         {
@@ -225,20 +237,6 @@ public sealed class LogAutoExportService(
             """;
     }
 
-    private LogExportOptions LoadOptions()
-    {
-        var section = LoadLogExportSettings();
-        return new LogExportOptions
-        {
-            Enabled = section.Enabled,
-            LogFolder = section.LogFolder,
-            OutputFolder = section.OutputFolder,
-            RunHour = section.RunHour,
-            RunMinute = section.RunMinute,
-            TargetDateOffsetDays = section.TargetDateOffsetDays
-        };
-    }
-
     private LogExportRuntimeSettings LoadLogExportSettings()
     {
         var fallback = configuration.GetSection("Monitoring:LogExport").Get<LogExportRuntimeSettings>() ?? new LogExportRuntimeSettings();
@@ -268,16 +266,6 @@ public sealed class LogAutoExportService(
         var path = Path.Combine(outputFolder, StateFileName);
         var json = System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
         AtomicFileWriter.WriteAllText(path, json);
-    }
-
-    private sealed class LogExportOptions
-    {
-        public bool Enabled { get; init; }
-        public string LogFolder { get; init; } = string.Empty;
-        public string OutputFolder { get; init; } = string.Empty;
-        public int RunHour { get; init; }
-        public int RunMinute { get; init; }
-        public int TargetDateOffsetDays { get; init; }
     }
 
     private sealed class LogExportState

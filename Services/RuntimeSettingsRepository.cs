@@ -140,6 +140,37 @@ public sealed class LogExportRuntimeSettings
     public int TargetDateOffsetDays { get; set; } = 1;
 }
 
+public static class LogExportRuntimeSettingsValidation
+{
+    public static string? Validate(LogExportRuntimeSettings? settings)
+    {
+        if (settings is null)
+        {
+            return "Log export settings are required.";
+        }
+
+        if (!IsValidPath(settings.LogFolder) || !IsValidPath(settings.OutputFolder))
+        {
+            return "LogFolder and OutputFolder must not exceed 2048 characters or contain null characters.";
+        }
+
+        if (settings.RunHour is < 0 or > 23 || settings.RunMinute is < 0 or > 59)
+        {
+            return "RunHour must be 0-23 and RunMinute must be 0-59.";
+        }
+
+        if (settings.TargetDateOffsetDays is < 0 or > 3650)
+        {
+            return "TargetDateOffsetDays must be between 0 and 3650.";
+        }
+
+        return null;
+    }
+
+    internal static bool IsValidPath(string? path) =>
+        path is not null && path.Length <= 2048 && !path.Contains('\0');
+}
+
 public sealed class LogImportRuntimeSettings
 {
     public bool Enabled { get; set; } = false;
@@ -149,6 +180,40 @@ public sealed class LogImportRuntimeSettings
     public int TargetDateOffsetDays { get; set; } = 1;
     public string StateFilePath { get; set; } = string.Empty;
     public string ServerName { get; set; } = "HOST-01";
+}
+
+public static class LogImportRuntimeSettingsValidation
+{
+    public static string? Validate(LogImportRuntimeSettings? settings)
+    {
+        if (settings is null)
+        {
+            return "Log import settings are required.";
+        }
+
+        if (!LogExportRuntimeSettingsValidation.IsValidPath(settings.LogFolder) ||
+            !LogExportRuntimeSettingsValidation.IsValidPath(settings.StateFilePath))
+        {
+            return "LogFolder and StateFilePath must not exceed 2048 characters or contain null characters.";
+        }
+
+        if (settings.RunHour is < 0 or > 23 || settings.RunMinute is < 0 or > 59)
+        {
+            return "RunHour must be 0-23 and RunMinute must be 0-59.";
+        }
+
+        if (settings.TargetDateOffsetDays is < 0 or > 3650)
+        {
+            return "TargetDateOffsetDays must be between 0 and 3650.";
+        }
+
+        if (settings.ServerName is null || settings.ServerName.Length > 200 || settings.ServerName.Any(char.IsControl))
+        {
+            return "ServerName must not exceed 200 characters or contain control characters.";
+        }
+
+        return null;
+    }
 }
 
 public sealed class LogAnalysisRuntimeSettings

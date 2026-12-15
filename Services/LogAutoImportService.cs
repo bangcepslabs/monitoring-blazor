@@ -12,10 +12,17 @@ public sealed class LogAutoImportService(
 {
     public async Task<string> RunOnceAsync(CancellationToken ct)
     {
-        var options = LoadOptions();
+        var options = LoadLogImportSettings();
         if (!options.Enabled)
         {
             return "Log import is disabled.";
+        }
+
+        var validationError = LogImportRuntimeSettingsValidation.Validate(options);
+        if (validationError is not null)
+        {
+            logger.LogWarning("Log import skipped because its runtime settings are invalid: {Reason}", validationError);
+            return "Log import skipped because its runtime settings are invalid.";
         }
 
         if (string.IsNullOrWhiteSpace(options.LogFolder))
@@ -89,7 +96,12 @@ public sealed class LogAutoImportService(
     public TimeSpan GetDelayToNextRun()
     {
         var now = DateTime.Now;
-        var options = LoadOptions();
+        var options = LoadLogImportSettings();
+        if (options.RunHour is < 0 or > 23 || options.RunMinute is < 0 or > 59)
+        {
+            return TimeSpan.FromMinutes(15);
+        }
+
         var next = new DateTime(now.Year, now.Month, now.Day, options.RunHour, options.RunMinute, 0);
         if (now >= next)
         {
@@ -159,21 +171,6 @@ public sealed class LogAutoImportService(
         IisLogAggregationService.AddRows(aggregateMap, parsed, nowUtc);
     }
 
-    private LogImportOptions LoadOptions()
-    {
-        var section = LoadLogImportSettings();
-        return new LogImportOptions
-        {
-            Enabled = section.Enabled,
-            LogFolder = section.LogFolder,
-            RunHour = section.RunHour,
-            RunMinute = section.RunMinute,
-            TargetDateOffsetDays = section.TargetDateOffsetDays,
-            StateFilePath = section.StateFilePath,
-            ServerName = section.ServerName
-        };
-    }
-
     private LogImportRuntimeSettings LoadLogImportSettings()
     {
         var fallback = configuration.GetSection("Monitoring:LogImport").Get<LogImportRuntimeSettings>() ?? new LogImportRuntimeSettings();
@@ -195,17 +192,6 @@ public sealed class LogAutoImportService(
     {
         var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
         AtomicFileWriter.WriteAllText(path, json);
-    }
-
-    private sealed class LogImportOptions
-    {
-        public bool Enabled { get; init; }
-        public string LogFolder { get; init; } = string.Empty;
-        public int RunHour { get; init; }
-        public int RunMinute { get; init; }
-        public int TargetDateOffsetDays { get; init; }
-        public string StateFilePath { get; init; } = string.Empty;
-        public string ServerName { get; init; } = string.Empty;
     }
 
     private sealed class ImportState

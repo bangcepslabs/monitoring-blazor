@@ -113,23 +113,23 @@
                         </div>
                         <div class="col-12 col-md-3">
                             <label class="form-label" for="settings-export-log-folder">@Language.T("IIS 로그 폴더", "IIS log folder")</label>
-                            <input id="settings-export-log-folder" class="form-control" @bind="LogExportSettings.LogFolder" placeholder="C:\\inetpub\\logs\\LogFiles\\W3SVC3" />
+                            <input id="settings-export-log-folder" class="form-control" maxlength="2048" @bind="LogExportSettings.LogFolder" placeholder="C:\\inetpub\\logs\\LogFiles\\W3SVC3" />
                         </div>
                         <div class="col-12 col-md-3">
                             <label class="form-label" for="settings-export-output-folder">@Language.T("내보내기 폴더", "Export folder")</label>
-                            <input id="settings-export-output-folder" class="form-control" @bind="LogExportSettings.OutputFolder" placeholder="E:\\iis_log" />
+                            <input id="settings-export-output-folder" class="form-control" maxlength="2048" @bind="LogExportSettings.OutputFolder" placeholder="E:\\iis_log" />
                         </div>
                         <div class="col-12 col-md-2">
                             <label class="form-label" for="settings-export-hour">@Language.T("내보내기 시", "Export hour")</label>
-                            <input id="settings-export-hour" class="form-control" type="number" @bind="LogExportSettings.RunHour" />
+                            <input id="settings-export-hour" class="form-control" type="number" min="0" max="23" @bind="LogExportSettings.RunHour" />
                         </div>
                         <div class="col-12 col-md-2">
                             <label class="form-label" for="settings-export-minute">@Language.T("내보내기 분", "Export minute")</label>
-                            <input id="settings-export-minute" class="form-control" type="number" @bind="LogExportSettings.RunMinute" />
+                            <input id="settings-export-minute" class="form-control" type="number" min="0" max="59" @bind="LogExportSettings.RunMinute" />
                         </div>
                         <div class="col-12 col-md-2">
                             <label class="form-label" for="settings-export-date-offset">@Language.T("내보내기 기준일 오프셋(일)", "Export date offset (days)")</label>
-                            <input id="settings-export-date-offset" class="form-control" type="number" @bind="LogExportSettings.TargetDateOffsetDays" />
+                            <input id="settings-export-date-offset" class="form-control" type="number" min="0" max="3650" @bind="LogExportSettings.TargetDateOffsetDays" />
                         </div>
                         <div class="col-12 col-md-3">
                             <label class="form-label" for="settings-log-import-enabled">@Language.T("일일 로그 가져오기", "Daily log import")</label>
@@ -140,27 +140,27 @@
                         </div>
                         <div class="col-12 col-md-3">
                             <label class="form-label" for="settings-import-log-folder">@Language.T("가져올 로그 폴더", "Import log folder")</label>
-                            <input id="settings-import-log-folder" class="form-control" @bind="LogImportSettings.LogFolder" placeholder="C:\\inetpub\\logs\\LogFiles\\W3SVC3" />
+                            <input id="settings-import-log-folder" class="form-control" maxlength="2048" @bind="LogImportSettings.LogFolder" placeholder="C:\\inetpub\\logs\\LogFiles\\W3SVC3" />
                         </div>
                         <div class="col-12 col-md-3">
                             <label class="form-label" for="settings-import-state-file">@Language.T("가져오기 상태 파일", "Import state file")</label>
-                            <input id="settings-import-state-file" class="form-control" @bind="LogImportSettings.StateFilePath" placeholder="E:\\iis_log\\log-import-state.json" />
+                            <input id="settings-import-state-file" class="form-control" maxlength="2048" @bind="LogImportSettings.StateFilePath" placeholder="E:\\iis_log\\log-import-state.json" />
                         </div>
                         <div class="col-12 col-md-2">
                             <label class="form-label" for="settings-import-hour">@Language.T("가져오기 시", "Import hour")</label>
-                            <input id="settings-import-hour" class="form-control" type="number" @bind="LogImportSettings.RunHour" />
+                            <input id="settings-import-hour" class="form-control" type="number" min="0" max="23" @bind="LogImportSettings.RunHour" />
                         </div>
                         <div class="col-12 col-md-2">
                             <label class="form-label" for="settings-import-minute">@Language.T("가져오기 분", "Import minute")</label>
-                            <input id="settings-import-minute" class="form-control" type="number" @bind="LogImportSettings.RunMinute" />
+                            <input id="settings-import-minute" class="form-control" type="number" min="0" max="59" @bind="LogImportSettings.RunMinute" />
                         </div>
                         <div class="col-12 col-md-2">
                             <label class="form-label" for="settings-import-date-offset">@Language.T("가져오기 기준일 오프셋(일)", "Import date offset (days)")</label>
-                            <input id="settings-import-date-offset" class="form-control" type="number" @bind="LogImportSettings.TargetDateOffsetDays" />
+                            <input id="settings-import-date-offset" class="form-control" type="number" min="0" max="3650" @bind="LogImportSettings.TargetDateOffsetDays" />
                         </div>
                         <div class="col-12 col-md-3">
                             <label class="form-label" for="settings-import-server-name">@Language.T("보고서에 표시할 서버 이름", "Server name in reports")</label>
-                            <input id="settings-import-server-name" class="form-control" @bind="LogImportSettings.ServerName" placeholder="HOST-01" />
+                            <input id="settings-import-server-name" class="form-control" maxlength="200" @bind="LogImportSettings.ServerName" placeholder="HOST-01" />
                         </div>
                     </div>
                 </div>

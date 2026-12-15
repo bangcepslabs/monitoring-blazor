@@ -49,9 +49,11 @@ public sealed class MonitoringSqlServerIntegrationTests
             for (var index = 0; index < 3; index++) firstMetrics.Record("/api/race", 200, 20);
             for (var index = 0; index < 4; index++) secondMetrics.Record("/api/race", 500, 30);
             var firstWorker = new ApiMetricsPersistenceWorker(
-                firstMetrics, factory, new MonitoringHealthState(), NullLogger<ApiMetricsPersistenceWorker>.Instance);
+                firstMetrics, factory, new MonitoringHealthState(), ReadyDatabaseInitializationHealthState(),
+                NullLogger<ApiMetricsPersistenceWorker>.Instance);
             var secondWorker = new ApiMetricsPersistenceWorker(
-                secondMetrics, factory, new MonitoringHealthState(), NullLogger<ApiMetricsPersistenceWorker>.Instance);
+                secondMetrics, factory, new MonitoringHealthState(), ReadyDatabaseInitializationHealthState(),
+                NullLogger<ApiMetricsPersistenceWorker>.Instance);
             var persist = typeof(ApiMetricsPersistenceWorker).GetMethod(
                 "PersistAsync",
                 BindingFlags.Instance | BindingFlags.NonPublic);
@@ -806,6 +808,13 @@ public sealed class MonitoringSqlServerIntegrationTests
         LastSeenUtc = nowUtc,
         ExpiresUtc = nowUtc.AddHours(1)
     };
+
+    private static DatabaseInitializationHealthState ReadyDatabaseInitializationHealthState()
+    {
+        var state = new DatabaseInitializationHealthState();
+        state.MarkSucceeded();
+        return state;
+    }
 
     private static string GetIsolatedMasterConnectionString()
     {

@@ -7,12 +7,14 @@ public sealed class MonitoringSnapshotWorker(
     MonitoringSnapshotQueue queue,
     IDbContextFactory<MonitoringDbContext> dbFactory,
     ILogger<MonitoringSnapshotWorker> logger,
-    MonitoringHealthState healthState) : BackgroundService
+    MonitoringHealthState healthState,
+    DatabaseInitializationHealthState databaseInitializationHealth) : BackgroundService
 {
     private const int MaxBatchSize = 100;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
         while (await queue.Reader.WaitToReadAsync(stoppingToken))
         {
             var batch = new List<MonitoringSnapshotQueueItem>(MaxBatchSize);

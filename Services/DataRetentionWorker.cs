@@ -5,10 +5,12 @@ namespace Monitoring.Blazor.Services;
 public sealed class DataRetentionWorker(
     IDbContextFactory<MonitoringDbContext> dbFactory,
     IConfiguration configuration,
+    DatabaseInitializationHealthState databaseInitializationHealth,
     ILogger<DataRetentionWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
         var intervalMinutes = Math.Max(5, configuration.GetValue("Monitoring:Retention:CleanupIntervalMinutes", 60));
         var timer = new PeriodicTimer(TimeSpan.FromMinutes(intervalMinutes));
 

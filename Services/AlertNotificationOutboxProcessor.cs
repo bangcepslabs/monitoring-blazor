@@ -130,10 +130,12 @@ public sealed class AlertNotificationOutboxProcessor(
 
 public sealed class AlertNotificationOutboxWorker(
     AlertNotificationOutboxProcessor processor,
+    DatabaseInitializationHealthState databaseInitializationHealth,
     ILogger<AlertNotificationOutboxWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         do
         {

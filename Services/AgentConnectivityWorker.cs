@@ -7,6 +7,7 @@ public sealed class AgentConnectivityWorker(
     AlertDispatcher dispatcher,
     AlertSuppressor suppressor,
     IConfiguration configuration,
+    DatabaseInitializationHealthState databaseInitializationHealth,
     ILogger<AgentConnectivityWorker> logger) : BackgroundService
 {
     private readonly HashSet<string> _offlineHosts = new(StringComparer.OrdinalIgnoreCase);
@@ -14,6 +15,7 @@ public sealed class AgentConnectivityWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
         var thresholdSeconds = Math.Max(15, configuration.GetValue("Monitoring:Ingest:OfflineThresholdSeconds", 15));
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(10, thresholdSeconds)));
         while (await timer.WaitForNextTickAsync(stoppingToken))

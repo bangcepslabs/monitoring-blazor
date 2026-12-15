@@ -285,10 +285,12 @@ public sealed class PasswordResetEmailOutboxProcessor(
 
 public sealed class PasswordResetEmailOutboxWorker(
     PasswordResetEmailOutboxProcessor processor,
+    DatabaseInitializationHealthState databaseInitializationHealth,
     ILogger<PasswordResetEmailOutboxWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         do
         {

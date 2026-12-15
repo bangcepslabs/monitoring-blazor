@@ -19,7 +19,8 @@ public sealed class MonitoringSnapshotWorkerTests
             queue,
             new FailingDbContextFactory(),
             NullLogger<MonitoringSnapshotWorker>.Instance,
-            healthState);
+            healthState,
+            ReadyDatabaseInitializationHealthState());
 
         await worker.StartAsync(CancellationToken.None);
         try
@@ -59,7 +60,8 @@ public sealed class MonitoringSnapshotWorkerTests
             queue,
             factory,
             NullLogger<MonitoringSnapshotWorker>.Instance,
-            healthState);
+            healthState,
+            ReadyDatabaseInitializationHealthState());
 
         await worker.StartAsync(CancellationToken.None);
         try
@@ -90,6 +92,13 @@ public sealed class MonitoringSnapshotWorkerTests
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(CreateDbContext());
         }
+    }
+
+    private static DatabaseInitializationHealthState ReadyDatabaseInitializationHealthState()
+    {
+        var state = new DatabaseInitializationHealthState();
+        state.MarkSucceeded();
+        return state;
     }
 
     private sealed class FailingDbContextFactory : IDbContextFactory<MonitoringDbContext>

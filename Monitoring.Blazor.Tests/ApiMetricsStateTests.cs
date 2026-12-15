@@ -82,6 +82,7 @@ public sealed class ApiMetricsStateTests
             metrics,
             factory,
             new MonitoringHealthState(),
+            new DatabaseInitializationHealthState(),
             NullLogger<ApiMetricsPersistenceWorker>.Instance);
         var persist = typeof(ApiMetricsPersistenceWorker).GetMethod(
             "PersistAsync",

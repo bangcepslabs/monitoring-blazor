@@ -19,6 +19,7 @@ public sealed class AgentConnectivityWorkerTests
             dispatcher,
             new AlertSuppressor(dbFactory),
             new ConfigurationBuilder().Build(),
+            new DatabaseInitializationHealthState(),
             NullLogger<AgentConnectivityWorker>.Instance);
         var host = new HostState
         {

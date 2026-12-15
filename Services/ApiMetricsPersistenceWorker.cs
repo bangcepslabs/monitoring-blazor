@@ -7,10 +7,12 @@ public sealed class ApiMetricsPersistenceWorker(
     ApiMetricsState metrics,
     IDbContextFactory<MonitoringDbContext> dbFactory,
     MonitoringHealthState healthState,
+    DatabaseInitializationHealthState databaseInitializationHealth,
     ILogger<ApiMetricsPersistenceWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
         var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {

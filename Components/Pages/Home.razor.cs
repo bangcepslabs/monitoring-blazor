@@ -112,15 +112,17 @@ public partial class Home
         var criticalHosts = 0;
         foreach (var host in Hosts)
         {
-            if (host.IsOnline)
-                onlineHosts++;
-            else
+            if (!host.IsOnline)
+            {
                 offlineHosts++;
+                continue;
+            }
 
-            if (IsWarning(host.Info))
-                warningHosts++;
+            onlineHosts++;
             if (IsCritical(host.Info))
                 criticalHosts++;
+            else if (IsWarning(host.Info))
+                warningHosts++;
         }
 
         var thresholdAlerts = 0;

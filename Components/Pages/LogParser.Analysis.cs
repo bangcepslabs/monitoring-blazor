@@ -60,7 +60,7 @@ public partial class LogParser
                 var uriReferences = LogAnalysisQuestionPrompt.ExtractUriReferences(question);
                 uriEvidence = workspaceMode
                     ? (await LogWorkspaceStore.GetQuestionUriEvidenceAsync(WorkspaceId!, new IisLogFilterCriteria(), uriReferences, ct, WorkspaceOwnerId)).ToArray()
-                    : LogAnalysisQuestionPrompt.FindUriEvidence(AllRows, uriReferences).ToArray();
+                    : LogAnalysisQuestionPrompt.FindUriEvidence(AllRows, uriReferences, ct).ToArray();
                 QuestionUriEvidence = uriEvidence.ToList();
             }
             ct.ThrowIfCancellationRequested();

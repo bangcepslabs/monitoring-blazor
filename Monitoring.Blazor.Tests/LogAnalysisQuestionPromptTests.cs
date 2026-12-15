@@ -17,6 +17,47 @@ public sealed class LogAnalysisQuestionPromptTests
     }
 
     [Fact]
+    public void FindUriEvidence_AggregatesExactAndPathRowsInOnePass()
+    {
+        var rows = new[]
+        {
+            new ParsedLogRow { Uri = "/board/page?id=1", Status = "200", Ip = "192.0.2.1", UserAgent = "Browser A" },
+            new ParsedLogRow { Uri = "/board/page?id=1", Status = "200", Ip = "192.0.2.1", UserAgent = "Browser A" },
+            new ParsedLogRow { Uri = "/board/page?id=2", Status = "404", Ip = "192.0.2.2", UserAgent = "Browser B" },
+            new ParsedLogRow { Uri = "/board/page?id=3", Status = "", Ip = "", UserAgent = "" },
+            new ParsedLogRow { Uri = "/account", Status = "500", Ip = "192.0.2.3", UserAgent = "Browser C" }
+        };
+
+        var evidence = Assert.Single(LogAnalysisQuestionPrompt.FindUriEvidence(rows, ["/board/page?id=1"]));
+
+        Assert.Equal(2, evidence.ExactUriRequestCount);
+        Assert.Equal(4, evidence.PathRequestCount);
+        Assert.Equal(
+            new[] { new KeyValuePair<string, long>("/board/page?id=1", 2), new KeyValuePair<string, long>("/board/page?id=2", 1), new KeyValuePair<string, long>("/board/page?id=3", 1) },
+            evidence.ObservedUriVariants);
+        Assert.Equal([new KeyValuePair<string, long>("200", 2)], evidence.ExactStatusCounts);
+        Assert.Equal(["(empty)", "200", "404"], evidence.PathStatusCounts.Select(item => item.Key));
+        Assert.Equal(2, Assert.Single(evidence.ExactTrafficSources).RequestCount);
+        Assert.Equal(3, evidence.PathTrafficSources.Count);
+    }
+
+    [Fact]
+    public void FindUriEvidence_StopsWhenCanceledDuringEnumeration()
+    {
+        using var cancellation = new CancellationTokenSource();
+
+        Assert.Throws<OperationCanceledException>(() => LogAnalysisQuestionPrompt.FindUriEvidence(
+            CancelAfterFirstRow(cancellation), ["/board/page"], cancellation.Token));
+
+        static IEnumerable<ParsedLogRow> CancelAfterFirstRow(CancellationTokenSource cancellation)
+        {
+            yield return new ParsedLogRow { Uri = "/board/page?id=1", Status = "200" };
+            cancellation.Cancel();
+            yield return new ParsedLogRow { Uri = "/board/page?id=2", Status = "200" };
+        }
+    }
+
+    [Fact]
     public async Task WorkspaceUriEvidence_FindsPathWithin3xxFilter()
     {
         var directory = Path.Combine(Path.GetTempPath(), "uri-evidence-" + Guid.NewGuid().ToString("N"));

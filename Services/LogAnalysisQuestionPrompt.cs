@@ -103,46 +103,37 @@ public static class LogAnalysisQuestionPrompt
 
     public static IReadOnlyList<LogQuestionUriEvidence> FindUriEvidence(
         IEnumerable<ParsedLogRow> rows,
-        IReadOnlyList<string> references)
+        IReadOnlyList<string> references,
+        CancellationToken cancellationToken = default)
     {
-        var allRows = rows.ToList();
-        return references.Select(reference =>
+        var builders = references.Select(reference => new UriEvidenceBuilder(reference)).ToArray();
+        if (builders.Length == 0) return [];
+
+        var buildersByPath = builders
+            .GroupBy(builder => GetPath(builder.Reference), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in rows)
         {
-            var requestedPath = GetPath(reference);
-            var exactRows = allRows
-                .Where(row => !string.IsNullOrWhiteSpace(row.Uri)
-                    && string.Equals(row.Uri.Trim(), reference, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            var matchingPathRows = allRows
-                .Where(row => !string.IsNullOrWhiteSpace(row.Uri)
-                    && string.Equals(GetPath(row.Uri.Trim()), requestedPath, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            var pathMatches = matchingPathRows
-                .GroupBy(row => row.Uri!.Trim(), StringComparer.OrdinalIgnoreCase)
-                .Select(group => new KeyValuePair<string, long>(group.Key, group.LongCount()))
-                .OrderByDescending(item => item.Value)
-                .ThenBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
-                .Take(10)
-                .ToList();
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(row.Uri)) continue;
 
-            return new LogQuestionUriEvidence(
-                reference,
-                exactRows.LongCount(),
-                matchingPathRows.LongCount(),
-                pathMatches,
-                CountStatuses(exactRows),
-                CountStatuses(matchingPathRows),
-                CountTrafficSources(exactRows),
-                CountTrafficSources(matchingPathRows));
-        }).ToList();
+            var uri = row.Uri.Trim();
+            if (!buildersByPath.TryGetValue(GetPath(uri), out var matchingBuilders)) continue;
+
+            foreach (var builder in matchingBuilders)
+            {
+                builder.AddPathMatch(uri, row);
+                if (string.Equals(uri, builder.Reference, StringComparison.OrdinalIgnoreCase))
+                {
+                    builder.AddExactMatch(row);
+                }
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return builders.Select(builder => builder.Build()).ToArray();
     }
-
-    private static IReadOnlyList<KeyValuePair<string, long>> CountStatuses(IEnumerable<ParsedLogRow> rows)
-        => rows
-            .GroupBy(row => string.IsNullOrWhiteSpace(row.Status) ? "(empty)" : row.Status.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(group => new KeyValuePair<string, long>(group.Key, group.LongCount()))
-            .OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
-            .ToList();
 
     private static string FormatUriEvidence(IReadOnlyList<LogQuestionUriEvidence>? evidence, string question)
     {
@@ -181,22 +172,6 @@ public static class LogAnalysisQuestionPrompt
             ? "없음"
             : string.Join(", ", statuses.Select(item => $"{item.Key}: {item.Value:N0}"));
 
-    private static IReadOnlyList<QuestionUriTrafficSource> CountTrafficSources(IEnumerable<ParsedLogRow> rows)
-        => rows
-            .GroupBy(row => new
-            {
-                Status = string.IsNullOrWhiteSpace(row.Status) ? "(empty)" : row.Status.Trim(),
-                Ip = row.Ip?.Trim() ?? string.Empty,
-                UserAgent = row.UserAgent?.Trim() ?? string.Empty
-            })
-            .Select(group => new QuestionUriTrafficSource(group.Key.Status, group.Key.Ip, group.Key.UserAgent, group.LongCount()))
-            .OrderByDescending(item => item.RequestCount)
-            .ThenBy(item => item.Status, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(item => item.Ip, StringComparer.OrdinalIgnoreCase)
-            .GroupBy(item => item.Status, StringComparer.OrdinalIgnoreCase)
-            .SelectMany(group => group.Take(10))
-            .ToList();
-
     private static string FormatTrafficSources(IReadOnlyList<QuestionUriTrafficSource> sources, HashSet<string> requestedStatuses)
     {
         var relevant = (requestedStatuses.Count == 0
@@ -224,6 +199,73 @@ public static class LogAnalysisQuestionPrompt
         }
 
         return reference.StartsWith("/", StringComparison.Ordinal) ? reference : "/" + reference;
+    }
+
+    private sealed class UriEvidenceBuilder(string reference)
+    {
+        private readonly UriEvidenceAggregate _path = new(includeUris: true);
+        private readonly UriEvidenceAggregate _exact = new(includeUris: false);
+
+        public string Reference { get; } = reference;
+
+        public void AddPathMatch(string uri, ParsedLogRow row) => _path.Add(uri, row);
+
+        public void AddExactMatch(ParsedLogRow row) => _exact.Add(null, row);
+
+        public LogQuestionUriEvidence Build() => new(
+            Reference,
+            _exact.RequestCount,
+            _path.RequestCount,
+            _path.BuildUriVariants(),
+            _exact.BuildStatuses(),
+            _path.BuildStatuses(),
+            _exact.BuildTrafficSources(),
+            _path.BuildTrafficSources());
+    }
+
+    private sealed class UriEvidenceAggregate(bool includeUris)
+    {
+        private readonly Dictionary<string, long> _uris = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, long> _statuses = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<(string Status, string Ip, string UserAgent), long> _trafficSources = [];
+
+        public long RequestCount { get; private set; }
+
+        public void Add(string? uri, ParsedLogRow row)
+        {
+            RequestCount++;
+            var status = string.IsNullOrWhiteSpace(row.Status) ? "(empty)" : row.Status.Trim();
+            _statuses[status] = _statuses.GetValueOrDefault(status) + 1;
+
+            var source = (status, row.Ip?.Trim() ?? string.Empty, row.UserAgent?.Trim() ?? string.Empty);
+            _trafficSources[source] = _trafficSources.GetValueOrDefault(source) + 1;
+
+            if (includeUris && uri is not null)
+            {
+                _uris[uri] = _uris.GetValueOrDefault(uri) + 1;
+            }
+        }
+
+        public IReadOnlyList<KeyValuePair<string, long>> BuildUriVariants() => _uris
+            .Select(item => new KeyValuePair<string, long>(item.Key, item.Value))
+            .OrderByDescending(item => item.Value)
+            .ThenBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(10)
+            .ToArray();
+
+        public IReadOnlyList<KeyValuePair<string, long>> BuildStatuses() => _statuses
+            .Select(item => new KeyValuePair<string, long>(item.Key, item.Value))
+            .OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        public IReadOnlyList<QuestionUriTrafficSource> BuildTrafficSources() => _trafficSources
+            .Select(item => new QuestionUriTrafficSource(item.Key.Status, item.Key.Ip, item.Key.UserAgent, item.Value))
+            .OrderByDescending(item => item.RequestCount)
+            .ThenBy(item => item.Status, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Ip, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(item => item.Status, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(group => group.Take(10))
+            .ToArray();
     }
 
     public static string ExtractQuestion(string? prompt)

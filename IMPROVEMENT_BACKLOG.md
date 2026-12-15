@@ -357,3 +357,5 @@
 - 격리 SQL Server 브라우저 QA에서 준비 상태 HTTP 200, 스키마 버전 7, `PasswordResetEmailOutbox`·`AlertNotificationOutbox` 테이블과 2FA 재생 방지 컬럼을 확인했습니다. 로그인은 사용자가 정상 동작을 확인했습니다. 키보드만으로 로그인·필터·대화상자 흐름을 검증하는 실제 입력 QA는 아직 남아 있습니다.
 - Ollama 분석·비동기 대기열·스트리밍 API 요청 본문에 각각 16 MiB 상한을 명시해 과대 JSON 요청의 역직렬화 메모리 사용을 제한했습니다. Release 빌드 경고·오류 0을 확인했습니다.
 - `/api` 응답에 `Cache-Control: no-store, max-age=0`와 `Pragma: no-cache`를 적용해 설정·로그 등 사용자별 API 데이터가 브라우저 캐시에 남지 않도록 했습니다. 정적 자산은 이 경로 정책의 대상이 아닙니다. Release 빌드 경고·오류 0을 확인했습니다.
+- 사용되지 않던 LogQuestionAnswerBuilder 287줄과 유일한 비호출 래퍼를 제거했습니다. 코드베이스 검색으로 참조가 없음을 확인하고 Release 빌드 경고·오류 0으로 검증했습니다.
+- 2026-12-16 재점검에서 앱·일반 테스트·SQL Server 테스트 프로젝트의 NuGet 취약 패키지가 모두 0건이고, .NET 10 호환 최고 패치 업데이트도 없음을 확인했습니다.

@@ -333,9 +333,6 @@ public partial class LogParser
         return LogAnalysisPresentationService.ParseRateLimitCandidateIps(AnalyzeMessage);
     }
 
-    private string BuildQuestionSpecificAnalysis(List<ParsedLogRow> rows, CompactLogAnalysisPayload payload, string question)
-        => LogQuestionAnswerBuilder.Build(rows, payload, question, AnalysisPayloadBuilder, Language);
-
     private static string Csv(string? value)
     {
         var v = value ?? string.Empty;

@@ -29,6 +29,8 @@ public static class AuthenticationEndpointExtensions
 
         app.MapPost("/auth/login", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberSessionService memberSessions, IDbContextFactory<MonitoringDbContext> dbFactory, SecuritySettingsRepository securitySettingsRepository, IConfiguration configuration, CancellationToken ct) =>
         {
+            ClearPendingTwoFactor(context.Session);
+
             if (!request.HasFormContentType)
             {
                 return Results.BadRequest("Expected form post.");

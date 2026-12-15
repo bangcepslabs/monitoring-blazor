@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Services;
 using Xunit;
@@ -52,6 +53,24 @@ public sealed class IpApiServiceTests
         var requestTimes = handler.RequestTimes.ToArray();
         Assert.Equal(2, requestTimes.Length);
         Assert.True(requestTimes[1] - requestTimes[0] >= TimeSpan.FromMilliseconds(800));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetIpInfoAsync_FailureLogsDoNotIncludeQueriedIp(bool throwException)
+    {
+        const string queriedIp = "198.51.100.7";
+        var handler = new FailureHandler(queriedIp, throwException);
+        var logger = new RecordingLogger();
+        using var httpClient = new HttpClient(handler);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var service = new IpApiService(httpClient, cache, logger);
+
+        await service.GetIpInfoAsync(queriedIp);
+
+        Assert.NotEmpty(logger.Messages);
+        Assert.All(logger.Messages, message => Assert.DoesNotContain(queriedIp, message, StringComparison.Ordinal));
     }
 
     [Theory]
@@ -123,6 +142,37 @@ public sealed class IpApiServiceTests
             }
 
             return Task.FromResult(response);
+        }
+    }
+
+    private sealed class FailureHandler(string queriedIp, bool throwException) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (throwException)
+            {
+                throw new HttpRequestException($"Request failed for {queriedIp}.");
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
+        }
+    }
+
+    private sealed class RecordingLogger : ILogger<IpApiService>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Messages.Add(formatter(state, exception));
+            if (exception is not null)
+            {
+                Messages.Add(exception.ToString());
+            }
         }
     }
 }

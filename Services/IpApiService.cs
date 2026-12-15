@@ -97,7 +97,7 @@ public sealed class IpApiService
             {
                 var failed = CreateResult(ip, "error");
                 _cache.Set(cacheKey, failed, FailureCacheDuration);
-                _logger.LogWarning("ip-api request failed for {Ip} with status {StatusCode}", ip, response.StatusCode);
+                _logger.LogWarning("ip-api request failed with status {StatusCode}.", response.StatusCode);
                 return failed;
             }
 
@@ -122,7 +122,7 @@ public sealed class IpApiService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Error fetching IP info for {Ip}", ip);
+            _logger.LogWarning("Error fetching IP info ({ErrorType}).", ex.GetType().Name);
             var error = CreateResult(ip, "error");
             _cache.Set(BuildCacheKey(ip), error, FailureCacheDuration);
             return error;

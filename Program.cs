@@ -229,6 +229,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseMiddleware<DatabaseInitializationGateMiddleware>();
 
 app.MapMonitoringHealthEndpoints();
 

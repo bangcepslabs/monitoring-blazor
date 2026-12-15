@@ -4,6 +4,7 @@ namespace Monitoring.Blazor.Services;
 
 internal static class AtomicFileWriter
 {
+    private const int MaxSymbolicLinkDepth = 40;
     private static readonly UTF8Encoding Utf8WithoutBom = new(encoderShouldEmitUTF8Identifier: false);
 
     public static void WriteAllText(string path, string contents)
@@ -71,7 +72,7 @@ internal static class AtomicFileWriter
     private static WritePaths PreparePaths(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var fullPath = Path.GetFullPath(path);
+        var fullPath = ResolveFinalTarget(Path.GetFullPath(path));
         var directory = Path.GetDirectoryName(fullPath)!;
         Directory.CreateDirectory(directory);
 
@@ -83,6 +84,26 @@ internal static class AtomicFileWriter
             : (UnixFileMode?)null;
 
         return new WritePaths(fullPath, temporaryPath, previousUnixFileMode);
+    }
+
+    private static string ResolveFinalTarget(string path)
+    {
+        var currentPath = path;
+        for (var depth = 0; depth < MaxSymbolicLinkDepth; depth++)
+        {
+            var linkTarget = new FileInfo(currentPath).LinkTarget;
+            if (linkTarget is null)
+            {
+                return currentPath;
+            }
+
+            var targetPath = Path.IsPathRooted(linkTarget)
+                ? linkTarget
+                : Path.Combine(Path.GetDirectoryName(currentPath)!, linkTarget);
+            currentPath = Path.GetFullPath(targetPath);
+        }
+
+        throw new IOException($"File path has more than {MaxSymbolicLinkDepth} symbolic links.");
     }
 
     private static void Replace(WritePaths paths)

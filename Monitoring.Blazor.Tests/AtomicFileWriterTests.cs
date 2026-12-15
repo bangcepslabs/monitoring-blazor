@@ -1,5 +1,6 @@
 using Monitoring.Blazor.Services;
 using Xunit;
+using Xunit.Sdk;
 
 namespace Monitoring.Blazor.Tests;
 
@@ -40,6 +41,36 @@ public sealed class AtomicFileWriterTests
 
             Assert.Equal("stable", await File.ReadAllTextAsync(path));
             Assert.Equal(["state.json"], Directory.GetFiles(directory).Select(Path.GetFileName));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task WriteAllText_WhenPathIsSymbolicLinkUpdatesTargetAndPreservesLink()
+    {
+        var directory = CreateTemporaryDirectory();
+        try
+        {
+            var targetPath = Path.Combine(directory, "target.json");
+            var linkPath = Path.Combine(directory, "settings.json");
+            await File.WriteAllTextAsync(targetPath, "old");
+            try
+            {
+                File.CreateSymbolicLink(linkPath, targetPath);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                throw SkipException.ForSkip($"File symbolic links are unavailable: {exception.GetType().Name}");
+            }
+
+            AtomicFileWriter.WriteAllText(linkPath, "new");
+
+            Assert.Equal("new", await File.ReadAllTextAsync(targetPath));
+            Assert.NotNull(new FileInfo(linkPath).LinkTarget);
+            Assert.Equal(["settings.json", "target.json"], Directory.GetFiles(directory).Select(Path.GetFileName).Order());
         }
         finally
         {

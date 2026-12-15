@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -11,6 +10,7 @@ namespace Monitoring.Blazor.Services;
 public sealed class IpApiService
 {
     private const int MaxRequestsPerMinute = 40;
+    private const int MaxInFlightLookups = 128;
     private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan MaxProviderRateLimitDelay = TimeSpan.FromHours(1);
     private static readonly TimeSpan SuccessCacheDuration = TimeSpan.FromHours(24);
@@ -18,7 +18,8 @@ public sealed class IpApiService
     private static readonly SemaphoreSlim RateGate = new(1, 1);
     private static readonly Queue<DateTimeOffset> RequestWindow = new();
     private static DateTimeOffset _providerRateLimitUntilUtc = DateTimeOffset.MinValue;
-    private static readonly ConcurrentDictionary<string, Lazy<Task<IpApiResult>>> InFlight = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly BoundedInFlightTaskRegistry<string, Lazy<Task<IpApiResult>>> InFlight =
+        new(MaxInFlightLookups, StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly HttpClient _httpClient;
@@ -53,9 +54,14 @@ public sealed class IpApiService
             return cached;
         }
 
-        var lazy = InFlight.GetOrAdd(
-            normalized,
-            key => new Lazy<Task<IpApiResult>>(() => FetchAndCacheAsync(key), LazyThreadSafetyMode.ExecutionAndPublication));
+        Lazy<Task<IpApiResult>>? candidate = null;
+        candidate = new Lazy<Task<IpApiResult>>(
+            () => FetchAndCacheAsync(normalized, () => InFlight.TryRemove(normalized, candidate!)),
+            LazyThreadSafetyMode.ExecutionAndPublication);
+        if (!InFlight.TryGetOrAdd(normalized, candidate, out var lazy))
+        {
+            return CreateResult(normalized, "throttled");
+        }
 
         try
         {
@@ -65,14 +71,14 @@ public sealed class IpApiService
         {
             if (lazy.IsValueCreated && lazy.Value.IsFaulted)
             {
-                InFlight.TryRemove(normalized, out _);
+                InFlight.TryRemove(normalized, lazy);
             }
 
             throw;
         }
     }
 
-    private async Task<IpApiResult> FetchAndCacheAsync(string ip)
+    private async Task<IpApiResult> FetchAndCacheAsync(string ip, Action removeInFlight)
     {
         try
         {
@@ -129,7 +135,7 @@ public sealed class IpApiService
         }
         finally
         {
-            InFlight.TryRemove(ip, out _);
+            removeInFlight();
         }
     }
 

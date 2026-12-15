@@ -223,6 +223,7 @@
 
 ## 최근 반영
 
+- 알림 억제 상태는 DB 저장이 완료된 뒤에 메모리 캐시에 반영하도록 순서를 바꿨습니다. DB 저장 실패 때 현재 프로세스에서만 알림이 숨겨지는 상태 불일치를 방지합니다.
 - Added the compiled assembly MVID as `buildId` to administrator-only `/health/ready` diagnostics so operators can compare the running binary with build artifacts. Public responses still expose only `status`. Release build completed with 0 warnings and 0 errors.
 - 홈 대시보드는 호스트 정렬을 스냅샷·그룹 갱신 때 한 번 계산해 툴바와 카드 목록에서 재사용하고, 선택 호스트 조회는 case-insensitive 이름 인덱스로 처리합니다. 이 인덱스를 이력 캐시 pruning에도 공유하고, 호스트·알림 요약 카드 수치는 데이터가 갱신될 때만 다시 집계합니다.
 - 홈 화면의 잦은 서버 카탈로그 조회가 같은 JSON 파일을 반복해서 읽고 역직렬화하지 않도록 파일 시각·크기 기반 캐시를 추가했습니다. 읽기 결과의 딕셔너리와 mutable metadata는 깊은 복사해 호출자 수정이 내부 캐시에 새지 않도록 했고, 외부 파일 갱신 감지 및 반환 사본 격리 회귀 테스트를 추가했습니다.

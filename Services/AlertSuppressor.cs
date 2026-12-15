@@ -88,7 +88,6 @@ public sealed class AlertSuppressor(
             return false;
         }
 
-        var cached = Set(host, metric, untilUtc, reason, kind);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var existing = await db.AlertSuppressions.SingleOrDefaultAsync(x => x.Hostname == host && x.Metric == metric, ct);
         if (existing is null)
@@ -102,7 +101,7 @@ public sealed class AlertSuppressor(
             existing.Kind = kind;
         }
         await db.SaveChangesAsync(ct);
-        return cached;
+        return Set(host, metric, untilUtc, reason, kind);
     }
 
     public async Task<bool> ClearAsync(string host, string metric, CancellationToken ct = default)

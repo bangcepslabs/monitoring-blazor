@@ -130,7 +130,7 @@
                                                 }
                                             </td>
                                             <td class="text-end">
-                                                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => SelectMember(member.Id)">
+                                                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => SelectMember(member.Id)" aria-label="@Language.T($"사용자 관리: {member.UserName}", $"Manage user: {member.UserName}")">
                                                     @Language.T("관리", "Manage")
                                                 </button>
                                             </td>

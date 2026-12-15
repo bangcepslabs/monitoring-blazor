@@ -55,7 +55,7 @@
                                     <span class="badge @(row.IsOnline ? "text-bg-success" : "text-bg-danger")">@(row.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline"))</span>
                                 </td>
                                 <td class="text-end">
-                                    <button class="btn btn-sm btn-primary" @onclick="() => SaveAsync(row)">@Language.T("저장", "Save")</button>
+                                    <button class="btn btn-sm btn-primary" @onclick="() => SaveAsync(row)" aria-label="@Language.T($"서버 정보 저장: {row.Hostname}", $"Save server metadata: {row.Hostname}")">@Language.T("저장", "Save")</button>
                                 </td>
                             </tr>
                         }

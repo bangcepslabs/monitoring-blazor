@@ -62,8 +62,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Restore
-        run: dotnet restore monitoring-blazor.sln
+      - name: Restore SQL Server integration tests
+        run: dotnet restore Monitoring.Blazor.SqlServer.Tests/Monitoring.Blazor.SqlServer.Tests.csproj
 
       - name: Start isolated SQL Server
         run: docker compose -f docker-compose.sqlserver-test.yml up -d --wait

@@ -52,7 +52,11 @@ public sealed class MemberAccountRecoveryService(
             throw new InvalidOperationException("Email address is required.");
         }
 
-        var member = await db.Members.FirstOrDefaultAsync(x => x.IsActive && x.EmailAddress != null && x.EmailAddress == normalizedEmail, ct);
+        var member = await db.Members
+            .AsNoTracking()
+            .Where(x => x.IsActive && x.EmailAddress != null && x.EmailAddress == normalizedEmail)
+            .Select(x => new PasswordResetEmailTarget(x.UserName, x.DisplayName))
+            .FirstOrDefaultAsync(ct);
         if (member is null)
         {
             throw new InvalidOperationException("Member not found.");
@@ -215,4 +219,6 @@ public sealed class MemberAccountRecoveryService(
     private static string NormalizeToken(string? token) => string.IsNullOrWhiteSpace(token) ? string.Empty : token.Trim();
 
     private static string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+
+    private sealed record PasswordResetEmailTarget(string UserName, string DisplayName);
 }

@@ -60,6 +60,7 @@ public sealed class LogAutoImportService(
 
         var nowUtc = DateTime.UtcNow;
         var importedFiles = 0;
+        var changedFiles = 0;
         var aggregateRows = 0L;
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -69,9 +70,17 @@ public sealed class LogAutoImportService(
             ct.ThrowIfCancellationRequested();
 
             var fingerprint = $"{file.Length}:{file.LastWriteTimeUtc.Ticks}";
-            if (state.ProcessedFiles.TryGetValue(file.FullName, out var known)
-                && string.Equals(known.Fingerprint, fingerprint, StringComparison.Ordinal))
+            if (state.ProcessedFiles.TryGetValue(file.FullName, out var known))
             {
+                if (string.Equals(known.Fingerprint, fingerprint, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                changedFiles++;
+                logger.LogWarning(
+                    "Skipped changed IIS log file {Path}; reimporting it would add duplicate daily aggregates. Reconcile the existing aggregates before importing the revised file.",
+                    file.FullName);
                 continue;
             }
 
@@ -88,9 +97,17 @@ public sealed class LogAutoImportService(
             logger.LogInformation("Imported IIS log file {Path}", file.FullName);
         }
 
-        return importedFiles == 0
-            ? $"No new IIS log files to import for {targetDate:yyyy-MM-dd}."
+        if (importedFiles == 0 && changedFiles == 0)
+        {
+            return $"No new IIS log files to import for {targetDate:yyyy-MM-dd}.";
+        }
+
+        var summary = importedFiles == 0
+            ? "Imported 0 new files."
             : $"Imported {importedFiles} file(s), {aggregateRows:N0} aggregate row(s).";
+        return changedFiles == 0
+            ? summary
+            : $"{summary} Skipped {changedFiles} changed file(s) to prevent duplicate aggregates; reconcile existing daily data before importing revised files.";
     }
 
     public TimeSpan GetDelayToNextRun()

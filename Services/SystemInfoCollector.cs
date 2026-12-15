@@ -21,6 +21,8 @@ public sealed class SystemInfoCollector(
 
     public async Task<MonitoringInfo> GetServerInfoAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var hostName = Dns.GetHostName();
         var ip = Dns.GetHostAddresses(hostName).FirstOrDefault(x => x.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)?.ToString() ?? "unknown";
         var os = RuntimeInformation.OSDescription;
@@ -36,6 +38,10 @@ public sealed class SystemInfoCollector(
                 var client = httpClientFactory.CreateClient(nameof(SystemInfoCollector));
                 using var response = await client.GetAsync(targetAddress, cancellationToken);
                 status = (int)response.StatusCode;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch
             {
@@ -84,11 +90,14 @@ public sealed class SystemInfoCollector(
         if (_lastCpuSample is not null)
         {
             var previous = _lastCpuSample.Value;
-            var totalDelta = current.TotalTicks - previous.TotalTicks;
-            var idleDelta = current.IdleTicks - previous.IdleTicks;
-            if (totalDelta > 0)
+            if (current.TotalTicks > previous.TotalTicks && current.IdleTicks >= previous.IdleTicks)
             {
-                usage = (1d - (double)idleDelta / totalDelta) * 100d;
+                var totalDelta = current.TotalTicks - previous.TotalTicks;
+                var idleDelta = current.IdleTicks - previous.IdleTicks;
+                if (idleDelta <= totalDelta)
+                {
+                    usage = (1d - (double)idleDelta / totalDelta) * 100d;
+                }
             }
         }
 

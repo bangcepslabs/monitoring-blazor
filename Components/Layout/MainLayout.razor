@@ -24,7 +24,7 @@
                 </div>
             </div>
             <div class="top-right">
-                <button type="button" class="theme-btn top-action language-toggle" @onclick="ToggleLanguageAsync" aria-label="@Language.T("언어", "Language")" title="@Language.T("언어 전환", "Switch language")">
+                <button type="button" class="theme-btn top-action language-toggle" @onclick="ToggleLanguageAsync" aria-label="@(Language.IsKorean ? Language.T("영어로 전환", "Switch to English") : Language.T("한국어로 전환", "Switch to Korean"))" title="@(Language.IsKorean ? Language.T("영어로 전환", "Switch to English") : Language.T("한국어로 전환", "Switch to Korean"))">
                     <i class="bi bi-translate" aria-hidden="true"></i>
                     @(Language.IsKorean ? "English" : "한국어")
                 </button>

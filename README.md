@@ -119,6 +119,7 @@ docker compose up --build
 `.env`에서 `MSSQL_SA_PASSWORD`와 `MONITOR_AGENT_API_KEY`를 먼저 채우면 최소 구동이 가능합니다.
 SQL Server 포트는 기본적으로 호스트의 `127.0.0.1`에만 공개됩니다. 원격 관리가 필요하면 `.env`의 `MSSQL_BIND_ADDRESS`를 변경하고 호스트 방화벽도 제한하세요. 앱 컨테이너는 Docker 내부 네트워크로 DB에 연결합니다.
 필요하면 `OLLAMA_*`, `SMTP_*`, `EMAIL_*`만 추가로 켭니다.
+이메일 인증·비밀번호 재설정을 사용할 때는 `.env`의 `PUBLIC_BASE_URL`에 실제 HTTPS 공개 origin(예: `https://monitor.example.com`)을 설정하세요. 값이 비어 있거나 잘못되면 Production은 요청 Host를 대신 사용하지 않고 링크 발송을 거부합니다. 이메일 기능을 켜기 전에 주소가 외부에서 접근 가능한 앱 origin인지 확인하세요.
 앱 설정은 `docker-data/app`에 저장되어 컨테이너를 다시 올려도 유지됩니다.
 
 루트 저장소에서 받는 경우에는 submodule도 함께 초기화합니다.
@@ -131,6 +132,7 @@ cd dashboard\monitoring-blazor
 ## Operations checklist
 - 운영 DB 비밀번호와 외부 Webhook/API 토큰은 저장소에 커밋하지 않습니다.
 - 운영에서는 `appsettings.private.json` 대신 환경 변수나 Secret 저장소를 사용하고, Data Protection 키 폴더의 접근을 애플리케이션 계정으로 제한합니다.
+- 이메일 인증·비밀번호 재설정을 운영에서 켤 때는 `Monitoring__PublicBaseUrl`에 실제 HTTPS 공개 origin을 설정합니다. Production은 이 주소가 없으면 요청 Host로 링크를 만들지 않습니다.
 - 운영에서는 `dotnet watch`가 아닌 Release publish 결과물을 사용합니다.
 - 배포 전 `Monitoring:UseHttpsRedirection`, 인증 쿠키, 백업 경로와 로그 저장 경로를 확인합니다.
 - DB 연결 실패 시 `appsettings.private.json` 또는 환경 변수의 SQL 정보를 확인하세요.

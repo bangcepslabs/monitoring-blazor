@@ -30,6 +30,7 @@ services:
       ASPNETCORE_ENVIRONMENT: "Production"
       ASPNETCORE_URLS: "http://+:8080"
       Monitoring__UseHttpsRedirection: "false"
+      Monitoring__PublicBaseUrl: "${PUBLIC_BASE_URL:-}"
       Monitoring__DataDirectory: "/data/appdata"
       Monitoring__Ingest__ApiKey: "${MONITOR_AGENT_API_KEY}"
       ConnectionStrings__MonitoringDb: "Server=db,1433;Database=${MSSQL_DATABASE:-MonitoringDb};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Encrypt=False"

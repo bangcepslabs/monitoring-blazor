@@ -45,6 +45,10 @@ public partial class Home
     private bool IsLoadingSlowQueries { get; set; }
     private bool IsLoadingBlockingQueries { get; set; }
     private bool IsLoadingTopIoQueries { get; set; }
+    private long _slowQueryRequestVersion;
+    private long _blockingQueryRequestVersion;
+    private long _topIoQueryRequestVersion;
+    private bool _isDisposed;
     private List<SlowQueryRow>? SlowQueries { get; set; }
     private List<BlockingQueryRow>? BlockingQueries { get; set; }
     private List<TopIoQueryRow>? TopIoQueries { get; set; }
@@ -515,12 +519,14 @@ public partial class Home
 
         if (CurrentHost != DashboardView && !_hostsByName.ContainsKey(CurrentHost))
         {
+            InvalidateSqlDiagnostics();
             CurrentHost = DashboardView;
         }
     }
 
     private void ShowDashboard()
     {
+        InvalidateSqlDiagnostics();
         CurrentHost = DashboardView;
         SelectedDetailTab = DetailTab.Overview;
         ShowSqlAccessPanel = false;
@@ -559,6 +565,7 @@ public partial class Home
         {
             if (!string.Equals(CurrentHost, host, StringComparison.OrdinalIgnoreCase))
             {
+                InvalidateSqlDiagnostics();
                 Histories.Clear();
                 ChartHistories.Clear();
             }
@@ -761,6 +768,10 @@ public partial class Home
             _ = LoadBlockingQueries();
             _ = LoadTopIoQueries();
         }
+        else
+        {
+            InvalidateSqlDiagnostics();
+        }
 
         return InvokeAsync(StateHasChanged);
     }
@@ -790,7 +801,9 @@ public partial class Home
 
     public async ValueTask DisposeAsync()
     {
+        _isDisposed = true;
         MonitorState.Changed -= OnStateChanged;
+        InvalidateSqlDiagnostics();
         _timerCts?.Cancel();
         _refreshTimer?.Dispose();
         if (_refreshLoopTask is not null)
@@ -811,6 +824,42 @@ public partial class Home
         }
         catch (InvalidOperationException)
         {
+        }
+    }
+
+    private void InvalidateSqlDiagnostics()
+    {
+        Interlocked.Increment(ref _slowQueryRequestVersion);
+        Interlocked.Increment(ref _blockingQueryRequestVersion);
+        Interlocked.Increment(ref _topIoQueryRequestVersion);
+        IsLoadingSlowQueries = false;
+        IsLoadingBlockingQueries = false;
+        IsLoadingTopIoQueries = false;
+        SlowQueries = null;
+        BlockingQueries = null;
+        TopIoQueries = null;
+        SlowQueryError = null;
+        BlockingQueryError = null;
+        TopIoError = null;
+    }
+
+    private bool IsSelectedSqlHost(string hostname) =>
+        string.Equals(SelectedHost?.Info.Hostname, hostname, StringComparison.OrdinalIgnoreCase);
+
+    private async Task RefreshSqlDiagnosticsUiAsync()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (InvalidOperationException)
+        {
+            // Component disposal can race a finishing browser request.
         }
     }
 

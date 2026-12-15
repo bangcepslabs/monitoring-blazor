@@ -74,12 +74,18 @@ public partial class Home
             return;
         }
 
+        var hostname = SelectedHost.Info.Hostname;
+        var requestVersion = Interlocked.Increment(ref _slowQueryRequestVersion);
         IsLoadingSlowQueries = true;
         SlowQueryError = null;
         try
         {
-            var host = SelectedHost.Info.Hostname;
-            var result = await FetchListAsync<SlowQueryRow>($"api/sql/slow-queries?hostname={Uri.EscapeDataString(host)}");
+            var result = await FetchListAsync<SlowQueryRow>($"api/sql/slow-queries?hostname={Uri.EscapeDataString(hostname)}");
+            if (requestVersion != Interlocked.Read(ref _slowQueryRequestVersion) || !IsSelectedSqlHost(hostname))
+            {
+                return;
+            }
+
             if (result.Error is not null)
             {
                 SlowQueryError = result.Error;
@@ -92,7 +98,11 @@ public partial class Home
         }
         finally
         {
-            IsLoadingSlowQueries = false;
+            if (requestVersion == Interlocked.Read(ref _slowQueryRequestVersion))
+            {
+                IsLoadingSlowQueries = false;
+                await RefreshSqlDiagnosticsUiAsync();
+            }
         }
     }
 
@@ -103,12 +113,18 @@ public partial class Home
             return;
         }
 
+        var hostname = SelectedHost.Info.Hostname;
+        var requestVersion = Interlocked.Increment(ref _blockingQueryRequestVersion);
         IsLoadingBlockingQueries = true;
         BlockingQueryError = null;
         try
         {
-            var host = SelectedHost.Info.Hostname;
-            var result = await FetchListAsync<BlockingQueryRow>($"api/sql/blocking-queries?hostname={Uri.EscapeDataString(host)}");
+            var result = await FetchListAsync<BlockingQueryRow>($"api/sql/blocking-queries?hostname={Uri.EscapeDataString(hostname)}");
+            if (requestVersion != Interlocked.Read(ref _blockingQueryRequestVersion) || !IsSelectedSqlHost(hostname))
+            {
+                return;
+            }
+
             if (result.Error is not null)
             {
                 BlockingQueryError = result.Error;
@@ -121,7 +137,11 @@ public partial class Home
         }
         finally
         {
-            IsLoadingBlockingQueries = false;
+            if (requestVersion == Interlocked.Read(ref _blockingQueryRequestVersion))
+            {
+                IsLoadingBlockingQueries = false;
+                await RefreshSqlDiagnosticsUiAsync();
+            }
         }
     }
 
@@ -132,12 +152,18 @@ public partial class Home
             return;
         }
 
+        var hostname = SelectedHost.Info.Hostname;
+        var requestVersion = Interlocked.Increment(ref _topIoQueryRequestVersion);
         IsLoadingTopIoQueries = true;
         TopIoError = null;
         try
         {
-            var host = SelectedHost.Info.Hostname;
-            var result = await FetchListAsync<TopIoQueryRow>($"api/sql/top-io-queries?hostname={Uri.EscapeDataString(host)}");
+            var result = await FetchListAsync<TopIoQueryRow>($"api/sql/top-io-queries?hostname={Uri.EscapeDataString(hostname)}");
+            if (requestVersion != Interlocked.Read(ref _topIoQueryRequestVersion) || !IsSelectedSqlHost(hostname))
+            {
+                return;
+            }
+
             if (result.Error is not null)
             {
                 TopIoError = result.Error;
@@ -150,7 +176,11 @@ public partial class Home
         }
         finally
         {
-            IsLoadingTopIoQueries = false;
+            if (requestVersion == Interlocked.Read(ref _topIoQueryRequestVersion))
+            {
+                IsLoadingTopIoQueries = false;
+                await RefreshSqlDiagnosticsUiAsync();
+            }
         }
     }
 

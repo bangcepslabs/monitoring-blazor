@@ -10,7 +10,15 @@ public partial class DataHealth
     private const int MaxStaleHostsToDisplay = 20;
     private List<DatabaseTableSizeRow> Tables { get; set; } = [];
     private List<ApiMetricSnapshot> ApiMetrics { get; set; } = [];
-    private static readonly string[] WorkerNames = ["server-monitor", "snapshot-persistence", "alert-worker", "alert-persistence"];
+    private static readonly string[] WorkerNames =
+    [
+        "server-monitor",
+        "snapshot-persistence",
+        "alert-worker",
+        "alert-persistence",
+        "alert-delivery",
+        "api-metrics-persistence"
+    ];
     private List<string> StaleHosts { get; set; } = [];
     private int StaleHostCount { get; set; }
     private bool IsLoading { get; set; }
@@ -21,6 +29,17 @@ public partial class DataHealth
     private int AlertDays => Configuration.GetValue("Monitoring:Retention:AlertDays", 90);
     private int LogStatsDays => Configuration.GetValue("Monitoring:Retention:LogIpDailyStatDays", 365);
     private int CleanupMinutes => Configuration.GetValue("Monitoring:Retention:CleanupIntervalMinutes", 60);
+
+    private string GetWorkerLabel(string workerName) => workerName switch
+    {
+        "server-monitor" => Language.T("서버 상태 수집", "Server monitoring"),
+        "snapshot-persistence" => Language.T("스냅샷 저장", "Snapshot persistence"),
+        "alert-worker" => Language.T("알림 처리", "Alert processing"),
+        "alert-persistence" => Language.T("알림 이력 저장", "Alert persistence"),
+        "alert-delivery" => Language.T("알림 전송", "Alert delivery"),
+        "api-metrics-persistence" => Language.T("API 메트릭 저장", "API metrics persistence"),
+        _ => workerName
+    };
 
     protected override Task OnInitializedAsync() => LoadAsync();
 

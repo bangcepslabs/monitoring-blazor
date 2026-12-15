@@ -38,11 +38,12 @@
                             var status = MonitoringHealthState.Get(worker);
                             <div class="col-12 col-md-4">
                                 <div class="border rounded p-3 h-100">
-                                    <div class="fw-semibold">@worker</div>
+                                    <div class="fw-semibold">@GetWorkerLabel(worker)</div>
                                     <div class="small text-secondary">@Language.T("최근 성공:", "Last success:") @(status.LastSuccessUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? Language.T("없음", "Never"))</div>
                                     @if (status.LastFailureUtc is not null)
                                     {
                                         <div class="small text-danger">@Language.T("최근 실패:", "Last failure:") @status.LastFailureUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</div>
+                                        <div class="small text-danger">@Language.T("오류 유형:", "Error type:") @status.LastError</div>
                                     }
                                 </div>
                             </div>

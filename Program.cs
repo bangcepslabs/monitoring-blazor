@@ -141,7 +141,7 @@ builder.Services.AddSingleton<LogAutoImportService>();
 builder.Services.AddSingleton<MonitoringSnapshotQueue>();
 builder.Services.AddSingleton<MonitoringHealthState>();
 builder.Services.AddSingleton<DatabaseInitializationHealthState>();
-builder.Services.AddSingleton(new DatabaseInitializationRetryOptions(TimeSpan.FromSeconds(30)));
+builder.Services.AddSingleton(new DatabaseInitializationRetryOptions(TimeSpan.FromSeconds(10)));
 builder.Services.AddSingleton<IDatabaseInitializationRunner, DatabaseInitializationRunner>();
 builder.Services.AddSingleton<ApiMetricsState>();
 builder.Services.AddSingleton<MonitorStateService>();

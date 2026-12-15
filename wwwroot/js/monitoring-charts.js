@@ -3,6 +3,7 @@ window.monitorCharts = (function () {
   const label = (ko, en) => document.documentElement.lang === "ko" ? ko : en;
   let networkChart, resourceChart;
   let networkCanvas, resourceCanvas;
+  let networkOverlayCleanup = null, resourceOverlayCleanup = null;
   let cpuGaugeCanvas = null, memGaugeCanvas = null, diskGaugeCanvas = null;
 
   // 전체 데이터 (pan용 슬라이딩 윈도우)
@@ -121,11 +122,12 @@ window.monitorCharts = (function () {
   // Blazor가 canvas 이벤트를 가로채므로 canvas 위에 올린 순수 div에서 처리
   function attachOverlayPan(overlayId, getChart, getFull, getView, setView, getWin, isNet) {
     const overlay = document.getElementById(overlayId);
-    if (!overlay) return;
+    if (!overlay) return null;
 
     let startX   = null;
     let startView = null;
     let dragging  = false;
+    let activeDragCleanup = null;
 
     function clearHover() {
       const chart = getChart();
@@ -186,13 +188,15 @@ window.monitorCharts = (function () {
       chart.update("none");
     }
 
-    overlay.addEventListener("pointermove", function (e) {
+    function onPointerMove(e) {
       if (!dragging) showHover(e);
-    });
+    }
 
-    overlay.addEventListener("pointerleave", clearHover);
+    function onPointerLeave() {
+      clearHover();
+    }
 
-    overlay.addEventListener("pointerdown", function (e) {
+    function onPointerDown(e) {
       if ((e.pointerType === "mouse" && e.button !== 0) || !e.isPrimary) return;
       startX    = e.clientX;
       startView = getView();
@@ -229,16 +233,32 @@ window.monitorCharts = (function () {
         document.removeEventListener("pointermove", onMove);
         document.removeEventListener("pointerup", onUp);
         document.removeEventListener("pointercancel", onUp);
+        overlay.removeEventListener("lostpointercapture", onCaptureLost);
+        activeDragCleanup = null;
         if (e2.type === "pointerup" && e.pointerType !== "touch") showHover(e2);
+      }
+
+      function onCaptureLost() {
+        onUp({ pointerId: e.pointerId, type: "lostpointercapture" });
       }
 
       document.addEventListener("pointermove", onMove);
       document.addEventListener("pointerup", onUp);
       document.addEventListener("pointercancel", onUp);
-    });
+      overlay.addEventListener("lostpointercapture", onCaptureLost, { once: true });
+      activeDragCleanup = () => {
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onUp);
+        overlay.removeEventListener("lostpointercapture", onCaptureLost);
+        try { overlay.releasePointerCapture?.(e.pointerId); } catch { /* Capture may already be released. */ }
+        overlay.style.cursor = "grab";
+        dragging = false;
+      };
+    }
 
     // 스크롤 zoom (윈도우 크기 조절)
-    overlay.addEventListener("wheel", function (e) {
+    function onWheel(e) {
       e.preventDefault();
       const chart = getChart();
       if (!chart) return;
@@ -258,7 +278,20 @@ window.monitorCharts = (function () {
       else       { resWin = newWin; resView = newStart; }
 
       renderSlice(chart, full, newStart, newWin, isNet);
-    }, { passive: false });
+    }
+
+    overlay.addEventListener("pointermove", onPointerMove);
+    overlay.addEventListener("pointerleave", onPointerLeave);
+    overlay.addEventListener("pointerdown", onPointerDown);
+    overlay.addEventListener("wheel", onWheel, { passive: false });
+
+    return function cleanupOverlayPan() {
+      activeDragCleanup?.();
+      overlay.removeEventListener("pointermove", onPointerMove);
+      overlay.removeEventListener("pointerleave", onPointerLeave);
+      overlay.removeEventListener("pointerdown", onPointerDown);
+      overlay.removeEventListener("wheel", onWheel);
+    };
   }
 
   // ── 라인 차트 생성 ────────────────────────────────────────────
@@ -355,6 +388,9 @@ window.monitorCharts = (function () {
   // ── public API ───────────────────────────────────────────────
   return {
     dispose: function () {
+      networkOverlayCleanup?.();
+      resourceOverlayCleanup?.();
+      networkOverlayCleanup = resourceOverlayCleanup = null;
       for (const chart of [networkChart, resourceChart, cpuGauge, memoryGauge, diskGauge]) {
         chart?.destroy();
       }
@@ -375,15 +411,17 @@ window.monitorCharts = (function () {
       if (!nc || !rc) return false;
 
       if (!networkChart  || networkCanvas  !== nc) {
+        networkOverlayCleanup?.();
         initNetworkChart(nc);
-        attachOverlayPan("networkChartOverlay",
+        networkOverlayCleanup = attachOverlayPan("networkChartOverlay",
           () => networkChart, () => netFull,
           () => netView, v => { netView = v; },
           () => netWin, true);
       }
       if (!resourceChart || resourceCanvas !== rc) {
+        resourceOverlayCleanup?.();
         initResourceChart(rc);
-        attachOverlayPan("resourceChartOverlay",
+        resourceOverlayCleanup = attachOverlayPan("resourceChartOverlay",
           () => resourceChart, () => resFull,
           () => resView, v => { resView = v; },
           () => resWin, false);

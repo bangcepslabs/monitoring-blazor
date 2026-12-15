@@ -312,17 +312,30 @@ app.Use(async (context, next) =>
     finally
     {
         stopwatch.Stop();
-        app.Logger.LogInformation(
-            "API request {Method} {Path} completed with {StatusCode} in {ElapsedMs} ms. TraceId={TraceId}",
-            context.Request.Method,
-            metricPath,
-            context.Response.StatusCode,
-            stopwatch.Elapsed.TotalMilliseconds,
-            context.TraceIdentifier);
-        if (context.Request.Path.StartsWithSegments("/api"))
+        var elapsedMs = stopwatch.Elapsed.TotalMilliseconds;
+        var statusCode = context.Response.StatusCode;
+        if (statusCode >= StatusCodes.Status500InternalServerError)
         {
-            context.RequestServices.GetRequiredService<ApiMetricsState>().Record(metricPath, context.Response.StatusCode, stopwatch.Elapsed.TotalMilliseconds);
+            app.Logger.LogError(
+                "API request {Method} {Path} completed with {StatusCode} in {ElapsedMs} ms. TraceId={TraceId}",
+                context.Request.Method,
+                metricPath,
+                statusCode,
+                elapsedMs,
+                context.TraceIdentifier);
         }
+        else
+        {
+            app.Logger.LogDebug(
+                "API request {Method} {Path} completed with {StatusCode} in {ElapsedMs} ms. TraceId={TraceId}",
+                context.Request.Method,
+                metricPath,
+                statusCode,
+                elapsedMs,
+                context.TraceIdentifier);
+        }
+
+        context.RequestServices.GetRequiredService<ApiMetricsState>().Record(metricPath, statusCode, elapsedMs);
     }
 });
 app.Use(async (context, next) =>

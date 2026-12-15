@@ -8,22 +8,34 @@ public sealed class OllamaAnalysisStore(
     ILogger<OllamaAnalysisStore> logger)
 {
     private const string LatestFileName = "iis-analysis-latest.json";
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
 
     public async Task SaveAsync(OllamaAnalysisEntry entry, CancellationToken ct)
     {
         try
         {
-            var folder = ResolveFolder();
-            Directory.CreateDirectory(folder);
+            await _saveLock.WaitAsync(ct);
+            try
+            {
+                var folder = ResolveFolder();
+                Directory.CreateDirectory(folder);
 
-            var timestamp = entry.TimestampUtc == default ? DateTime.UtcNow : entry.TimestampUtc;
-            var datedFile = $"iis-analysis-{timestamp:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.json";
-            var latestPath = Path.Combine(folder, LatestFileName);
-            var datedPath = Path.Combine(folder, datedFile);
+                var timestamp = entry.TimestampUtc == default ? DateTime.UtcNow : entry.TimestampUtc;
+                var datedFile = $"iis-analysis-{timestamp:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.json";
+                var latestPath = Path.Combine(folder, LatestFileName);
+                var datedPath = Path.Combine(folder, datedFile);
 
-            var json = JsonSerializer.Serialize(entry, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(datedPath, json, ct);
-            await File.WriteAllTextAsync(latestPath, json, ct);
+                var json = JsonSerializer.Serialize(entry, new JsonSerializerOptions { WriteIndented = true });
+                await WriteAtomicallyAsync(datedPath, json, ct);
+                if (ShouldReplaceLatest(latestPath, timestamp))
+                {
+                    await WriteAtomicallyAsync(latestPath, json, ct);
+                }
+            }
+            finally
+            {
+                _saveLock.Release();
+            }
         }
         catch (Exception ex)
         {
@@ -144,6 +156,41 @@ public sealed class OllamaAnalysisStore(
         new DirectoryInfo(folder)
             .EnumerateFiles("iis-analysis-*.json", SearchOption.TopDirectoryOnly)
             .Where(file => !string.Equals(file.Name, LatestFileName, StringComparison.OrdinalIgnoreCase));
+
+    private static bool ShouldReplaceLatest(string latestPath, DateTime candidateTimestamp)
+    {
+        if (!File.Exists(latestPath))
+        {
+            return true;
+        }
+
+        try
+        {
+            var existing = JsonSerializer.Deserialize<OllamaAnalysisEntry>(File.ReadAllText(latestPath));
+            return existing is null || existing.TimestampUtc <= candidateTimestamp;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private static async Task WriteAtomicallyAsync(string path, string contents, CancellationToken ct)
+    {
+        var temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temporaryPath, contents, ct);
+            File.Move(temporaryPath, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                File.Delete(temporaryPath);
+            }
+        }
+    }
 
     private string ResolveFolder()
     {

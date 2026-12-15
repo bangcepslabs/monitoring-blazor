@@ -34,6 +34,22 @@ public sealed class OllamaAnalysisStoreTests
         Assert.Contains("second result", recentResponses);
     }
 
+    [Fact]
+    public async Task SaveAsync_OlderEntryDoesNotReplaceLatestResult()
+    {
+        await using var fixture = await AnalysisStoreFixture.CreateAsync();
+        var newerTimestamp = new DateTime(2026, 12, 15, 12, 0, 1, DateTimeKind.Utc);
+        var olderTimestamp = newerTimestamp.AddSeconds(-1);
+        await fixture.Store.SaveAsync(CreateEntry("newer result", newerTimestamp), CancellationToken.None);
+
+        await fixture.Store.SaveAsync(CreateEntry("older result", olderTimestamp), CancellationToken.None);
+
+        var latest = fixture.Store.LoadLatest();
+        Assert.NotNull(latest);
+        Assert.Equal("newer result", latest.Response);
+        Assert.Equal(newerTimestamp, latest.TimestampUtc);
+    }
+
     private static OllamaAnalysisEntry CreateEntry(string response, DateTime timestamp) => new()
     {
         TimestampUtc = timestamp,

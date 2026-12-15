@@ -7,7 +7,7 @@
 <CascadingValue Name="UiLanguage" Value="Language.Code">
 <a class="skip-link" href="#main-content">@Language.T("본문으로 건너뛰기", "Skip to content")</a>
 
-<div class="page @(SidebarCollapsed ? "sidebar-collapsed" : string.Empty)" @onkeydown="HandleSidebarKeyDown">
+<div class="page @(SidebarCollapsed ? "sidebar-collapsed" : string.Empty) @(MobileSidebarOpen ? "mobile-sidebar-open" : string.Empty)" @onkeydown="HandleSidebarKeyDown">
     <div class="sidebar @(MobileSidebarOpen ? "open" : string.Empty)" id="sidebar">
         <NavMenu />
     </div>

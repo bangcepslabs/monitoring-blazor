@@ -23,15 +23,6 @@ main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
     .top-action i { font-size: .95rem; }
 }
 @media (max-width: 800px) {
-    .sidebar, .page.sidebar-collapsed .sidebar { width: 64px; transform: none; }
-    .top-row { min-height: 60px; padding: .6rem .75rem; gap: .3rem; }
-    .top-kicker, .desktop-sidebar-toggle { display: none; }
-    .top-title { font-size: .8rem; }
-    .top-right { gap: .15rem; }
-    .content { padding: 1rem; }
-    .footer { padding: 1rem; }
-}
-@media (max-width: 600px) {
     .sidebar, .page.sidebar-collapsed .sidebar {
         position: fixed;
         top: 0;
@@ -45,7 +36,19 @@ main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
         width: 240px;
         transform: translateX(0);
     }
+    .top-row { min-height: 60px; padding: .6rem .75rem; gap: .3rem; }
+    .top-kicker, .desktop-sidebar-toggle { display: none; }
     .mobile-sidebar-toggle { display: inline-flex; }
+    .top-title { font-size: .8rem; }
+    .top-right { gap: .15rem; }
+    .content { padding: 1rem; }
+    .footer { padding: 1rem; }
+    .page.mobile-sidebar-open.sidebar-collapsed .sidebar ::deep .brand-copy,
+    .page.mobile-sidebar-open.sidebar-collapsed .sidebar ::deep .menu-title,
+    .page.mobile-sidebar-open.sidebar-collapsed .sidebar ::deep .nav-text,
+    .page.mobile-sidebar-open.sidebar-collapsed .sidebar ::deep .workspace-card { display: block; }
+    .page.mobile-sidebar-open.sidebar-collapsed .sidebar ::deep .brand { justify-content: flex-start; padding-inline: .55rem; }
+    .page.mobile-sidebar-open.sidebar-collapsed .sidebar ::deep .menu-link { justify-content: flex-start; padding: .5rem .65rem; }
     .mobile-sidebar-backdrop {
         position: fixed;
         inset: 0;

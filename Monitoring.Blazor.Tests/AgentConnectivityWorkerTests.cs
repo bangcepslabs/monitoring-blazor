@@ -10,16 +10,52 @@ namespace Monitoring.Blazor.Tests;
 public sealed class AgentConnectivityWorkerTests
 {
     [Fact]
-    public async Task HandleOfflineAsync_AlertsDuringDatabaseFailureAndRetriesSuppressionWithoutDuplicateAlert()
+    public async Task HandleOfflineAsync_KeepsAlertFlowingAndDefersSuppressionUntilInitializationCompletes()
     {
         var dbFactory = new FailFirstContextFactory();
         var dispatcher = new AlertDispatcher(NullLogger<AlertDispatcher>.Instance);
+        var databaseInitializationHealth = new DatabaseInitializationHealthState();
         var worker = new AgentConnectivityWorker(
             monitorState: null!,
             dispatcher,
             new AlertSuppressor(dbFactory),
             new ConfigurationBuilder().Build(),
-            new DatabaseInitializationHealthState(),
+            databaseInitializationHealth,
+            NullLogger<AgentConnectivityWorker>.Instance);
+        var host = new HostState
+        {
+            Info = new MonitoringInfo { Hostname = "node-1", Ip = "10.0.0.1", Os = "Linux" },
+            IsOnline = false
+        };
+
+        await worker.HandleOfflineAsync(host, 15, CancellationToken.None);
+
+        Assert.Equal(1, dispatcher.QueuedCount);
+        Assert.Equal(0, dbFactory.CreationAttempts);
+
+        databaseInitializationHealth.MarkSucceeded();
+        await worker.HandleOfflineAsync(host, 15, CancellationToken.None);
+        await worker.HandleOfflineAsync(host, 15, CancellationToken.None);
+
+        Assert.Equal(2, dbFactory.CreationAttempts);
+        Assert.Equal(1, dispatcher.QueuedCount);
+        await using var db = await dbFactory.CreateDbContextAsync();
+        Assert.Single(await db.AlertSuppressions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task HandleOfflineAsync_AlertsDuringDatabaseFailureAndRetriesSuppressionWithoutDuplicateAlert()
+    {
+        var dbFactory = new FailFirstContextFactory();
+        var dispatcher = new AlertDispatcher(NullLogger<AlertDispatcher>.Instance);
+        var databaseInitializationHealth = new DatabaseInitializationHealthState();
+        databaseInitializationHealth.MarkSucceeded();
+        var worker = new AgentConnectivityWorker(
+            monitorState: null!,
+            dispatcher,
+            new AlertSuppressor(dbFactory),
+            new ConfigurationBuilder().Build(),
+            databaseInitializationHealth,
             NullLogger<AgentConnectivityWorker>.Instance);
         var host = new HostState
         {

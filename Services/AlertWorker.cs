@@ -5,12 +5,10 @@ public sealed class AlertWorker(
     IAlertNotificationSender notificationSender,
     AlertPersistenceService persistenceService,
     ILogger<AlertWorker> logger,
-    MonitoringHealthState healthState,
-    DatabaseInitializationHealthState databaseInitializationHealth) : BackgroundService
+    MonitoringHealthState healthState) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
         await foreach (var message in dispatcher.Reader.ReadAllAsync(stoppingToken))
         {
             try

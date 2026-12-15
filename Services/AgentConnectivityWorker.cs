@@ -15,7 +15,6 @@ public sealed class AgentConnectivityWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
         var thresholdSeconds = Math.Max(15, configuration.GetValue("Monitoring:Ingest:OfflineThresholdSeconds", 15));
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(10, thresholdSeconds)));
         while (await timer.WaitForNextTickAsync(stoppingToken))
@@ -47,7 +46,7 @@ public sealed class AgentConnectivityWorker(
 
     internal async Task HandleOfflineAsync(HostState host, int thresholdSeconds, CancellationToken ct)
     {
-        if (!_persistedOfflineSuppressions.Contains(host.Info.Hostname))
+        if (!_persistedOfflineSuppressions.Contains(host.Info.Hostname) && databaseInitializationHealth.IsReady)
         {
             try
             {

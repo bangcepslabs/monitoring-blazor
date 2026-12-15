@@ -20,5 +20,11 @@ window.themeManager = (function () {
   }
 
   init();
+  document.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("[data-theme-toggle]")) {
+      toggle();
+    }
+  });
+
   return { toggle, apply, init };
 })();

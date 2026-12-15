@@ -5,7 +5,7 @@
 <div class="login-layout">
     <div class="auth-preferences">
         <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ToggleLanguageAsync" aria-label="@Language.T("영어로 전환", "Switch to Korean")">@(Language.IsKorean ? "English" : "한국어")</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="themeManager.toggle()" aria-label="@Language.T("테마 전환", "Toggle theme")"><i class="bi bi-circle-half" aria-hidden="true"></i></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-theme-toggle aria-label="@Language.T("테마 전환", "Toggle theme")"><i class="bi bi-circle-half" aria-hidden="true"></i></button>
     </div>
     <CascadingValue Name="UiLanguage" Value="Language.Code">
         @if (_languageReady)

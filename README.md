@@ -47,6 +47,7 @@ node --test $jsTests
 Health endpoints:
 - `GET /health/live` checks that the process is running.
 - `GET /health/ready` checks database connectivity and current monitoring state.
+- The public readiness response contains only its status. An administrator session also gets `processId` and `processStartedUtc` to compare the responding process with the process listening on port 8050.
 
 ## Local Run
 - `appsettings.private.json`에 로컬 DB 값을 넣으면 됩니다.

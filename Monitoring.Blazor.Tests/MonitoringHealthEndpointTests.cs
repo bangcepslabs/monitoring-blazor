@@ -92,6 +92,8 @@ public sealed class MonitoringHealthEndpointTests
         Assert.Equal("ready", body.RootElement.GetProperty("status").GetString());
         Assert.True(body.RootElement.GetProperty("emailLinksEnabled").GetBoolean());
         Assert.True(body.RootElement.GetProperty("emailLinkOriginReady").GetBoolean());
+        Assert.Equal(Environment.ProcessId, body.RootElement.GetProperty("processId").GetInt32());
+        Assert.True(body.RootElement.GetProperty("processStartedUtc").GetDateTimeOffset() <= DateTimeOffset.UtcNow);
     }
 
     private static void AssertMinimalPublicReadiness(JsonElement body, string expectedStatus)

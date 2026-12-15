@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 
 namespace Monitoring.Blazor.Services;
@@ -6,6 +7,10 @@ public static class MonitoringHealthEndpointExtensions
 {
     public static WebApplication MapMonitoringHealthEndpoints(this WebApplication app)
     {
+        using var process = Process.GetCurrentProcess();
+        var processId = process.Id;
+        var processStartedUtc = new DateTimeOffset(process.StartTime.ToUniversalTime());
+
         app.MapGet("/health", () => Results.Ok(new { status = "ok", check = "live" }));
         app.MapGet("/health/live", () => Results.Ok(new { status = "ok", check = "live" }));
         app.MapGet("/health/ready", async (
@@ -59,6 +64,8 @@ public static class MonitoringHealthEndpointExtensions
                     return Results.Json(new
                     {
                         status = "not_ready",
+                        processId,
+                        processStartedUtc,
                         database = databaseReady,
                         databaseInitialized,
                         databaseInitializationFailure = databaseInitializationHealth.FailureType,
@@ -79,6 +86,8 @@ public static class MonitoringHealthEndpointExtensions
                 return Results.Ok(new
                 {
                     status = "ready",
+                    processId,
+                    processStartedUtc,
                     database = true,
                     databaseInitialized = true,
                     databaseInitializationFailure = (string?)null,
@@ -104,6 +113,8 @@ public static class MonitoringHealthEndpointExtensions
                     new
                     {
                         status = "not_ready",
+                        processId,
+                        processStartedUtc,
                         database = false,
                         databaseInitialized = databaseInitializationHealth.IsReady,
                         databaseInitializationFailure = databaseInitializationHealth.FailureType,

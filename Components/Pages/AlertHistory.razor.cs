@@ -54,7 +54,7 @@ public partial class AlertHistory : IDisposable
         get => _hostFilter;
         set
         {
-            _hostFilter = value;
+            _hostFilter = value.Trim();
             _currentPage = 1;
             QueueFilterUpdate();
         }
@@ -114,8 +114,6 @@ public partial class AlertHistory : IDisposable
             QueueFilterUpdate();
         }
     }
-
-    private IEnumerable<string> Hosts => _alerts.Select(x => x.Hostname).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x);
 
     private List<AlertMessage> FilteredAlerts => _alerts;
 

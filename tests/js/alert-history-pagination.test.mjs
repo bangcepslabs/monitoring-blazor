@@ -9,3 +9,12 @@ test('alert history result range reports the database total instead of the curre
   assert.match(markup, /of \{TotalAlertCount\} alerts/);
   assert.doesNotMatch(markup, /FilteredAlerts\.Count/);
 });
+
+test('alert history host filter accepts arbitrary host names without page-derived options', () => {
+  const hostFilterInput = markup.match(/<input\b[^>]*@bind="HostFilter"[^>]*>/)?.[0];
+
+  assert.ok(hostFilterInput, 'host filter should be a searchable text input');
+  assert.match(hostFilterInput, /aria-label=/);
+  assert.match(hostFilterInput, /@bind:event="oninput"/);
+  assert.doesNotMatch(markup, /<select\b[^>]*@bind="HostFilter"/);
+});

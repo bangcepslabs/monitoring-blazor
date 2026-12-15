@@ -66,34 +66,7 @@ public sealed class OllamaAnalysisStore(
                 }
             }
 
-            if (!Directory.Exists(folder))
-            {
-                return null;
-            }
-
-            var latestFile = EnumerateHistoryFiles(folder)
-                .OrderByDescending(x => x.LastWriteTimeUtc)
-                .FirstOrDefault(file =>
-                {
-                    try
-                    {
-                        var content = File.ReadAllText(file.FullName);
-                        var entry = JsonSerializer.Deserialize<OllamaAnalysisEntry>(content);
-                        return entry is not null && !IsIgnorableResponse(entry.Response);
-                    }
-                    catch
-                    {
-                        return false;
-                    }
-                });
-
-            if (latestFile is null)
-            {
-                return null;
-            }
-
-            var fallbackJson = File.ReadAllText(latestFile.FullName);
-            return JsonSerializer.Deserialize<OllamaAnalysisEntry>(fallbackJson);
+            return LoadRecent(1).FirstOrDefault();
         }
         catch (Exception ex)
         {
@@ -113,29 +86,55 @@ public sealed class OllamaAnalysisStore(
                 return [];
             }
 
-            var recent = new List<OllamaAnalysisEntry>(take);
-            foreach (var file in EnumerateHistoryFiles(folder).OrderByDescending(x => x.LastWriteTimeUtc))
+            var recent = new List<(DateTime LastWriteUtc, OllamaAnalysisEntry Entry)>(take);
+            var inspectedPaths = new HashSet<string>(StringComparer.Ordinal);
+            var candidateLimit = take;
+            while (true)
             {
-                try
+                var candidates = GetNewestHistoryFiles(folder, candidateLimit, out var totalFileCount);
+                foreach (var file in candidates)
                 {
-                    var json = File.ReadAllText(file.FullName);
-                    var entry = JsonSerializer.Deserialize<OllamaAnalysisEntry>(json);
-                    if (entry is not null && !IsIgnorableResponse(entry.Response))
+                    if (!inspectedPaths.Add(file.FullName))
                     {
-                        recent.Add(entry);
-                        if (recent.Count == take)
+                        continue;
+                    }
+
+                    try
+                    {
+                        var json = File.ReadAllText(file.FullName);
+                        var entry = JsonSerializer.Deserialize<OllamaAnalysisEntry>(json);
+                        if (entry is not null && !IsIgnorableResponse(entry.Response))
                         {
-                            break;
+                            recent.Add((file.LastWriteTimeUtc, entry));
+                            if (recent.Count == take)
+                            {
+                                return recent
+                                    .OrderByDescending(item => item.LastWriteUtc)
+                                    .Select(item => item.Entry)
+                                    .ToArray();
+                            }
                         }
                     }
+                    catch
+                    {
+                        // Skip malformed history entries and continue to older results.
+                    }
                 }
-                catch
+
+                if (candidates.Count >= totalFileCount)
                 {
-                    // Skip malformed history entries and continue to older results.
+                    break;
                 }
+
+                candidateLimit = candidateLimit > totalFileCount / 2
+                    ? totalFileCount
+                    : candidateLimit * 2;
             }
 
-            return recent;
+            return recent
+                .OrderByDescending(item => item.LastWriteUtc)
+                .Select(item => item.Entry)
+                .ToArray();
         }
         catch (Exception ex)
         {
@@ -169,6 +168,31 @@ public sealed class OllamaAnalysisStore(
         new DirectoryInfo(folder)
             .EnumerateFiles("iis-analysis-*.json", SearchOption.TopDirectoryOnly)
             .Where(file => !string.Equals(file.Name, LatestFileName, StringComparison.OrdinalIgnoreCase));
+
+    private static List<FileInfo> GetNewestHistoryFiles(string folder, int maximumCount, out int totalFileCount)
+    {
+        var candidates = new PriorityQueue<FileInfo, DateTime>();
+        totalFileCount = 0;
+        foreach (var file in EnumerateHistoryFiles(folder))
+        {
+            totalFileCount++;
+            var lastWriteUtc = file.LastWriteTimeUtc;
+            if (candidates.Count < maximumCount)
+            {
+                candidates.Enqueue(file, lastWriteUtc);
+            }
+            else if (candidates.TryPeek(out _, out var oldestPriority) && lastWriteUtc > oldestPriority)
+            {
+                candidates.Dequeue();
+                candidates.Enqueue(file, lastWriteUtc);
+            }
+        }
+
+        return candidates.UnorderedItems
+            .OrderByDescending(item => item.Priority)
+            .Select(item => item.Element)
+            .ToList();
+    }
 
     private static bool ShouldReplaceLatest(string latestPath, DateTime candidateTimestamp)
     {

@@ -85,6 +85,29 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         Assert.Equal("testuser", member.UserName);
         Assert.True(result.Succeeded);
         Assert.Equal("testuser", result.Member?.UserName);
+        Assert.IsType<MemberSignInIdentity>(result.Member);
+        Assert.DoesNotContain(nameof(MemberEntity.PasswordHash), typeof(MemberSignInIdentity).GetProperties().Select(property => property.Name));
+        Assert.DoesNotContain(nameof(MemberEntity.TwoFactorSecret), typeof(MemberSignInIdentity).GetProperties().Select(property => property.Name));
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_ReturnsTwoFactorFlagWithoutReturningCredentialSecrets()
+    {
+        var member = await _members.RegisterMemberAsync("two-factor-summary", "Two Factor Summary", "Strong!Password123");
+        await using (var db = await _dbFactory.CreateDbContextAsync())
+        {
+            var storedMember = await db.Members.SingleAsync(item => item.Id == member.Id);
+            storedMember.TwoFactorEnabled = true;
+            storedMember.TwoFactorSecret = "private-totp-secret";
+            await db.SaveChangesAsync();
+        }
+
+        var result = await _auth.AuthenticateAsync(member.UserName, "Strong!Password123");
+
+        Assert.True(result.Succeeded);
+        Assert.True(result.Member?.TwoFactorEnabled);
+        Assert.DoesNotContain(nameof(MemberEntity.PasswordHash), typeof(MemberSignInIdentity).GetProperties().Select(property => property.Name));
+        Assert.DoesNotContain(nameof(MemberEntity.TwoFactorSecret), typeof(MemberSignInIdentity).GetProperties().Select(property => property.Name));
     }
 
     [Fact]

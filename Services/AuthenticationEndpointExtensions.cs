@@ -60,13 +60,8 @@ public static class AuthenticationEndpointExtensions
                 return Results.Redirect($"/two-factor?returnUrl={Uri.EscapeDataString(returnUrl)}");
             }
 
-            var memberIdentity = new MemberSignInIdentity(
-                loginResult.Member.Id,
-                loginResult.Member.UserName,
-                loginResult.Member.DisplayName,
-                loginResult.Member.Role);
-            var sessionId = await memberSessions.CreateSessionAsync(memberIdentity.Id, rememberMe, ct);
-            await SignInMemberAsync(context, memberIdentity, rememberMe, sessionId);
+            var sessionId = await memberSessions.CreateSessionAsync(loginResult.Member.Id, rememberMe, ct);
+            await SignInMemberAsync(context, loginResult.Member, rememberMe, sessionId);
             await memberAuth.UpdateLastLoginUtcAsync(loginResult.Member.Id, DateTime.UtcNow, ct);
             await WriteMemberAuditAsync(dbFactory, loginResult.Member.UserName, loginResult.Member.UserName, "login", true, rememberMe ? "remember me" : "session", ct);
             return Results.Redirect(returnUrl);

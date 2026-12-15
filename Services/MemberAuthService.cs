@@ -7,7 +7,7 @@ namespace Monitoring.Blazor.Services;
 
 public sealed record LoginResult(
     bool Succeeded,
-    MemberEntity? Member,
+    MemberSignInIdentity? Member,
     string? ErrorCode,
     string? ErrorMessage,
     bool IsLocked);
@@ -22,7 +22,7 @@ public sealed record MemberAccountSummary(
     bool TwoFactorEnabled,
     DateTime? TwoFactorEnabledUtc);
 
-public sealed record MemberSignInIdentity(long Id, string UserName, string DisplayName, string Role);
+public sealed record MemberSignInIdentity(long Id, string UserName, string DisplayName, string Role, bool TwoFactorEnabled);
 
 public sealed class MemberAuthService(
     IDbContextFactory<MonitoringDbContext> dbFactory,
@@ -135,7 +135,12 @@ public sealed class MemberAuthService(
         }
 
         await WriteLoginAttemptAsync(db, member.UserName, member.Id, true, "ok", requestIp, requestUserAgent, ct);
-        return new LoginResult(true, member, null, null, false);
+        return new LoginResult(
+            true,
+            new MemberSignInIdentity(member.Id, member.UserName, member.DisplayName, member.Role, member.TwoFactorEnabled),
+            null,
+            null,
+            false);
     }
 
     public async Task<bool> RequiresTwoFactorAsync(string userName, CancellationToken ct = default)
@@ -173,7 +178,8 @@ public sealed class MemberAuthService(
                 member.Id,
                 member.UserName,
                 member.DisplayName,
-                member.Role))
+                member.Role,
+                member.TwoFactorEnabled))
             .FirstOrDefaultAsync(ct);
     }
 

@@ -14,6 +14,9 @@ public sealed class ApiAccessPolicyTests
     [InlineData("/api/runtime/ollama")]
     [InlineData("/api/runtime/log-analysis-rules")]
     [InlineData("/api/alerts/settings")]
+    [InlineData("/api/alerts/mute")]
+    [InlineData("/api/alerts/ack")]
+    [InlineData("/api/alerts/unmute")]
     [InlineData("/api/log-export/run")]
     [InlineData("/api/admin/data-health/cleanup")]
     [InlineData("/api/reports/dashboard")]
@@ -34,9 +37,6 @@ public sealed class ApiAccessPolicyTests
     [Theory]
     [InlineData("/api/alerts/history")]
     [InlineData("/api/alerts/suppressions")]
-    [InlineData("/api/alerts/mute")]
-    [InlineData("/api/alerts/ack")]
-    [InlineData("/api/alerts/unmute")]
     public void RequiresAdmin_DoesNotProtectOperationalAlertRoutes(string path)
     {
         Assert.False(ApiAccessPolicy.RequiresAdmin(new PathString(path)));

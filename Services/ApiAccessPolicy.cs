@@ -10,6 +10,9 @@ public static class ApiAccessPolicy
     public static bool RequiresAdmin(PathString path) =>
         path.StartsWithSegments("/api/admin")
         || path.StartsWithSegments("/api/reports")
+        || path.Equals("/api/alerts/mute")
+        || path.Equals("/api/alerts/ack")
+        || path.Equals("/api/alerts/unmute")
         || path.StartsWithSegments("/api/alerts/settings")
         || path.StartsWithSegments("/api/settings")
         || path.StartsWithSegments("/api/security")

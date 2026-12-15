@@ -326,3 +326,4 @@
 - 현재 로컬 `appsettings.json`에는 비밀이 아닌 기본값 외에 실제 Dooray API 토큰도 들어 있어 파일 전체를 Docker context에서 제외했습니다. 이미지에는 저장소의 깨끗한 기본 설정에서 비밀번호·토큰·Webhook·SQL target 값을 비운 `appsettings.Docker.json`만 `appsettings.json` 이름으로 복사하도록 바꿨습니다. 사용자 로컬 설정은 이미지에 들어가지 않습니다.
 - Production 환경에서 로드되는 `appsettings.Production.json`도 Docker context에서 제외했습니다. Docker 전용 기본 설정과 Compose 환경변수만 런타임 설정에 사용해 호스트별 SQL target·향후 추가될 비밀값이 이미지에 묻어들지 않도록 했습니다.
 - 로컬 개발의 두 launch profile이 모든 네트워크 인터페이스(`0.0.0.0`)에 웹앱을 공개하던 설정을 loopback(`127.0.0.1`)으로 좁혔습니다. README의 기본 접속 주소와 일치시키고 같은 네트워크의 다른 장치에서 개발 앱에 접근할 수 있던 노출을 줄였습니다.
+- SQL Server 스키마 마이그레이션 뒤 EF Core의 모든 키 엔터티 테이블·컬럼이 실제 DB에 존재하는지 대조하는 통합 검증을 추가했습니다. 누락 컬럼·테이블이 배포 전에 회귀 테스트에서 드러나도록 했고, SQL Server 통합 테스트 13/13 및 포맷 검증을 통과했습니다. 사용자 확인으로 로그인도 정상 동작합니다.

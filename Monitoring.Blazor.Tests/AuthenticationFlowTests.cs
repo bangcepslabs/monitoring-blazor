@@ -185,8 +185,31 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => _members.SetMemberActiveAsync(admin.Id, false));
 
-        var storedAdmin = await _auth.GetMemberByIdAsync(admin.Id);
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var storedAdmin = await db.Members.AsNoTracking().SingleAsync(item => item.Id == admin.Id);
         Assert.True(storedAdmin?.IsActive);
+    }
+
+    [Fact]
+    public async Task GetSignInIdentityAsync_ExcludesCredentialAndSecondFactorSecrets()
+    {
+        var member = await _members.RegisterMemberAsync("signin-summary", "Sign In Summary", "Strong!Password123");
+        await using (var db = await _dbFactory.CreateDbContextAsync())
+        {
+            var storedMember = await db.Members.SingleAsync(item => item.Id == member.Id);
+            storedMember.TwoFactorSecret = "private-totp-secret";
+            await db.SaveChangesAsync();
+        }
+
+        var identity = Assert.IsType<MemberSignInIdentity>(await _auth.GetSignInIdentityAsync(member.Id));
+        var returnedProperties = identity.GetType().GetProperties().Select(property => property.Name).ToArray();
+
+        Assert.Equal(member.Id, identity.Id);
+        Assert.Equal(member.UserName, identity.UserName);
+        Assert.Equal(member.DisplayName, identity.DisplayName);
+        Assert.DoesNotContain(nameof(MemberEntity.PasswordHash), returnedProperties);
+        Assert.DoesNotContain(nameof(MemberEntity.TwoFactorSecret), returnedProperties);
+        Assert.DoesNotContain(nameof(MemberEntity.LastTwoFactorTimeStep), returnedProperties);
     }
 
     [Fact]
@@ -194,7 +217,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     {
         var member = await _members.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");
 
-        var token = await _sessions.CreateSessionAsync(member, rememberMe: false);
+        var token = await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var session = await db.MemberSessions.SingleAsync();
@@ -206,8 +229,8 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     public async Task GetActiveSessionsAsync_IdentifiesCurrentSession()
     {
         var member = await _members.RegisterMemberAsync("session-list-user", "Session List User", "Strong!Password123");
-        var currentToken = await _sessions.CreateSessionAsync(member, rememberMe: false);
-        await _sessions.CreateSessionAsync(member, rememberMe: false);
+        var currentToken = await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
+        await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
 
         var sessions = await _sessions.GetActiveSessionsAsync(member.Id, currentToken);
 
@@ -221,9 +244,9 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     public async Task GetActiveSessionsAsync_PaginatesAndClampsPage()
     {
         var member = await _members.RegisterMemberAsync("session-page-user", "Session Page User", "Strong!Password123");
-        await _sessions.CreateSessionAsync(member, rememberMe: false);
-        await _sessions.CreateSessionAsync(member, rememberMe: false);
-        var currentToken = await _sessions.CreateSessionAsync(member, rememberMe: false);
+        await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
+        await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
+        var currentToken = await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
 
         var page = await _sessions.GetActiveSessionsAsync(member.Id, currentToken, page: 99, pageSize: 1);
 
@@ -236,9 +259,9 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     public async Task RevokeOtherSessionsAsync_KeepsCurrentSessionActive()
     {
         var member = await _members.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");
-        var currentToken = await _sessions.CreateSessionAsync(member, rememberMe: false);
-        await _sessions.CreateSessionAsync(member, rememberMe: false);
-        await _sessions.CreateSessionAsync(member, rememberMe: false);
+        var currentToken = await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
+        await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
+        await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
 
         await _sessions.RevokeOtherSessionsAsync(member.Id, currentToken);
 
@@ -253,8 +276,8 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     public async Task RevokeAllSessionsAsync_UpdatesOnlyActiveUnexpiredSessions()
     {
         var member = await _members.RegisterMemberAsync("revoke-all-user", "Revoke All User", "Strong!Password123");
-        await _sessions.CreateSessionAsync(member, rememberMe: false);
-        await _sessions.CreateSessionAsync(member, rememberMe: false);
+        await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
+        await _sessions.CreateSessionAsync(member.Id, rememberMe: false);
         await using (var db = await _dbFactory.CreateDbContextAsync())
         {
             var expired = await db.MemberSessions.OrderBy(session => session.Id).LastAsync();

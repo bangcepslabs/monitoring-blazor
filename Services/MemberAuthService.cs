@@ -22,6 +22,8 @@ public sealed record MemberAccountSummary(
     bool TwoFactorEnabled,
     DateTime? TwoFactorEnabledUtc);
 
+public sealed record MemberSignInIdentity(long Id, string UserName, string DisplayName, string Role);
+
 public sealed class MemberAuthService(
     IDbContextFactory<MonitoringDbContext> dbFactory,
     IPasswordHasher<MemberEntity> passwordHasher,
@@ -143,12 +145,6 @@ public sealed class MemberAuthService(
         return await db.Members.AnyAsync(x => x.UserName == normalized && x.IsActive && x.TwoFactorEnabled, ct);
     }
 
-    public async Task<MemberEntity?> GetMemberByIdAsync(long memberId, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-    }
-
     public async Task<MemberAccountSummary?> GetAccountSummaryAsync(long memberId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -164,6 +160,20 @@ public sealed class MemberAuthService(
                 member.LastLoginUtc,
                 member.TwoFactorEnabled,
                 member.TwoFactorEnabledUtc))
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<MemberSignInIdentity?> GetSignInIdentityAsync(long memberId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Members
+            .AsNoTracking()
+            .Where(member => member.Id == memberId)
+            .Select(member => new MemberSignInIdentity(
+                member.Id,
+                member.UserName,
+                member.DisplayName,
+                member.Role))
             .FirstOrDefaultAsync(ct);
     }
 

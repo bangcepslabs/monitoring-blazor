@@ -60,8 +60,13 @@ public static class AuthenticationEndpointExtensions
                 return Results.Redirect($"/two-factor?returnUrl={Uri.EscapeDataString(returnUrl)}");
             }
 
-            var sessionId = await memberSessions.CreateSessionAsync(loginResult.Member, rememberMe, ct);
-            await SignInMemberAsync(context, loginResult.Member, rememberMe, sessionId);
+            var memberIdentity = new MemberSignInIdentity(
+                loginResult.Member.Id,
+                loginResult.Member.UserName,
+                loginResult.Member.DisplayName,
+                loginResult.Member.Role);
+            var sessionId = await memberSessions.CreateSessionAsync(memberIdentity.Id, rememberMe, ct);
+            await SignInMemberAsync(context, memberIdentity, rememberMe, sessionId);
             await memberAuth.UpdateLastLoginUtcAsync(loginResult.Member.Id, DateTime.UtcNow, ct);
             await WriteMemberAuditAsync(dbFactory, loginResult.Member.UserName, loginResult.Member.UserName, "login", true, rememberMe ? "remember me" : "session", ct);
             return Results.Redirect(returnUrl);
@@ -95,13 +100,13 @@ public static class AuthenticationEndpointExtensions
                 return Results.Redirect($"/two-factor?error=invalid{returnUrlQuery(returnUrl)}");
             }
 
-            var member = await memberAuth.GetMemberByIdAsync(memberId, ct);
+            var member = await memberAuth.GetSignInIdentityAsync(memberId, ct);
             if (member is null)
             {
                 return Results.Redirect("/login?error=invalid");
             }
 
-            var sessionId = await memberSessions.CreateSessionAsync(member, rememberMe, ct);
+            var sessionId = await memberSessions.CreateSessionAsync(member.Id, rememberMe, ct);
             await SignInMemberAsync(context, member, rememberMe, sessionId);
             await memberAuth.UpdateLastLoginUtcAsync(member.Id, DateTime.UtcNow, ct);
             context.Session.Remove(PendingTwoFactorMemberIdKey);
@@ -180,7 +185,7 @@ public static class AuthenticationEndpointExtensions
         return app;
     }
 
-    static async Task SignInMemberAsync(HttpContext context, MemberEntity member, bool rememberMe, string sessionId)
+    static async Task SignInMemberAsync(HttpContext context, MemberSignInIdentity member, bool rememberMe, string sessionId)
     {
         var claims = new List<Claim>
     {

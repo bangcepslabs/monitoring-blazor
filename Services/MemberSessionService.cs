@@ -12,7 +12,7 @@ public sealed class MemberSessionService(
     private static readonly TimeSpan DefaultSessionDuration = TimeSpan.FromHours(8);
     private static readonly TimeSpan PersistentSessionDuration = TimeSpan.FromDays(30);
 
-    public async Task<string> CreateSessionAsync(MemberEntity member, bool rememberMe, CancellationToken ct = default)
+    public async Task<string> CreateSessionAsync(long memberId, bool rememberMe, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var sessionId = GenerateSessionId();
@@ -22,7 +22,7 @@ public sealed class MemberSessionService(
         db.MemberSessions.Add(new MemberSessionEntity
         {
             SessionId = SessionTokenHash.Hash(sessionId),
-            MemberId = member.Id,
+            MemberId = memberId,
             IpAddress = httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString(),
             UserAgent = httpContextAccessor.HttpContext?.Request.Headers.UserAgent.ToString(),
             IsPersistent = rememberMe,

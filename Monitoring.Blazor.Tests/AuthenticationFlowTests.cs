@@ -221,6 +221,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var session = await db.MemberSessions.SingleAsync();
+        Assert.Equal(member.Id, session.MemberId);
         Assert.NotEqual(token, session.SessionId);
         Assert.Equal(SessionTokenHash.Hash(token), session.SessionId);
     }

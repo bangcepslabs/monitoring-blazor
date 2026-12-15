@@ -36,28 +36,23 @@ public sealed class DataRetentionWorker(
         var logStatsCutoff = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-logStatsDays));
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var snapshotsDeleted = await db.HostSnapshots
-            .Where(x => x.CreatedUtc < snapshotCutoff)
-            .ExecuteDeleteAsync(ct);
-        var alertsDeleted = await db.AlertEvents
-            .Where(x => x.TimestampUtc < alertCutoff)
-            .ExecuteDeleteAsync(ct);
-        var alertDeliveriesDeleted = await db.AlertNotificationOutbox
-            .Where(x => x.CreatedUtc < alertCutoff && (x.CompletedUtc != null || x.DeadLetteredUtc != null))
-            .ExecuteDeleteAsync(ct);
-        var passwordResetDeliveriesDeleted = await db.PasswordResetEmailOutbox
-            .Where(x => x.CreatedUtc < alertCutoff && (x.CompletedUtc != null || x.DeadLetteredUtc != null))
-            .ExecuteDeleteAsync(ct);
-        var logStatsDeleted = await db.LogIpDailyStats
-            .Where(x => x.LogDate < logStatsCutoff)
-            .ExecuteDeleteAsync(ct);
+        var snapshotsDeleted = await RetentionBatchDelete.DeleteAsync(
+            db.HostSnapshots.Where(x => x.CreatedUtc < snapshotCutoff), cancellationToken: ct);
+        var alertsDeleted = await RetentionBatchDelete.DeleteAsync(
+            db.AlertEvents.Where(x => x.TimestampUtc < alertCutoff), cancellationToken: ct);
+        var alertDeliveriesDeleted = await RetentionBatchDelete.DeleteAsync(
+            db.AlertNotificationOutbox.Where(x => x.CreatedUtc < alertCutoff && (x.CompletedUtc != null || x.DeadLetteredUtc != null)),
+            cancellationToken: ct);
+        var passwordResetDeliveriesDeleted = await RetentionBatchDelete.DeleteAsync(
+            db.PasswordResetEmailOutbox.Where(x => x.CreatedUtc < alertCutoff && (x.CompletedUtc != null || x.DeadLetteredUtc != null)),
+            cancellationToken: ct);
+        var logStatsDeleted = await RetentionBatchDelete.DeleteAsync(
+            db.LogIpDailyStats.Where(x => x.LogDate < logStatsCutoff), cancellationToken: ct);
         var apiMetricCutoff = DateTime.UtcNow.AddDays(-logStatsDays);
-        var apiMetricsDeleted = await db.ApiMetricBuckets
-            .Where(x => x.BucketStartUtc < apiMetricCutoff)
-            .ExecuteDeleteAsync(ct);
-        var suppressionsDeleted = await db.AlertSuppressions
-            .Where(x => x.UntilUtc <= DateTime.UtcNow)
-            .ExecuteDeleteAsync(ct);
+        var apiMetricsDeleted = await RetentionBatchDelete.DeleteAsync(
+            db.ApiMetricBuckets.Where(x => x.BucketStartUtc < apiMetricCutoff), cancellationToken: ct);
+        var suppressionsDeleted = await RetentionBatchDelete.DeleteAsync(
+            db.AlertSuppressions.Where(x => x.UntilUtc <= DateTime.UtcNow), cancellationToken: ct);
 
         logger.LogInformation(
             "Retention cleanup done. Snapshots {Snapshots}, Alerts {Alerts}, AlertDeliveries {AlertDeliveries}, PasswordResetDeliveries {PasswordResetDeliveries}, LogStats {LogStats}, ApiMetrics {ApiMetrics}, Suppressions {Suppressions}.",

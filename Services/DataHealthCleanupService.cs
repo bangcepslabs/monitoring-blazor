@@ -14,10 +14,14 @@ public sealed class DataHealthCleanupService(
         var alertCutoff = now.AddDays(-Math.Max(1, configuration.GetValue("Monitoring:Retention:AlertDays", 90)));
         var statsCutoff = DateOnly.FromDateTime(now.AddDays(-Math.Max(1, configuration.GetValue("Monitoring:Retention:LogIpDailyStatDays", 365))));
 
-        var snapshots = await db.HostSnapshots.Where(item => item.CreatedUtc < snapshotCutoff).ExecuteDeleteAsync(cancellationToken);
-        var alerts = await db.AlertEvents.Where(item => item.TimestampUtc < alertCutoff).ExecuteDeleteAsync(cancellationToken);
-        var stats = await db.LogIpDailyStats.Where(item => item.LogDate < statsCutoff).ExecuteDeleteAsync(cancellationToken);
-        var suppressions = await db.AlertSuppressions.Where(item => item.UntilUtc <= now).ExecuteDeleteAsync(cancellationToken);
+        var snapshots = await RetentionBatchDelete.DeleteAsync(
+            db.HostSnapshots.Where(item => item.CreatedUtc < snapshotCutoff), cancellationToken: cancellationToken);
+        var alerts = await RetentionBatchDelete.DeleteAsync(
+            db.AlertEvents.Where(item => item.TimestampUtc < alertCutoff), cancellationToken: cancellationToken);
+        var stats = await RetentionBatchDelete.DeleteAsync(
+            db.LogIpDailyStats.Where(item => item.LogDate < statsCutoff), cancellationToken: cancellationToken);
+        var suppressions = await RetentionBatchDelete.DeleteAsync(
+            db.AlertSuppressions.Where(item => item.UntilUtc <= now), cancellationToken: cancellationToken);
 
         return new DataHealthCleanupResult(snapshots, alerts, stats, suppressions, now);
     }

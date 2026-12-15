@@ -177,7 +177,7 @@
 
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
                 <div class="text-muted small">
-                    @Language.T($"{DisplayRangeStart}-{DisplayRangeEnd}개 표시 (전체 {FilteredAlerts.Count}개)", $"Showing {DisplayRangeStart}-{DisplayRangeEnd} of {FilteredAlerts.Count} alerts")
+                    @Language.T($"{DisplayRangeStart}-{DisplayRangeEnd}개 표시 (전체 {TotalAlertCount}개)", $"Showing {DisplayRangeStart}-{DisplayRangeEnd} of {TotalAlertCount} alerts")
                 </div>
                 <div class="btn-group" role="group" aria-label="@Language.T("페이지 이동", "Pagination")">
                     <button class="btn btn-outline-secondary btn-sm" @onclick="PreviousPage" disabled="@IsFirstPage">@Language.T("이전", "Previous")</button>

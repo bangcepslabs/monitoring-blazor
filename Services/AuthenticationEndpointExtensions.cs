@@ -174,13 +174,33 @@ public static class AuthenticationEndpointExtensions
         }).DisableAntiforgery().AllowAnonymous().RequireRateLimiting("auth")
           .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
 
-        app.MapPost("/auth/logout", async (HttpContext context, IDbContextFactory<MonitoringDbContext> dbFactory) =>
+        app.MapPost("/auth/logout", async (
+            HttpContext context,
+            IDbContextFactory<MonitoringDbContext> dbFactory,
+            MemberSessionService memberSessions,
+            ILoggerFactory loggerFactory) =>
         {
             var actor = context.User.Identity?.Name ?? "anonymous";
+            var sessionToken = context.User.FindFirst("sid")?.Value;
+            var memberIdText = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (long.TryParse(memberIdText, out var memberId) && !string.IsNullOrWhiteSpace(sessionToken))
+            {
+                try
+                {
+                    await memberSessions.RevokeCurrentSessionAsync(memberId, sessionToken, "logout", CancellationToken.None);
+                }
+                catch (Exception exception)
+                {
+                    loggerFactory.CreateLogger("Logout").LogWarning(
+                        "Could not revoke the current session during logout ({ErrorType}).",
+                        exception.GetType().Name);
+                }
+            }
+
             await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             await WriteMemberAuditAsync(dbFactory, actor, actor, "logout", true, null, CancellationToken.None);
             return Results.Redirect("/login");
-        }).DisableAntiforgery()
+        }).DisableAntiforgery().RequireAuthorization()
           .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
 
 

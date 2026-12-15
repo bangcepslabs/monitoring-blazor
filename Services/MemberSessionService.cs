@@ -94,6 +94,31 @@ public sealed class MemberSessionService(
         }
     }
 
+    public async Task<bool> RevokeCurrentSessionAsync(long memberId, string? sessionToken, string reason, CancellationToken ct = default)
+    {
+        if (memberId <= 0 || string.IsNullOrWhiteSpace(sessionToken))
+        {
+            return false;
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var tokenHash = SessionTokenHash.Hash(sessionToken);
+        var session = await db.MemberSessions.FirstOrDefaultAsync(
+            item => item.MemberId == memberId &&
+                    (item.SessionId == tokenHash || item.SessionId == sessionToken) &&
+                    item.RevokedUtc == null,
+            ct);
+        if (session is null)
+        {
+            return false;
+        }
+
+        session.RevokedUtc = DateTime.UtcNow;
+        session.RevokeReason = TextLengthPolicy.Limit(reason, 200) ?? "revoked";
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     public async Task RevokeOtherSessionsAsync(long memberId, string? currentSessionToken, string reason = "revoked other sessions", CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(currentSessionToken))

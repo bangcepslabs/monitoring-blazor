@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
@@ -102,6 +103,47 @@ public sealed class MemberSessionValidatorTests
 
         Assert.True(await validator.IsValidAsync(token, 7));
         Assert.False(await validator.IsValidAsync("some-other-token", 7));
+    }
+
+    [Fact]
+    public async Task RevokeCurrentSessionAsync_InvalidatesHashedAndLegacySessionTokens()
+    {
+        var factory = new TestDbContextFactory();
+        var now = DateTime.UtcNow;
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Members.Add(new MemberEntity { Id = 7, UserName = "operator", IsActive = true, CreatedUtc = now.AddDays(-1) });
+            db.MemberSessions.AddRange(
+                new MemberSessionEntity
+                {
+                    Id = 11,
+                    SessionId = SessionTokenHash.Hash("hashed-session"),
+                    MemberId = 7,
+                    CreatedUtc = now.AddHours(-1),
+                    LastSeenUtc = now,
+                    ExpiresUtc = now.AddHours(1)
+                },
+                new MemberSessionEntity
+                {
+                    Id = 12,
+                    SessionId = "legacy-session",
+                    MemberId = 7,
+                    CreatedUtc = now.AddHours(-1),
+                    LastSeenUtc = now,
+                    ExpiresUtc = now.AddHours(1)
+                });
+            await db.SaveChangesAsync();
+        }
+
+        var sessions = new MemberSessionService(factory, new HttpContextAccessor(), auditLogService: null!);
+
+        Assert.True(await sessions.RevokeCurrentSessionAsync(7, "hashed-session", "logout"));
+        Assert.True(await sessions.RevokeCurrentSessionAsync(7, "legacy-session", "logout"));
+        Assert.False(await sessions.RevokeCurrentSessionAsync(7, "missing-session", "logout"));
+
+        var validator = new MemberSessionValidator(factory);
+        Assert.False(await validator.IsValidAsync("hashed-session", 7));
+        Assert.False(await validator.IsValidAsync("legacy-session", 7));
     }
 
     private sealed class TestDbContextFactory : IDbContextFactory<MonitoringDbContext>

@@ -871,6 +871,75 @@ public sealed class MonitoringSqlServerIntegrationTests
     }
 
     [Fact]
+    public async Task SchemaMigrationRepairsMissingOutboxesWhenHistoryIsAlreadyCurrent()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeOutboxDriftV7_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            await using (var connection = new SqlConnection(databaseConnectionString))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE [dbo].[Members] (
+                        [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Members] PRIMARY KEY
+                    );
+                    CREATE TABLE [dbo].[OpsEyeSchemaMigrations] (
+                        [Version] int NOT NULL CONSTRAINT [PK_OpsEyeSchemaMigrations] PRIMARY KEY,
+                        [Name] nvarchar(200) NOT NULL,
+                        [AppliedUtc] datetime2 NOT NULL
+                    );
+                    INSERT INTO [dbo].[OpsEyeSchemaMigrations] ([Version], [Name], [AppliedUtc])
+                    VALUES (1, N'legacy-schema-baseline', SYSUTCDATETIME()),
+                           (2, N'password-reset-email-outbox', SYSUTCDATETIME()),
+                           (3, N'two-factor-totp-replay-protection', SYSUTCDATETIME()),
+                           (4, N'two-factor-replay-column-drift-repair', SYSUTCDATETIME()),
+                           (5, N'alert-idempotency-column-drift-repair', SYSUTCDATETIME()),
+                           (6, N'password-reset-email-outbox-drift-repair', SYSUTCDATETIME()),
+                           (7, N'known-schema-drift-repair', SYSUTCDATETIME());
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .Options;
+            await using (var db = new MonitoringDbContext(options))
+            {
+                await MonitoringSchemaMigrator.MigrateAsync(db);
+            }
+
+            await using var verificationConnection = new SqlConnection(databaseConnectionString);
+            await verificationConnection.OpenAsync();
+            await using var verificationCommand = verificationConnection.CreateCommand();
+            verificationCommand.CommandText = """
+                SELECT
+                    (SELECT COUNT(*) FROM [sys].[tables] WHERE [object_id] = OBJECT_ID(N'[dbo].[AlertNotificationOutbox]')),
+                    (SELECT COUNT(*) FROM [sys].[tables] WHERE [object_id] = OBJECT_ID(N'[dbo].[PasswordResetEmailOutbox]')),
+                    (SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations]);
+                """;
+            await using var reader = await verificationCommand.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(1, reader.GetInt32(0));
+            Assert.Equal(1, reader.GetInt32(1));
+            Assert.Equal(7, reader.GetInt32(2));
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    [Fact]
     public async Task SchemaMigrationRepairsKnownDriftWhenHistoryIsAtVersionSixAndPreservesData()
     {
         var masterConnectionString = GetIsolatedMasterConnectionString();

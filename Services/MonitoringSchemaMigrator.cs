@@ -40,6 +40,12 @@ internal static class MonitoringSchemaMigrator
                     cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
+
+            // These outboxes are polled by hosted workers immediately after startup.
+            // Repair them even when migration history claims the database is current,
+            // since older or manually modified databases can have schema drift.
+            await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertNotificationOutbox, cancellationToken);
+            await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsurePasswordResetEmailOutboxTable, cancellationToken);
         }, () =>
         {
             return MonitoringSchemaMigrationCleanup.ReleaseLockAndCloseAsync(

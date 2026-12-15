@@ -88,6 +88,12 @@ public sealed class MonitorStateService
     }
 
     public IReadOnlyList<HostState> GetSnapshot(TimeSpan offlineThreshold)
+        => GetSnapshot(offlineThreshold, sortByHostname: true);
+
+    internal IReadOnlyList<HostState> GetSnapshotForCustomOrdering(TimeSpan offlineThreshold)
+        => GetSnapshot(offlineThreshold, sortByHostname: false);
+
+    private IReadOnlyList<HostState> GetSnapshot(TimeSpan offlineThreshold, bool sortByHostname)
     {
         var now = _utcNow();
         bool expiredHostsRemoved;
@@ -103,15 +109,17 @@ public sealed class MonitorStateService
             Changed?.Invoke();
         }
 
-        return hosts
+        var snapshot = hosts
             .Select(item => new HostState
             {
                 Info = item.Info,
                 LastUpdatedUtc = item.LastUpdatedUtc,
                 IsOnline = (now - item.LastUpdatedUtc) < offlineThreshold
-            })
-            .OrderBy(x => x.Info.Hostname, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+            });
+
+        return sortByHostname
+            ? snapshot.OrderBy(x => x.Info.Hostname, StringComparer.OrdinalIgnoreCase).ToList()
+            : snapshot.ToList();
     }
 
     private static bool IsPersistable(MonitoringInfo info) =>

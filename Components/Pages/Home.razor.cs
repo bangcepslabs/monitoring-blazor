@@ -389,7 +389,7 @@ public partial class Home
 
     private void RefreshSnapshot()
     {
-        Hosts = MonitorState.GetSnapshot(_offlineThreshold);
+        Hosts = MonitorState.GetSnapshotForCustomOrdering(_offlineThreshold);
         _hostsByName.Clear();
         foreach (var host in Hosts)
         {

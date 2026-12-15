@@ -50,6 +50,21 @@ public sealed class MonitorStateServiceTests
     }
 
     [Fact]
+    public void GetSnapshot_ReturnsHostsInCaseInsensitiveHostnameOrder()
+    {
+        var service = CreateService();
+        service.UpdateServer(new MonitoringInfo { Hostname = "zeta" });
+        service.UpdateServer(new MonitoringInfo { Hostname = "Alpha" });
+        service.UpdateServer(new MonitoringInfo { Hostname = "beta" });
+
+        var hostnames = service.GetSnapshot(TimeSpan.FromMinutes(1))
+            .Select(host => host.Info.Hostname)
+            .ToArray();
+
+        Assert.Equal(["Alpha", "beta", "zeta"], hostnames);
+    }
+
+    [Fact]
     public void ProcessClientJson_RejectsNewHostsAtCapacityButAcceptsKnownHosts()
     {
         var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);

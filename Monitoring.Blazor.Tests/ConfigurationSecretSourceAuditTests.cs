@@ -8,6 +8,26 @@ namespace Monitoring.Blazor.Tests;
 public sealed class ConfigurationSecretSourceAuditTests
 {
     [Fact]
+    public void DataDirectoryAuditReportsWhetherPersistentStorageIsConfigured()
+    {
+        var missingConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:DataDirectory"] = "  "
+            })
+            .Build();
+        var configuredConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:DataDirectory"] = "/var/lib/opseye"
+            })
+            .Build();
+
+        Assert.False(ConfigurationSecretSourceAudit.IsDataDirectoryConfigured(missingConfiguration));
+        Assert.True(ConfigurationSecretSourceAudit.IsDataDirectoryConfigured(configuredConfiguration));
+    }
+
+    [Fact]
     public void ReportsOnlyNonEmptySecretKeysWhoseEffectiveValueComesFromJson()
     {
         var filePath = CreateJsonFile("""

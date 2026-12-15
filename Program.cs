@@ -189,6 +189,12 @@ var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
+    if (!ConfigurationSecretSourceAudit.IsDataDirectoryConfigured(app.Configuration))
+    {
+        app.Logger.LogWarning(
+            "Monitoring:DataDirectory is not configured. Runtime data and Data Protection keys will use the application directory; configure a persistent data volume to preserve them across deployments.");
+    }
+
     var jsonBackedSecretKeys = ConfigurationSecretSourceAudit.FindJsonBackedSecretKeys(app.Configuration);
     if (jsonBackedSecretKeys.Count > 0)
     {

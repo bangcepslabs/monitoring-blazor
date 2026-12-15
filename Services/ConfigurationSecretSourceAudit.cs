@@ -4,6 +4,9 @@ namespace Monitoring.Blazor.Services;
 
 public static class ConfigurationSecretSourceAudit
 {
+    public static bool IsDataDirectoryConfigured(IConfiguration configuration) =>
+        !string.IsNullOrWhiteSpace(configuration["Monitoring:DataDirectory"]);
+
     public static IReadOnlyList<string> FindJsonBackedSecretKeys(IConfiguration configuration)
     {
         if (configuration is not IConfigurationRoot root)

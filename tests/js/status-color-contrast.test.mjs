@@ -87,3 +87,44 @@ test('theme tokens stay consolidated and placeholder text remains readable', () 
     assert.ok(ratio >= 4.5, `${themeName} placeholder contrast was ${ratio.toFixed(2)}:1`);
   }
 });
+
+test('primary, secondary, muted, and accent text meet WCAG AA on theme surfaces', () => {
+  for (const [themeName, theme] of [['dark', baseTheme], ['light', lightTheme]]) {
+    const pageBackground = parseColor(variable(theme, 'bg-page')).rgb;
+    const cardBackground = composite(parseColor(variable(theme, 'card-bg')), pageBackground);
+    const inputBackground = composite(parseColor(variable(theme, 'input-bg')), cardBackground);
+    const tableHeaderBackground = composite(parseColor(variable(theme, 'table-header-bg')), cardBackground);
+    const surfaces = [
+      ['page', pageBackground],
+      ['surface', parseColor(variable(theme, 'bg-surface')).rgb],
+      ['elevated', parseColor(variable(theme, 'bg-elevated')).rgb],
+      ['overlay', parseColor(variable(theme, 'bg-overlay')).rgb],
+      ['card', cardBackground]
+    ];
+
+    for (const token of ['text-primary', 'text-secondary']) {
+      const foreground = parseColor(variable(theme, token)).rgb;
+      for (const [surfaceName, background] of surfaces) {
+        const ratio = contrastRatio(foreground, background);
+        assert.ok(ratio >= 4.5, `${themeName} ${token} on ${surfaceName} contrast was ${ratio.toFixed(2)}:1`);
+      }
+    }
+
+    const muted = parseColor(variable(theme, 'text-muted')).rgb;
+    for (const [surfaceName, background] of [
+      ['page', pageBackground],
+      ['card', cardBackground],
+      ['input', inputBackground],
+      ['table header', tableHeaderBackground]
+    ]) {
+      const ratio = contrastRatio(muted, background);
+      assert.ok(ratio >= 4.5, `${themeName} muted text on ${surfaceName} contrast was ${ratio.toFixed(2)}:1`);
+    }
+
+    const accent = parseColor(variable(theme, 'accent')).rgb;
+    for (const [surfaceName, background] of [['page', pageBackground], ['card', cardBackground]]) {
+      const ratio = contrastRatio(accent, background);
+      assert.ok(ratio >= 4.5, `${themeName} accent text on ${surfaceName} contrast was ${ratio.toFixed(2)}:1`);
+    }
+  }
+});

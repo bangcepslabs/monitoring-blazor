@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 
 namespace Monitoring.Blazor.Services;
 
@@ -43,6 +44,14 @@ public static class SuspiciousQueryDetector
         "${jndi:", "${::-j}", "#{", "class.module.classloader", "_method=delete", "_method=put", "deserialize", "ysoserial"
     ];
 
+    private static readonly Regex TraversalMatcher = CreateMatcher(TraversalPatterns);
+    private static readonly Regex XssMatcher = CreateMatcher(XssPatterns);
+    private static readonly Regex SqlInjectionMatcher = CreateMatcher(SqlInjectionPatterns);
+    private static readonly Regex CommandInjectionMatcher = CreateMatcher(CommandInjectionPatterns);
+    private static readonly Regex ProbingMatcher = CreateMatcher(ProbingPatterns);
+    private static readonly Regex FileInclusionMatcher = CreateMatcher(FileInclusionPatterns);
+    private static readonly Regex RemoteCodeExecutionMatcher = CreateMatcher(RemoteCodeExecutionPatterns);
+
     public static SuspiciousQueryMatch? Detect(string? uri)
     {
         if (string.IsNullOrWhiteSpace(uri)) return null;
@@ -58,40 +67,38 @@ public static class SuspiciousQueryDetector
         var queryVariants = ExpandQueryVariants(query);
 
         if (query.Length >= 120) reasons.Add("long_query");
-        if (ContainsAny(queryVariants, TraversalPatterns))
+        if (ContainsAny(queryVariants, TraversalMatcher))
             reasons.Add("traversal_or_encoded_path");
-        if (ContainsAny(queryVariants, XssPatterns))
+        if (ContainsAny(queryVariants, XssMatcher))
             reasons.Add("xss_pattern");
-        if (ContainsAny(queryVariants, SqlInjectionPatterns))
+        if (ContainsAny(queryVariants, SqlInjectionMatcher))
             reasons.Add("sqli_pattern");
-        if (ContainsAny(queryVariants, CommandInjectionPatterns))
+        if (ContainsAny(queryVariants, CommandInjectionMatcher))
             reasons.Add("command_injection_pattern");
-        if (ContainsAny(queryVariants, ProbingPatterns))
+        if (ContainsAny(queryVariants, ProbingMatcher))
             reasons.Add("probing_pattern");
-        if (ContainsAny(queryVariants, FileInclusionPatterns))
+        if (ContainsAny(queryVariants, FileInclusionMatcher))
             reasons.Add("lfi_or_rfi_pattern");
-        if (ContainsAny(queryVariants, RemoteCodeExecutionPatterns))
+        if (ContainsAny(queryVariants, RemoteCodeExecutionMatcher))
             reasons.Add("rce_or_framework_probe_pattern");
         if (query.Count(character => character == '&') >= 6) reasons.Add("many_parameters");
 
         return reasons.Count == 0 ? null : new SuspiciousQueryMatch(query, reasons);
     }
 
-    private static bool ContainsAny(IReadOnlyList<string> variants, IReadOnlyList<string> patterns)
+    private static bool ContainsAny(IReadOnlyList<string> variants, Regex matcher)
     {
         foreach (var variant in variants)
         {
-            foreach (var pattern in patterns)
-            {
-                if (variant.Contains(pattern, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
+            if (matcher.IsMatch(variant)) return true;
         }
 
         return false;
     }
+
+    private static Regex CreateMatcher(IEnumerable<string> patterns) => new(
+        $"(?:{string.Join('|', patterns.Select(Regex.Escape))})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     private static IReadOnlyList<string> ExpandQueryVariants(string query)
     {

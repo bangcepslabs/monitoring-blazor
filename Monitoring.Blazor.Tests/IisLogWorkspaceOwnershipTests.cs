@@ -8,6 +8,30 @@ namespace Monitoring.Blazor.Tests;
 public sealed class IisLogWorkspaceOwnershipTests
 {
     [Fact]
+    public async Task WorkspaceOperations_DoNotCreateFilesForUnknownIds()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"iis-owner-test-{Guid.NewGuid():N}");
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Monitoring:DataDirectory"] = directory })
+            .Build();
+        var store = new IisLogWorkspaceStore(configuration);
+        var workspaceId = Guid.NewGuid().ToString("N");
+        var workspacePath = Path.Combine(directory, "iis-log-workspaces", $"{workspaceId}.sqlite");
+
+        try
+        {
+            Assert.False(await store.CanAccessAsync(workspaceId, "member-1"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(
+                () => store.GetCountAsync(workspaceId, new IisLogFilterCriteria(), ownerId: "member-1"));
+            Assert.False(File.Exists(workspacePath));
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task WorkspaceOperations_AreLimitedToTheCreatingOwner()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"iis-owner-test-{Guid.NewGuid():N}");

@@ -53,7 +53,7 @@ public sealed class IisLogWorkspaceStore
         try
         {
             var path = GetPath(workspaceId!);
-            await using var connection = await OpenConnectionAsync(path, cancellationToken, refreshLastUse: false);
+            await using var connection = await OpenConnectionAsync(path, cancellationToken, refreshLastUse: false, mode: SqliteOpenMode.ReadWrite);
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT OwnerId FROM WorkspaceMetadata LIMIT 1;";
             var storedOwner = await command.ExecuteScalarAsync(cancellationToken) as string;
@@ -733,7 +733,12 @@ public sealed class IisLogWorkspaceStore
     private async Task<SqliteConnection> OpenWorkspaceConnectionAsync(string workspaceId, string? ownerId, CancellationToken cancellationToken)
     {
         var path = GetPath(workspaceId);
-        var connection = await OpenConnectionAsync(path, cancellationToken, refreshLastUse: false);
+        if (!File.Exists(path))
+        {
+            throw new UnauthorizedAccessException("The log workspace does not exist or does not belong to the current user.");
+        }
+
+        var connection = await OpenConnectionAsync(path, cancellationToken, refreshLastUse: false, mode: SqliteOpenMode.ReadWrite);
         try
         {
             await using var command = connection.CreateCommand();
@@ -806,12 +811,16 @@ public sealed class IisLogWorkspaceStore
 
     private static long GetFileSize(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
 
-    private static async Task<SqliteConnection> OpenConnectionAsync(string path, CancellationToken cancellationToken, bool refreshLastUse = true)
+    private static async Task<SqliteConnection> OpenConnectionAsync(
+        string path,
+        CancellationToken cancellationToken,
+        bool refreshLastUse = true,
+        SqliteOpenMode mode = SqliteOpenMode.ReadWriteCreate)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = path,
-            Mode = SqliteOpenMode.ReadWriteCreate,
+            Mode = mode,
             Pooling = false,
             DefaultTimeout = 30
         }.ToString());

@@ -134,9 +134,12 @@
                             {
                                 var ratio = alert.Threshold <= 0 ? 0 : alert.Value / alert.Threshold * 100d;
                                 var timestamp = alert.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+                                var alertIdentity = $"{alert.Hostname}, {Language.Label(alert.Metric)}, {timestamp}";
                                 var selectionLabel = Language.T(
-                                    $"알림 선택: {alert.Hostname}, {Language.Label(alert.Metric)}, {timestamp}",
-                                    $"Select alert for {alert.Hostname}, {Language.Label(alert.Metric)}, {timestamp}");
+                                    $"알림 선택: {alertIdentity}",
+                                    $"Select alert: {alertIdentity}");
+                                var acknowledgeLabel = Language.T($"알림 확인: {alertIdentity}", $"Acknowledge alert: {alertIdentity}");
+                                var unacknowledgeLabel = Language.T($"알림 확인 취소: {alertIdentity}", $"Undo acknowledgement: {alertIdentity}");
                                 <tr>
                                     <td><input class="form-check-input" type="checkbox" checked="@IsSelected(alert)" @onchange="e => ToggleSelected(alert, e)" aria-label="@selectionLabel" /></td>
                                     <td>@timestamp</td>
@@ -152,11 +155,11 @@
                                         {
                                             <div><span class="badge text-bg-secondary">@Language.T("확인 완료", "Acknowledged")</span></div>
                                             <small class="text-muted">@alert.AcknowledgedBy · @alert.AcknowledgedUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</small>
-                                            <button class="btn btn-link btn-sm p-0 d-block" @onclick="() => UnacknowledgeAsync(alert)">@Language.T("확인 취소", "Undo")</button>
+                                            <button class="btn btn-link btn-sm p-0 d-block" @onclick="() => UnacknowledgeAsync(alert)" aria-label="@unacknowledgeLabel">@Language.T("확인 취소", "Undo")</button>
                                         }
                                         else
                                         {
-                                            <button class="btn btn-sm btn-outline-primary" @onclick="() => AcknowledgeAsync(alert)">@Language.T("확인", "Acknowledge")</button>
+                                            <button class="btn btn-sm btn-outline-primary" @onclick="() => AcknowledgeAsync(alert)" aria-label="@acknowledgeLabel">@Language.T("확인", "Acknowledge")</button>
                                         }
                                     </td>
                                 </tr>

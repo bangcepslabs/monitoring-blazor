@@ -111,6 +111,12 @@
   font-weight: 650;
 }
 
+.dashboard-monitoring-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 .dashboard-toolbar {
   padding: 0.7rem;
   border: 1px solid var(--card-border);

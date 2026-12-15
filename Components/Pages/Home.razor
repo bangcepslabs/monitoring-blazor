@@ -337,7 +337,8 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
                 </div>
                 <div class="col-12 col-md-2">
                     <label class="form-label" for="anomaly-window">@Language.T("분석 구간", "Analysis window")</label>
-                    <input id="anomaly-window" class="form-control" type="number" @bind="AlertSettings.AnomalyWindow" />
+                    <input id="anomaly-window" class="form-control" type="number" min="@AlertSettingsPolicy.MinAnomalyWindow" max="@AlertSettingsPolicy.MaxAnomalyWindow" @bind="AlertSettings.AnomalyWindow" />
+                    <div class="form-text">@Language.T("1~120개 측정값", "1–120 samples")</div>
                 </div>
                 <div class="col-12 col-md-2">
                     <label class="form-label" for="anomaly-std-dev">@Language.T("표준편차", "Std. deviation")</label>

@@ -234,7 +234,7 @@ public sealed class AlertEvaluator(
             return baseSettings;
         }
 
-        return new AlertSettings
+        return AlertSettingsPolicy.Normalize(new AlertSettings
         {
             Enabled = overrideSettings.Enabled ?? baseSettings.Enabled,
             CpuThreshold = overrideSettings.CpuThreshold ?? baseSettings.CpuThreshold,
@@ -252,7 +252,7 @@ public sealed class AlertEvaluator(
             MaintenanceWindowEnabled = overrideSettings.MaintenanceWindowEnabled ?? baseSettings.MaintenanceWindowEnabled,
             MaintenanceWindowStart = overrideSettings.MaintenanceWindowStart ?? baseSettings.MaintenanceWindowStart,
             MaintenanceWindowEnd = overrideSettings.MaintenanceWindowEnd ?? baseSettings.MaintenanceWindowEnd
-        };
+        });
     }
 
     private static bool IsMaintenanceWindowActive(AlertSettings settings, DateTime nowUtc)

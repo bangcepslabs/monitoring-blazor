@@ -22,12 +22,12 @@ public sealed class AlertSettingsRepository
         {
             if (!File.Exists(_path))
             {
-                return fallback;
+                return AlertSettingsPolicy.Normalize(fallback);
             }
 
             var json = File.ReadAllText(_path);
             var loaded = JsonSerializer.Deserialize<AlertSettings>(json, _options);
-            return loaded ?? fallback;
+            return AlertSettingsPolicy.Normalize(loaded ?? fallback);
         }
     }
 
@@ -35,7 +35,8 @@ public sealed class AlertSettingsRepository
     {
         lock (_lock)
         {
-            var json = JsonSerializer.Serialize(settings, _options);
+            var normalized = AlertSettingsPolicy.Normalize(settings);
+            var json = JsonSerializer.Serialize(normalized, _options);
             File.WriteAllText(_path, json);
             Interlocked.Increment(ref _revision);
         }

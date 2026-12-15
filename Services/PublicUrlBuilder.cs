@@ -6,6 +6,19 @@ namespace Monitoring.Blazor.Services;
 
 internal static class PublicUrlBuilder
 {
+    public static bool IsOriginPolicySatisfied(IConfiguration configuration, IHostEnvironment environment)
+    {
+        try
+        {
+            _ = GetConfiguredOrigin(configuration, environment);
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     public static string BuildAbsoluteUrl(
         HttpContext context,
         string relativePath,

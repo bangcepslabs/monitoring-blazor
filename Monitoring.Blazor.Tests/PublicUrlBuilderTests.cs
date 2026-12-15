@@ -94,6 +94,28 @@ public sealed class PublicUrlBuilderTests
         Assert.Equal("http://localhost:5099/verify-email", url);
     }
 
+    [Fact]
+    public void IsOriginPolicySatisfied_RequiresHttpsOriginOutsideDevelopment()
+    {
+        var production = CreateEnvironment(Environments.Production);
+        var development = CreateEnvironment(Environments.Development);
+
+        Assert.False(PublicUrlBuilder.IsOriginPolicySatisfied(new ConfigurationBuilder().Build(), production));
+        Assert.False(PublicUrlBuilder.IsOriginPolicySatisfied(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:PublicBaseUrl"] = "http://ops.example.com"
+            }).Build(),
+            production));
+        Assert.True(PublicUrlBuilder.IsOriginPolicySatisfied(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:PublicBaseUrl"] = "https://ops.example.com"
+            }).Build(),
+            production));
+        Assert.True(PublicUrlBuilder.IsOriginPolicySatisfied(new ConfigurationBuilder().Build(), development));
+    }
+
     [Theory]
     [InlineData(" ")]
     [InlineData("\t")]

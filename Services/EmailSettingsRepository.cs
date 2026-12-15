@@ -42,6 +42,23 @@ public sealed class EmailSettingsRepository
         }
     }
 
+    public bool AreEmailLinksEnabled(EmailSettings fallback)
+    {
+        lock (_lock)
+        {
+            if (!File.Exists(_path))
+            {
+                return UsesEmailLinks(fallback);
+            }
+
+            using var stream = File.OpenRead(_path);
+            var stored = JsonSerializer.Deserialize<EmailLinkFeatureFlags>(stream, _options);
+            return stored is null
+                ? UsesEmailLinks(fallback)
+                : stored.Enabled && (stored.VerificationEnabled || stored.PasswordResetEnabled);
+        }
+    }
+
     public void Save(EmailSettings settings)
     {
         lock (_lock)
@@ -74,6 +91,16 @@ public sealed class EmailSettingsRepository
             VerificationSubject = settings.VerificationSubject
         };
         File.WriteAllText(_path, JsonSerializer.Serialize(stored, _options));
+    }
+
+    private static bool UsesEmailLinks(EmailSettings settings) =>
+        settings.Enabled && (settings.VerificationEnabled || settings.PasswordResetEnabled);
+
+    private sealed record EmailLinkFeatureFlags
+    {
+        public bool Enabled { get; init; }
+        public bool VerificationEnabled { get; init; }
+        public bool PasswordResetEnabled { get; init; }
     }
 
     private static string ResolveDataDirectory(IConfiguration configuration)

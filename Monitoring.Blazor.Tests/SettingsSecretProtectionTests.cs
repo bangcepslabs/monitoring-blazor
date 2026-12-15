@@ -69,6 +69,28 @@ public sealed class SettingsSecretProtectionTests
     }
 
     [Fact]
+    public void EmailSettings_ReadinessCheckFindsEnabledLinkFeaturesWithoutMigratingSecrets()
+    {
+        var root = CreateDataDirectory();
+        try
+        {
+            var path = Path.Combine(root, "email-settings.json");
+            const string json = "{\"Enabled\":true,\"VerificationEnabled\":true,\"SmtpPassword\":{\"opaque\":\"secret\"}}";
+            File.WriteAllText(path, json);
+            var repository = new EmailSettingsRepository(CreateConfiguration(root), CreateProtector());
+
+            var linksEnabled = repository.AreEmailLinksEnabled(new EmailSettings());
+
+            Assert.True(linksEnabled);
+            Assert.Equal(json, File.ReadAllText(path));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void SqlTargetSettings_EncryptsPasswordsAndReadsThemBack()
     {
         var root = CreateDataDirectory();

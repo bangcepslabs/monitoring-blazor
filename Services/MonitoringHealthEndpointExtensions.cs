@@ -14,6 +14,8 @@ public static class MonitoringHealthEndpointExtensions
             MonitoringHealthState healthState,
             DatabaseInitializationHealthState databaseInitializationHealth,
             IConfiguration configuration,
+            EmailSettingsRepository emailSettingsRepository,
+            IHostEnvironment environment,
             CancellationToken ct) =>
         {
             try
@@ -24,7 +26,28 @@ public static class MonitoringHealthEndpointExtensions
                 var hostCount = monitorState.GetSnapshot(TimeSpan.FromSeconds(15)).Count;
                 var serverMonitorReady = healthState.IsReady("server-monitor", TimeSpan.FromMinutes(1));
                 var agentKeyConfigured = !string.IsNullOrWhiteSpace(configuration["Monitoring:Ingest:ApiKey"]);
-                var ready = databaseReady && databaseInitialized && serverMonitorReady && agentKeyConfigured;
+                var emailFallbackSettings = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
+                var fallbackEmailLinksEnabled = emailFallbackSettings.Enabled &&
+                    (emailFallbackSettings.VerificationEnabled || emailFallbackSettings.PasswordResetEnabled);
+                var emailSettingsReadable = true;
+                var emailLinksEnabled = fallbackEmailLinksEnabled;
+                try
+                {
+                    emailLinksEnabled = emailSettingsRepository.AreEmailLinksEnabled(emailFallbackSettings);
+                }
+                catch (Exception exception)
+                {
+                    emailSettingsReadable = false;
+                    app.Logger.LogWarning(
+                        "Email link settings could not be checked ({FailureType}).",
+                        exception.GetType().Name);
+                }
+
+                var emailLinkOriginReady = PublicUrlBuilder.IsOriginPolicySatisfied(configuration, environment);
+                var emailLinksReady = emailSettingsReadable
+                    ? !emailLinksEnabled || emailLinkOriginReady
+                    : !fallbackEmailLinksEnabled;
+                var ready = databaseReady && databaseInitialized && serverMonitorReady && agentKeyConfigured && emailLinksReady;
                 if (!ready)
                 {
                     return Results.Json(new
@@ -34,6 +57,9 @@ public static class MonitoringHealthEndpointExtensions
                         databaseInitialized,
                         databaseInitializationFailure = databaseInitializationHealth.FailureType,
                         agentKeyConfigured,
+                        emailLinksEnabled,
+                        emailSettingsReadable,
+                        emailLinkOriginReady,
                         hosts = hostCount,
                         workers = new { serverMonitorReady }
                     }, statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -46,6 +72,9 @@ public static class MonitoringHealthEndpointExtensions
                     databaseInitialized = true,
                     databaseInitializationFailure = (string?)null,
                     agentKeyConfigured,
+                    emailLinksEnabled,
+                    emailSettingsReadable,
+                    emailLinkOriginReady,
                     hosts = hostCount,
                     workers = new { serverMonitorReady }
                 });

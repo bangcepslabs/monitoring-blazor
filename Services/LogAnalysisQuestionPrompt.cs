@@ -65,7 +65,7 @@ public static class LogAnalysisQuestionPrompt
             .ToList();
     }
 
-    private static string? ExtractAndroidModel(string? userAgent)
+    internal static string? ExtractAndroidModel(string? userAgent)
     {
         if (string.IsNullOrWhiteSpace(userAgent)
             || Regex.IsMatch(userAgent, @"\b(bot|crawler|spider|scanner)\b", RegexOptions.IgnoreCase)) return null;

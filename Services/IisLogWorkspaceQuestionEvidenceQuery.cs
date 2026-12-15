@@ -13,6 +13,10 @@ internal static class IisLogWorkspaceQuestionEvidenceQuery
     {
         var query = IisLogWorkspaceQueryBuilder.BuildWhere(criteria);
         var evidence = new List<LogQuestionUriEvidence>(Math.Min(references.Count, 10));
+        connection.CreateFunction<string?, string?>(
+            "opseye_android_model",
+            LogAnalysisQuestionPrompt.ExtractAndroidModel,
+            isDeterministic: true);
         foreach (var reference in references.Take(10))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -37,7 +41,7 @@ internal static class IisLogWorkspaceQuestionEvidenceQuery
                 connection, exactWhere, query.Parameters, "$uri", reference, cancellationToken);
             var pathTrafficSources = await GetTrafficSourcesAsync(
                 connection, pathWhere, query.Parameters, "$path", path, cancellationToken);
-            var pathUserAgentSources = await GetAllUserAgentSourcesAsync(
+            var deviceModels = await GetDeviceModelCountsAsync(
                 connection, pathWhere, query.Parameters, "$path", path, cancellationToken);
 
             await using var variantsCommand = connection.CreateCommand();
@@ -70,7 +74,7 @@ internal static class IisLogWorkspaceQuestionEvidenceQuery
                 exactTrafficSources,
                 pathTrafficSources)
             {
-                DeviceModels = LogAnalysisQuestionPrompt.ExtractDeviceModels(pathUserAgentSources)
+                DeviceModels = deviceModels
             });
         }
 
@@ -133,7 +137,7 @@ internal static class IisLogWorkspaceQuestionEvidenceQuery
         return results;
     }
 
-    private static async Task<List<QuestionUriTrafficSource>> GetAllUserAgentSourcesAsync(
+    private static async Task<List<LogDeviceModelCount>> GetDeviceModelCountsAsync(
         SqliteConnection connection,
         string whereClause,
         IEnumerable<SqliteParameter> queryParameters,
@@ -143,22 +147,34 @@ internal static class IisLogWorkspaceQuestionEvidenceQuery
     {
         await using var command = connection.CreateCommand();
         command.CommandText = $"""
-            SELECT Ip, UserAgent, COUNT(*) AS RequestCount
-            FROM LogRows {whereClause}
-            GROUP BY Ip COLLATE NOCASE, UserAgent COLLATE NOCASE;
+            WITH Classified AS (
+                SELECT opseye_android_model(UserAgent) AS Model, Ip, COUNT(*) AS RequestCount
+                FROM LogRows {whereClause}
+                GROUP BY Ip COLLATE NOCASE, UserAgent COLLATE NOCASE
+            ), ByModelIp AS (
+                SELECT Model, Ip, SUM(RequestCount) AS RequestCount
+                FROM Classified
+                WHERE Model IS NOT NULL
+                GROUP BY Model COLLATE NOCASE, Ip COLLATE NOCASE
+            )
+            SELECT Model,
+                   SUM(RequestCount) AS RequestCount,
+                   SUM(CASE WHEN trim(Ip) <> '' THEN 1 ELSE 0 END) AS IpCount
+            FROM ByModelIp
+            GROUP BY Model COLLATE NOCASE
+            ORDER BY RequestCount DESC, Model COLLATE NOCASE ASC;
             """;
         IisLogWorkspaceQueryBuilder.AddParameters(command, queryParameters);
         command.Parameters.AddWithValue(matchParameterName, matchValue);
 
-        var results = new List<QuestionUriTrafficSource>();
+        var results = new List<LogDeviceModelCount>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            results.Add(new QuestionUriTrafficSource(
-                string.Empty,
-                reader.IsDBNull(0) ? string.Empty : reader.GetString(0),
-                reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
-                reader.GetInt64(2)));
+            results.Add(new LogDeviceModelCount(
+                reader.GetString(0),
+                reader.GetInt64(1),
+                (int)Math.Min(reader.GetInt64(2), int.MaxValue)));
         }
 
         return results;

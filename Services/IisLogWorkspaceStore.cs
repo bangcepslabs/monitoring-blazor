@@ -28,7 +28,7 @@ public sealed record IisLogWorkspaceSummary(
 public sealed class IisLogWorkspaceStore
 {
     private readonly string _root;
-    private readonly long _maxTotalBytes;
+    private readonly IisLogWorkspaceCapacityPolicy _capacityPolicy;
     private readonly SemaphoreSlim _capacityGate = new(1, 1);
     private static readonly TimeSpan WorkspaceLifetime = TimeSpan.FromHours(24);
     private const long DefaultMaxTotalBytes = 10L * 1024 * 1024 * 1024;
@@ -39,8 +39,10 @@ public sealed class IisLogWorkspaceStore
         _root = Path.Combine(
             string.IsNullOrWhiteSpace(dataDirectory) ? AppContext.BaseDirectory : dataDirectory,
             "iis-log-workspaces");
-        _maxTotalBytes = Math.Max(1, configuration.GetValue<long?>("Monitoring:LogWorkspace:MaxTotalBytes") ?? DefaultMaxTotalBytes);
         Directory.CreateDirectory(_root);
+        _capacityPolicy = new IisLogWorkspaceCapacityPolicy(
+            _root,
+            Math.Max(1, configuration.GetValue<long?>("Monitoring:LogWorkspace:MaxTotalBytes") ?? DefaultMaxTotalBytes));
     }
 
     public async Task<bool> CanAccessAsync(string? workspaceId, string? ownerId, CancellationToken cancellationToken = default)
@@ -78,9 +80,9 @@ public sealed class IisLogWorkspaceStore
         try
         {
             await CleanupExpiredAsync(cancellationToken);
-            var reservedBytes = EstimateWorkspaceStorageBytes(sourceBytes);
-            EnsureWorkspaceStorageCapacity(reservedBytes);
-            EnsureAvailableSpace(sourceBytes);
+            var reservedBytes = IisLogWorkspaceCapacityPolicy.EstimateWorkspaceStorageBytes(sourceBytes);
+            _capacityPolicy.EnsureWorkspaceStorageCapacity(reservedBytes);
+            _capacityPolicy.EnsureAvailableSpace(sourceBytes);
 
             var id = Guid.NewGuid().ToString("N");
             var path = GetPath(id);
@@ -606,58 +608,6 @@ public sealed class IisLogWorkspaceStore
             throw;
         }
     }
-
-    private void EnsureAvailableSpace(long sourceBytes)
-    {
-        var root = Path.GetPathRoot(Path.GetFullPath(_root)) ?? _root;
-        var available = new DriveInfo(root).AvailableFreeSpace;
-        var required = Math.Max(1L * 1024 * 1024 * 1024, checked(sourceBytes * 2 + 512L * 1024 * 1024));
-        if (available < required)
-        {
-            throw new IOException($"Not enough free disk space for a disk-backed log workspace. Need about {required / (1024d * 1024 * 1024):0.##} GB free.");
-        }
-    }
-
-    private void EnsureWorkspaceStorageCapacity(long reservedBytes)
-    {
-        var currentBytes = 0L;
-        foreach (var path in Directory.EnumerateFiles(_root, "*.sqlite"))
-        {
-            currentBytes = checked(currentBytes + GetReservedBytes(path));
-        }
-
-        if (reservedBytes > _maxTotalBytes || currentBytes > _maxTotalBytes - reservedBytes)
-        {
-            throw new IOException(
-                $"The temporary IIS log workspace limit of {_maxTotalBytes / (1024d * 1024 * 1024):0.##} GB would be exceeded.");
-        }
-    }
-
-    private static long EstimateWorkspaceStorageBytes(long sourceBytes) =>
-        Math.Max(1L * 1024 * 1024, checked(sourceBytes * 2 + 1L * 1024 * 1024));
-
-    private static long GetReservedBytes(string path)
-    {
-        try
-        {
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-            {
-                DataSource = path,
-                Mode = SqliteOpenMode.ReadOnly,
-                Pooling = false
-            }.ToString());
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT ReservedBytes FROM WorkspaceMetadata LIMIT 1;";
-            return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-        }
-        catch (SqliteException)
-        {
-            return GetFileSize(path) + GetFileSize(path + "-wal") + GetFileSize(path + "-shm");
-        }
-    }
-
-    private static long GetFileSize(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
 
     private static async Task<SqliteConnection> OpenConnectionAsync(
         string path,

@@ -212,23 +212,23 @@ public static class AuthenticationEndpointExtensions
     static async Task DeleteMemberAsync(IDbContextFactory<MonitoringDbContext> dbFactory, long memberId, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is null)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var userName = await db.Members
+            .Where(x => x.Id == memberId)
+            .Select(x => x.UserName)
+            .FirstOrDefaultAsync(ct);
+        if (userName is null)
         {
+            await transaction.CommitAsync(ct);
             return;
         }
 
-        var emailRequests = await db.EmailVerificationRequests.Where(x => x.MemberId == memberId).ToListAsync(ct);
-        var passwordResetRequests = await db.PasswordResetRequests.Where(x => x.UserName == member.UserName).ToListAsync(ct);
-        var sessions = await db.MemberSessions.Where(x => x.MemberId == memberId).ToListAsync(ct);
-        var recoveryCodes = await db.MemberRecoveryCodes.Where(x => x.MemberId == memberId).ToListAsync(ct);
-
-        db.EmailVerificationRequests.RemoveRange(emailRequests);
-        db.PasswordResetRequests.RemoveRange(passwordResetRequests);
-        db.MemberSessions.RemoveRange(sessions);
-        db.MemberRecoveryCodes.RemoveRange(recoveryCodes);
-        db.Members.Remove(member);
-        await db.SaveChangesAsync(ct);
+        await db.EmailVerificationRequests.Where(x => x.MemberId == memberId).ExecuteDeleteAsync(ct);
+        await db.PasswordResetRequests.Where(x => x.UserName == userName).ExecuteDeleteAsync(ct);
+        await db.MemberSessions.Where(x => x.MemberId == memberId).ExecuteDeleteAsync(ct);
+        await db.MemberRecoveryCodes.Where(x => x.MemberId == memberId).ExecuteDeleteAsync(ct);
+        await db.Members.Where(x => x.Id == memberId).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     static async Task WriteMemberAuditAsync(

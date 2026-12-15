@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Services;
 using System.Text.Json;
 using Xunit;
@@ -10,6 +11,41 @@ namespace Monitoring.Blazor.Tests;
 
 public sealed class SettingsBackupServiceTests
 {
+    [Fact]
+    public async Task CreateArchiveAsync_ConcurrentBackupsDoNotOverwriteEachOther()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"settings-backup-archive-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+
+        try
+        {
+            var rig = CreateRig(root);
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Monitoring:DataDirectory"] = Path.Combine(root, "data"),
+                    ["Monitoring:BackupDirectory"] = Path.Combine(root, "archives")
+                })
+                .Build();
+            var archiveService = new SettingsBackupArchiveService(
+                rig.Service,
+                configuration,
+                NullLogger<SettingsBackupArchiveService>.Instance);
+
+            var created = await Task.WhenAll(
+                archiveService.CreateArchiveAsync(),
+                archiveService.CreateArchiveAsync());
+
+            Assert.All(created, Assert.NotNull);
+            Assert.Equal(2, created.Select(item => item!.FileName).Distinct(StringComparer.Ordinal).Count());
+            Assert.Equal(2, archiveService.GetRecentArchives().Count);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void CreateBackup_ExcludesSecretsAndRestoreKeepsLocalValues()
     {

@@ -18,7 +18,7 @@ public sealed class SettingsBackupArchiveService(
 
             var payload = backupService.CreateBackup();
             var createdUtc = DateTime.UtcNow;
-            var fileName = $"settings-backup-{createdUtc:yyyyMMdd-HHmmss}.json";
+            var fileName = $"settings-backup-{createdUtc:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.json";
             var path = Path.Combine(directory, fileName);
             var json = JsonSerializer.Serialize(payload, _options);
             await AtomicFileWriter.WriteAllTextAsync(path, json, ct);

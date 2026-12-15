@@ -19,6 +19,7 @@ public partial class IisLogBatchParser
     private readonly List<LogRowSort> Sorts = [new(nameof(ParsedLogRow.Date), true), new(nameof(ParsedLogRow.Time), true)];
     private readonly CancellationTokenSource LifetimeCts = new();
     private IJSObjectReference? _logParserColumnsModule;
+    private string? _columnWidthsWorkspaceId;
     private CancellationTokenSource? UploadCts;
     private CancellationTokenSource? SaveCts;
     private readonly AsyncDebouncer FilterDebouncer = new(TimeSpan.FromMilliseconds(FilterDebounceMilliseconds));
@@ -78,11 +79,20 @@ public partial class IisLogBatchParser
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (WorkspaceId is not null && !IsUploading)
+        if (WorkspaceId is null)
         {
-            _logParserColumnsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/log-parser-columns.js");
-            await JS.InvokeVoidAsync("logParserColumns.init", "#batch-log-entries-grid", "logParser.batchColumns");
+            _columnWidthsWorkspaceId = null;
+            return;
         }
+
+        if (IsUploading || _columnWidthsWorkspaceId == WorkspaceId)
+        {
+            return;
+        }
+
+        _logParserColumnsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/log-parser-columns.js");
+        await JS.InvokeVoidAsync("logParserColumns.init", "#batch-log-entries-grid", "logParser.batchColumns");
+        _columnWidthsWorkspaceId = WorkspaceId;
     }
 
     private async Task ResetColumnWidthsAsync()

@@ -62,6 +62,7 @@ public partial class AdminChangeReport
         await using var db = await DbFactory.CreateDbContextAsync();
         _logs.Clear();
         _logs.AddRange(await db.MemberAuditLogs
+            .AsNoTracking()
             .OrderByDescending(x => x.CreatedUtc)
             .Take(500)
             .ToListAsync());

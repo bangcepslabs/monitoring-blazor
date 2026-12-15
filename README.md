@@ -66,7 +66,7 @@ Production 설정 파일에는 연결 문자열을 두지 않습니다. 값이 �
 
 주요 테이블에는 `HostSnapshots`, `AlertEvents`, `ApiMetricBuckets`, `AlertNotificationOutbox`, `AlertSuppressions`, `LogIpDailyStats`, `Members`, `MemberAuditLogs`, `MemberLoginAttempts`, `MemberSessions`, `PasswordResetRequests`, `MemberRecoveryCodes`, `EmailVerificationRequests`가 있습니다.
 
-DB 초기화가 실패하면 앱은 경고를 기록하고 데이터베이스 기능 없이 계속 실행합니다. `/health/ready`는 DB 연결, 모니터링 워커 상태, Agent API 키 설정을 확인하며 준비되지 않은 경우 HTTP 503을 반환합니다.
+DB 초기화가 실패하면 앱은 경고를 기록하고 계속 실행하며 `/health/ready`는 HTTP 503을 반환합니다. 백그라운드 복구 작업이 30초마다 스키마 초기화와 알림 억제 규칙 로드를 다시 시도합니다. `/health/ready`는 DB 연결과 초기화 완료 여부, 모니터링 워커 상태, Agent API 키 설정을 확인하고, 초기화가 성공하면 준비 상태로 전환합니다.
 
 SQL Server 스키마 잠금·동시 초기화 통합 테스트는 별도 테스트 프로젝트에서 실행합니다. 전용 컨테이너는 호스트의 `127.0.0.1:14331`에만 바인딩하고 영구 볼륨을 사용하지 않습니다. 테스트는 `master` 연결로 무작위 이름의 테스트 DB만 만들고, 완료 후 해당 DB를 삭제합니다. 운영 또는 다른 개발 DB 연결 문자열은 사용하지 마세요.
 GitHub Actions는 일반 빌드·테스트를 통과한 뒤 이 격리 SQL Server 테스트도 실행하고, 종료 후 테스트 컨테이너를 정리합니다.
@@ -74,7 +74,7 @@ GitHub Actions는 일반 빌드·테스트를 통과한 뒤 이 격리 SQL Serve
 PowerShell에서 다음 명령으로 실행합니다.
 
 ```powershell
-$env:OPSEYE_TEST_SQLSERVER_PASSWORD = 'OpsEyeTest!2026'
+$env:OPSEYE_TEST_SQLSERVER_PASSWORD = "OpsEyeTest!$([guid]::NewGuid().ToString('N'))"
 docker compose -f docker-compose.sqlserver-test.yml up -d --wait
 $env:OPSEYE_TEST_SQLSERVER_CONNECTION = "Server=127.0.0.1,14331;Database=master;User Id=sa;Password=$env:OPSEYE_TEST_SQLSERVER_PASSWORD;TrustServerCertificate=True;Encrypt=False;Connect Timeout=5"
 dotnet test Monitoring.Blazor.SqlServer.Tests\Monitoring.Blazor.SqlServer.Tests.csproj -c Release

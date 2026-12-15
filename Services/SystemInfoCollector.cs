@@ -37,7 +37,10 @@ public sealed class SystemInfoCollector(
             try
             {
                 var client = httpClientFactory.CreateClient(nameof(SystemInfoCollector));
-                using var response = await client.GetAsync(targetAddress, cancellationToken);
+                using var response = await client.GetAsync(
+                    targetAddress,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken);
                 status = (int)response.StatusCode;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

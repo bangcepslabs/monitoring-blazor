@@ -66,7 +66,7 @@ public sealed class DependencyStatusService(
             var client = httpClientFactory.CreateClient();
             client.BaseAddress = new Uri(settings.BaseUrl);
             client.Timeout = TimeSpan.FromSeconds(5);
-            using var response = await client.GetAsync("api/tags", ct);
+            using var response = await client.GetAsync("api/tags", HttpCompletionOption.ResponseHeadersRead, ct);
             return new DependencyStatusEntry("Ollama", response.IsSuccessStatusCode ? "Healthy" : "Unavailable", $"HTTP {(int)response.StatusCode}", response.IsSuccessStatusCode);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -83,7 +83,7 @@
                 <div class="card-header"><strong>@Language.T("API 요청 통계", "API metrics")</strong></div>
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0 data-health-table" aria-label="@Language.T("API 요청 통계", "API request metrics")">
-                    <thead><tr><th>@Language.T("엔드포인트", "Endpoint")</th><th class="text-end">@Language.T("요청", "Requests")</th><th class="text-end">@Language.T("오류", "Errors")</th><th class="text-end">@Language.T("평균(ms)", "Avg. (ms)")</th></tr></thead>
+                    <thead><tr><th scope="col">@Language.T("엔드포인트", "Endpoint")</th><th scope="col" class="text-end">@Language.T("요청", "Requests")</th><th scope="col" class="text-end">@Language.T("오류", "Errors")</th><th scope="col" class="text-end">@Language.T("평균(ms)", "Avg. (ms)")</th></tr></thead>
                         <tbody>@foreach (var metric in ApiMetrics) { <tr><td>@metric.Path</td><td class="text-end">@metric.Requests.ToString("N0")</td><td class="text-end">@metric.Errors.ToString("N0")</td><td class="text-end">@metric.AverageMs.ToString("N1")</td></tr> }</tbody>
                     </table>
                 </div>
@@ -107,7 +107,7 @@
                     else
                     {
                     <table class="table table-hover align-middle mb-0 data-health-table" aria-label="@Language.T("데이터베이스 테이블 저장 공간", "Database table storage")">
-                        <thead><tr><th>@Language.T("테이블", "Table")</th><th class="text-end">@Language.T("행 수", "Rows")</th><th class="text-end">@Language.T("크기", "Size")</th></tr></thead>
+                        <thead><tr><th scope="col">@Language.T("테이블", "Table")</th><th scope="col" class="text-end">@Language.T("행 수", "Rows")</th><th scope="col" class="text-end">@Language.T("크기", "Size")</th></tr></thead>
                         <tbody>
                             @foreach (var table in Tables)
                             {

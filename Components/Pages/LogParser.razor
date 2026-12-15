@@ -439,7 +439,7 @@
                             </div>
                             <div class="table-responsive">
                                 <table class="table table-sm mb-0" aria-label="@Language.T("접근 집중 경로", "High-traffic paths")">
-                                    <thead><tr><th>@Language.T("경로", "Path")</th><th class="text-end">@Language.T("요청", "Requests")</th><th class="text-end">@Language.T("전체 비중", "Share")</th><th class="text-end">@Language.T("고유 IP", "Unique IPs")</th><th class="text-end">4xx/5xx</th><th class="text-end">@Language.T("URL 변형", "URL variants")</th></tr></thead>
+                                    <thead><tr><th scope="col">@Language.T("경로", "Path")</th><th scope="col" class="text-end">@Language.T("요청", "Requests")</th><th scope="col" class="text-end">@Language.T("전체 비중", "Share")</th><th scope="col" class="text-end">@Language.T("고유 IP", "Unique IPs")</th><th scope="col" class="text-end">4xx/5xx</th><th scope="col" class="text-end">@Language.T("URL 변형", "URL variants")</th></tr></thead>
                                     <tbody>
                                         @foreach (var path in AnalysisTrafficPaths)
                                         {

@@ -527,7 +527,7 @@ else if (SelectedHost is not null)
                     <div class="card-header"><strong>@info.Hostname</strong> @Language.T("기록", "History")</div>
                     <div class="card-body p-0 detail-history-scroll">
                         <table class="table table-sm detail-table mb-0" aria-label="@Language.T("호스트 기록", "Host history")">
-                            <thead><tr><th>@Language.T("시간", "Time")</th><th>TX (Mbps)</th><th>RX (Mbps)</th><th>CPU</th><th>@Language.T("메모리", "Memory")</th></tr></thead>
+                            <thead><tr><th scope="col">@Language.T("시간", "Time")</th><th scope="col">TX (Mbps)</th><th scope="col">RX (Mbps)</th><th scope="col">CPU</th><th scope="col">@Language.T("메모리", "Memory")</th></tr></thead>
                             <tbody>
                             @if (history is not null)
                             {

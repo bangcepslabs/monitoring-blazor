@@ -31,11 +31,11 @@
                 <table class="table table-sm detail-table" aria-label="@Language.T("느린 쿼리", "Slow queries")">
                     <thead>
                         <tr>
-                            <th>@Language.T("세션", "Session")</th><th>DB</th><th>@Language.T("상태", "Status")</th>
-                            <th>@Language.T("명령", "Command")</th><th class="text-end">@Language.T("경과 시간(ms)", "Elapsed (ms)")</th>
-                            <th class="text-end">CPU (ms)</th><th class="text-end">@Language.T("읽기", "Reads")</th>
-                            <th class="text-end">@Language.T("쓰기", "Writes")</th><th>@Language.T("대기", "Wait")</th>
-                            <th>@Language.T("블로킹 세션", "Blocking session")</th><th>@Language.T("SQL 문", "Statement")</th>
+                            <th scope="col">@Language.T("세션", "Session")</th><th scope="col">DB</th><th scope="col">@Language.T("상태", "Status")</th>
+                            <th scope="col">@Language.T("명령", "Command")</th><th scope="col" class="text-end">@Language.T("경과 시간(ms)", "Elapsed (ms)")</th>
+                            <th scope="col" class="text-end">CPU (ms)</th><th scope="col" class="text-end">@Language.T("읽기", "Reads")</th>
+                            <th scope="col" class="text-end">@Language.T("쓰기", "Writes")</th><th scope="col">@Language.T("대기", "Wait")</th>
+                            <th scope="col">@Language.T("블로킹 세션", "Blocking session")</th><th scope="col">@Language.T("SQL 문", "Statement")</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -77,15 +77,15 @@
                     <table class="table table-sm detail-table" aria-label="@Language.T("블로킹 세션", "Blocking sessions")">
                         <thead>
                             <tr>
-                                <th>@Language.T("세션", "Session")</th>
-                                <th>DB</th>
-                                <th>@Language.T("상태", "Status")</th>
-                                <th>@Language.T("명령", "Command")</th>
-                                <th class="text-end">@Language.T("경과 시간(ms)", "Elapsed (ms)")</th>
-                                <th class="text-end">CPU (ms)</th>
-                                <th>@Language.T("대기", "Wait")</th>
-                                <th>@Language.T("블로킹 세션", "Blocking session")</th>
-                                <th>@Language.T("SQL 문", "Statement")</th>
+                                <th scope="col">@Language.T("세션", "Session")</th>
+                                <th scope="col">DB</th>
+                                <th scope="col">@Language.T("상태", "Status")</th>
+                                <th scope="col">@Language.T("명령", "Command")</th>
+                                <th scope="col" class="text-end">@Language.T("경과 시간(ms)", "Elapsed (ms)")</th>
+                                <th scope="col" class="text-end">CPU (ms)</th>
+                                <th scope="col">@Language.T("대기", "Wait")</th>
+                                <th scope="col">@Language.T("블로킹 세션", "Blocking session")</th>
+                                <th scope="col">@Language.T("SQL 문", "Statement")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -126,13 +126,13 @@
                     <table class="table table-sm detail-table" aria-label="@Language.T("I/O 사용량이 많은 쿼리", "Top I/O queries")">
                         <thead>
                             <tr>
-                                <th>DB</th>
-                                <th class="text-end">@Language.T("읽기", "Reads")</th>
-                                <th class="text-end">@Language.T("쓰기", "Writes")</th>
-                                <th class="text-end">CPU (ms)</th>
-                                <th class="text-end">@Language.T("경과 시간(ms)", "Elapsed (ms)")</th>
-                                <th class="text-end">@Language.T("실행 횟수", "Executions")</th>
-                                <th>@Language.T("SQL 문", "Statement")</th>
+                                <th scope="col">DB</th>
+                                <th scope="col" class="text-end">@Language.T("읽기", "Reads")</th>
+                                <th scope="col" class="text-end">@Language.T("쓰기", "Writes")</th>
+                                <th scope="col" class="text-end">CPU (ms)</th>
+                                <th scope="col" class="text-end">@Language.T("경과 시간(ms)", "Elapsed (ms)")</th>
+                                <th scope="col" class="text-end">@Language.T("실행 횟수", "Executions")</th>
+                                <th scope="col">@Language.T("SQL 문", "Statement")</th>
                             </tr>
                         </thead>
                         <tbody>

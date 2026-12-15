@@ -103,11 +103,11 @@
                         <table class="table align-middle member-table" aria-label="@Language.T("사용자 목록", "Users")">
                             <thead>
                                 <tr>
-                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSortAsync(nameof(AdminMemberSummary.UserName))">@Language.T("사용자", "User") <span>@GetSortGlyph(nameof(AdminMemberSummary.UserName))</span></button></th>
-                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSortAsync(nameof(AdminMemberSummary.DisplayName))">@Language.T("표시 이름", "Display name") <span>@GetSortGlyph(nameof(AdminMemberSummary.DisplayName))</span></button></th>
-                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSortAsync(nameof(AdminMemberSummary.Role))">@Language.T("역할", "Role") <span>@GetSortGlyph(nameof(AdminMemberSummary.Role))</span></button></th>
-                                    <th><button type="button" class="sort-header" @onclick="() => SetMemberSortAsync(nameof(AdminMemberSummary.IsActive))">@Language.T("상태", "Status") <span>@GetSortGlyph(nameof(AdminMemberSummary.IsActive))</span></button></th>
-                                    <th class="text-end">@Language.T("작업", "Actions")</th>
+                                    <th scope="col"><button type="button" class="sort-header" @onclick="() => SetMemberSortAsync(nameof(AdminMemberSummary.UserName))">@Language.T("사용자", "User") <span>@GetSortGlyph(nameof(AdminMemberSummary.UserName))</span></button></th>
+                                    <th scope="col"><button type="button" class="sort-header" @onclick="() => SetMemberSortAsync(nameof(AdminMemberSummary.DisplayName))">@Language.T("표시 이름", "Display name") <span>@GetSortGlyph(nameof(AdminMemberSummary.DisplayName))</span></button></th>
+                                    <th scope="col"><button type="button" class="sort-header" @onclick="() => SetMemberSortAsync(nameof(AdminMemberSummary.Role))">@Language.T("역할", "Role") <span>@GetSortGlyph(nameof(AdminMemberSummary.Role))</span></button></th>
+                                    <th scope="col"><button type="button" class="sort-header" @onclick="() => SetMemberSortAsync(nameof(AdminMemberSummary.IsActive))">@Language.T("상태", "Status") <span>@GetSortGlyph(nameof(AdminMemberSummary.IsActive))</span></button></th>
+                                    <th scope="col" class="text-end">@Language.T("작업", "Actions")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -270,10 +270,10 @@
                                     <table class="table table-sm align-middle" aria-label="@Language.T("최근 로그인 시도", "Recent login attempts")">
                                         <thead>
                                             <tr>
-                                                <th>@Language.T("시각", "When")</th>
-                                                <th>@Language.T("상태", "Status")</th>
-                                                <th>@Language.T("사유", "Reason")</th>
-                                                <th>IP</th>
+                                                <th scope="col">@Language.T("시각", "When")</th>
+                                                <th scope="col">@Language.T("상태", "Status")</th>
+                                                <th scope="col">@Language.T("사유", "Reason")</th>
+                                                <th scope="col">IP</th>
                                             </tr>
                                         </thead>
                                         <tbody>

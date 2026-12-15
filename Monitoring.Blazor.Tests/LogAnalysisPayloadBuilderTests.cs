@@ -90,6 +90,29 @@ public sealed class LogAnalysisPayloadBuilderTests
     }
 
     [Fact]
+    public void GetLogDate_CountsWithoutChangingFirstSeenTieBreak()
+    {
+        var rows = new List<ParsedLogRow>
+        {
+            new() { Date = "2026-12-15" },
+            new() { Date = "2026-12-14" },
+            new() { Date = "2026-12-15" },
+            new() { Date = "2026-12-14" },
+            new() { Date = " " }
+        };
+
+        Assert.Equal(new DateOnly(2026, 12, 15), LogAnalysisPayloadBuilder.GetLogDate(rows));
+    }
+
+    [Fact]
+    public void GetLogDate_StopsImmediatelyWhenCanceled()
+    {
+        var rows = new List<ParsedLogRow> { new() { Date = "2026-12-15" } };
+
+        Assert.Throws<OperationCanceledException>(() => LogAnalysisPayloadBuilder.GetLogDate(rows, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public void BuildScoredIp_CountsEachConfiguredProbeCategory()
     {
         var settings = new LogAnalysisRuntimeSettings

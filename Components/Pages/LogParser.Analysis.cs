@@ -124,7 +124,7 @@ public partial class LogParser
                 : analysisRows.LongCount(x => !LogAnalysisPresentationService.IsStaticAssetPath(x.Uri) && x.Status.StartsWith("5", StringComparison.Ordinal));
             var totalRows = applicationRequestCount;
             var ratio = totalRows == 0 ? 0 : status5xxCount / (double)totalRows;
-            var logDate = LogAnalysisPayloadBuilder.GetLogDate(analysisRows);
+            var logDate = LogAnalysisPayloadBuilder.GetLogDate(analysisRows, ct);
             var requestPayload = new
             {
                 prompt = hasCustomQuestion

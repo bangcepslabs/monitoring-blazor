@@ -277,35 +277,40 @@ internal sealed class LogAnalysisPayloadBuilder
             .ToList();
     }
 
-    internal static DateOnly? GetLogDate(List<ParsedLogRow> rows)
+    internal static DateOnly? GetLogDate(List<ParsedLogRow> rows, CancellationToken cancellationToken = default)
     {
-        var dates = rows
-            .Select(x => x.Date)
-            .Where(x => !string.IsNullOrWhiteSpace(x))
-            .ToList();
-
-        if (dates.Count == 0)
+        var dateCounts = new Dictionary<string, (int Count, int FirstSeen)>(StringComparer.OrdinalIgnoreCase);
+        var rowIndex = 0;
+        foreach (var row in rows)
         {
-            return null;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!string.IsNullOrWhiteSpace(row.Date))
+            {
+                if (dateCounts.TryGetValue(row.Date, out var existing))
+                {
+                    dateCounts[row.Date] = (existing.Count + 1, existing.FirstSeen);
+                }
+                else
+                {
+                    dateCounts.Add(row.Date, (1, rowIndex));
+                }
+            }
+
+            rowIndex++;
         }
 
-        var first = dates
-            .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(g => g.Count())
-            .Select(g => g.Key)
-            .FirstOrDefault();
-
-        if (first is null)
+        string? first = null;
+        var bestCount = 0;
+        var firstSeen = int.MaxValue;
+        foreach (var (date, summary) in dateCounts)
         {
-            return null;
+            if (summary.Count < bestCount || summary.Count == bestCount && summary.FirstSeen >= firstSeen) continue;
+            first = date;
+            bestCount = summary.Count;
+            firstSeen = summary.FirstSeen;
         }
 
-        if (DateOnly.TryParse(first, out var parsed))
-        {
-            return parsed;
-        }
-
-        return null;
+        return DateOnly.TryParse(first, out var parsed) ? parsed : null;
     }
 
 

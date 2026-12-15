@@ -8,8 +8,11 @@ public partial class JavaLogParser
 {
     private readonly List<IBrowserFile> SelectedFiles = [];
     private readonly List<JavaLogEntry> ParsedRows = [];
+    private readonly AsyncDebouncer _summaryDebouncer = new(TimeSpan.FromMilliseconds(250));
+    private JavaLogViewSummary Summary { get; set; } = JavaLogViewSummaryBuilder.Build([], null, null, 8, 500);
     private string? StatusMessage { get; set; }
     private bool StatusMessageIsError { get; set; }
+    private bool IsSummaryUpdating { get; set; }
     private string LevelFilter { get; set; } = string.Empty;
     private string SearchText { get; set; } = string.Empty;
     private bool IsParsing { get; set; }
@@ -52,9 +55,12 @@ public partial class JavaLogParser
             return;
         }
 
+        _summaryDebouncer.Cancel();
+        IsSummaryUpdating = false;
         IsParsing = true;
         SetStatusMessage(Language.T("Java 로그를 파싱하고 있습니다.", "Parsing Java logs."));
         ParsedRows.Clear();
+        RefreshSummary();
         var byteBudget = new JavaLogUploadByteBudget(JavaLogUploadPolicy.MaxTotalBytes);
         try
         {
@@ -69,10 +75,12 @@ public partial class JavaLogParser
             SetStatusMessage(Language.T(
                 $"{SelectedFiles.Count}개 파일에서 {ParsedRows.Count:N0}개 로그 행을 파싱했습니다.",
                 $"Parsed {ParsedRows.Count:N0} log lines from {SelectedFiles.Count} file{(SelectedFiles.Count == 1 ? "" : "s")}."));
+            RefreshSummary();
         }
         catch (JavaLogUploadSizeExceededException)
         {
             ParsedRows.Clear();
+            RefreshSummary();
             SetStatusMessage(Language.T(
                 $"선택한 파일의 전체 크기는 {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)} 이하여야 합니다.",
                 $"The selected files must total no more than {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)}."), isError: true);
@@ -80,6 +88,7 @@ public partial class JavaLogParser
         catch (Exception ex)
         {
             ParsedRows.Clear();
+            RefreshSummary();
             Logger.LogWarning("Java log read failed ({ErrorType}).", ex.GetType().Name);
             SetStatusMessage(PageOperationFeedback.For(PageOperation.JavaLogRead, Language), isError: true);
         }
@@ -91,13 +100,63 @@ public partial class JavaLogParser
 
     private Task ClearAsync()
     {
+        _summaryDebouncer.Cancel();
+        IsSummaryUpdating = false;
         SelectedFiles.Clear();
         ParsedRows.Clear();
         SetStatusMessage(null);
         LevelFilter = string.Empty;
         SearchText = string.Empty;
+        RefreshSummary();
         return Task.CompletedTask;
     }
+
+    private void QueueSummaryUpdate()
+    {
+        if (ParsedRows.Count == 0)
+        {
+            _summaryDebouncer.Cancel();
+            IsSummaryUpdating = false;
+            RefreshSummary();
+            return;
+        }
+
+        IsSummaryUpdating = true;
+        _ = DebounceSummaryUpdateAsync();
+    }
+
+    private async Task DebounceSummaryUpdateAsync()
+    {
+        try
+        {
+            await _summaryDebouncer.ScheduleAsync(ApplySummaryUpdateAsync);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer filter value replaced this pending summary update.
+        }
+    }
+
+    private async Task ApplySummaryUpdateAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                RefreshSummary();
+                IsSummaryUpdating = false;
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // A newer search value replaced this pending summary update.
+        }
+    }
+
+    private void RefreshSummary()
+        => Summary = JavaLogViewSummaryBuilder.Build(ParsedRows, LevelFilter, SearchText, 8, 500);
 
     private void SetStatusMessage(string? message, bool isError = false)
     {
@@ -116,4 +175,6 @@ public partial class JavaLogParser
             _ => "text-bg-info"
         };
     }
+
+    public void Dispose() => _summaryDebouncer.Dispose();
 }

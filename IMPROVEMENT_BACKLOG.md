@@ -70,6 +70,12 @@
 - 진행: `Monitoring:PublicBaseUrl`이 설정되면 이메일 확인과 비밀번호 재설정 링크 생성에 모두 우선 사용합니다. 잘못된 scheme·자격 증명·경로·query·fragment·공백은 거절하며, Development 외 환경에서 설정이 빠지면 요청 Host로 fallback하지 않습니다. 이메일 확인 URL은 회원 생성 전에 검증합니다. 회귀 테스트 11개로 고정 origin 우선·개발 fallback·운영 fail-closed·잘못된 설정 거절과 운영에서 origin이 없을 때 재설정 요청·outbox가 저장되지 않는 동작을 확인했습니다.
 - 남음: 배포 환경에 `Monitoring__PublicBaseUrl`의 실제 공개 origin을 설정하고 이메일 흐름을 운영 구성에서 확인해야 합니다.
 
+### P1 — 개발 환경의 외부 상태 확인 요청
+
+- `ServerMonitorWorker`는 10초마다 `SystemInfoCollector.GetServerInfoAsync`를 실행하고, `Monitoring:TargetAddress`로 HTTP GET을 보내 상태 코드를 측정합니다. 현재 `appsettings.json`의 기본 대상은 `https://dev.grac.or.kr`이며 `appsettings.Development.json`에서 재정의하지 않습니다.
+- 개발 서버 브라우저 QA 중 이 외부 GET이 실제 전송된 것을 앱 로그에서 확인했습니다. 요청 본문이나 호스트 지표는 전송하지 않지만 외부 서비스는 개발 서버의 네트워크 주소와 일반 요청 메타데이터를 볼 수 있습니다.
+- 남음: 개발 중에도 원격 대상을 계속 확인할지, 개발 환경에서는 loopback 대상이나 probe 비활성 설정을 사용할지 결정해야 합니다. 다음 격리 브라우저 검증에서는 명시적으로 loopback 대상만 사용합니다.
+
 ### P2 — 대형 분석 코드의 책임 경계 정리
 - 진행: IP별 상위 URL·HTTP 200 URL·게시판 URL·User-Agent 집계에서 전체 정렬 및 중간 행 목록 생성을 제거했습니다. 기존 그룹별 동률 순서와 고유 User-Agent 수를 유지하고 화면에 쓰는 상위 5개 또는 1개만 보관합니다. 회귀 테스트를 추가했으며 Release 테스트 279/279, 빌드 경고·오류 0, C# 서식 검증을 확인했습니다.
 - 진행: 전체 그룹을 보관하고 정렬하던 404 URL·IP 집계를 한 번의 딕셔너리 집계와 상위 30개 선택으로 바꿨습니다. 요청 수와 이름 순서를 검증하는 회귀 테스트를 추가했고 Release 테스트 280/280, 빌드 경고·오류 0, C# 서식 검증을 확인했습니다.

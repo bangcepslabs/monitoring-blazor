@@ -74,7 +74,8 @@
 
 - `ServerMonitorWorker`는 10초마다 `SystemInfoCollector.GetServerInfoAsync`를 실행하고, `Monitoring:TargetAddress`로 HTTP GET을 보내 상태 코드를 측정합니다. 현재 `appsettings.json`의 기본 대상은 `https://dev.grac.or.kr`이며 `appsettings.Development.json`에서 재정의하지 않습니다.
 - 개발 서버 브라우저 QA 중 이 외부 GET이 실제 전송된 것을 앱 로그에서 확인했습니다. 요청 본문이나 호스트 지표는 전송하지 않지만 외부 서비스는 개발 서버의 네트워크 주소와 일반 요청 메타데이터를 볼 수 있습니다.
-- 남음: 개발 중에도 원격 대상을 계속 확인할지, 개발 환경에서는 loopback 대상이나 probe 비활성 설정을 사용할지 결정해야 합니다. 다음 격리 브라우저 검증에서는 명시적으로 loopback 대상만 사용합니다.
+- 진행: Development에서는 외부 probe를 기본 생략하고 `Monitoring:AllowExternalTargetProbeInDevelopment=true`로 명시적으로 요청할 때만 실행하도록 했습니다. Production 및 다른 환경은 기존 주기 확인을 유지합니다. 테스트 3개에서 개발 기본 차단, 개발 명시 허용, Production 기본 실행을 확인했습니다.
+- 남음: 개발/운영 구성에 따른 종단 간 확인은 별도 배포 환경에서 수행해야 합니다. 다음 격리 브라우저 검증에서는 명시적으로 loopback 대상만 사용합니다.
 
 ### P2 — 대형 분석 코드의 책임 경계 정리
 - 진행: IP별 상위 URL·HTTP 200 URL·게시판 URL·User-Agent 집계에서 전체 정렬 및 중간 행 목록 생성을 제거했습니다. 기존 그룹별 동률 순서와 고유 User-Agent 수를 유지하고 화면에 쓰는 상위 5개 또는 1개만 보관합니다. 회귀 테스트를 추가했으며 Release 테스트 279/279, 빌드 경고·오류 0, C# 서식 검증을 확인했습니다.

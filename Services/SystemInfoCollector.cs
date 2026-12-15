@@ -1,11 +1,15 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Hosting;
 using Monitoring.Blazor.Models;
 
 namespace Monitoring.Blazor.Services;
 
-public sealed class SystemInfoCollector(IHttpClientFactory httpClientFactory, IConfiguration configuration)
+public sealed class SystemInfoCollector(
+    IHttpClientFactory httpClientFactory,
+    IConfiguration configuration,
+    IHostEnvironment environment)
 {
     private readonly object _cpuLock = new();
     private readonly object _netLock = new();
@@ -23,15 +27,20 @@ public sealed class SystemInfoCollector(IHttpClientFactory httpClientFactory, IC
 
         int? status = null;
         var targetAddress = configuration["Monitoring:TargetAddress"] ?? "https://dev.grac.or.kr";
-        try
+        var shouldProbeTarget = !environment.IsDevelopment() ||
+            configuration.GetValue<bool>("Monitoring:AllowExternalTargetProbeInDevelopment");
+        if (shouldProbeTarget)
         {
-            var client = httpClientFactory.CreateClient(nameof(SystemInfoCollector));
-            using var response = await client.GetAsync(targetAddress, cancellationToken);
-            status = (int)response.StatusCode;
-        }
-        catch
-        {
-            status = null;
+            try
+            {
+                var client = httpClientFactory.CreateClient(nameof(SystemInfoCollector));
+                using var response = await client.GetAsync(targetAddress, cancellationToken);
+                status = (int)response.StatusCode;
+            }
+            catch
+            {
+                status = null;
+            }
         }
 
         return new MonitoringInfo

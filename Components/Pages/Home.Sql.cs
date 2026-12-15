@@ -220,4 +220,74 @@ public partial class Home
     }
 
     private sealed record BrowserApiResponse(bool Ok, int Status, string? Body);
+
+    private void InvalidateSqlDiagnostics()
+    {
+        Interlocked.Increment(ref _slowQueryRequestVersion);
+        Interlocked.Increment(ref _blockingQueryRequestVersion);
+        Interlocked.Increment(ref _topIoQueryRequestVersion);
+        AbortBrowserRequest(_slowQueryRequestId);
+        AbortBrowserRequest(_blockingQueryRequestId);
+        AbortBrowserRequest(_topIoQueryRequestId);
+        _slowQueryRequestId = null;
+        _blockingQueryRequestId = null;
+        _topIoQueryRequestId = null;
+        IsLoadingSlowQueries = false;
+        IsLoadingBlockingQueries = false;
+        IsLoadingTopIoQueries = false;
+        SlowQueries = null;
+        BlockingQueries = null;
+        TopIoQueries = null;
+        SlowQueryError = null;
+        BlockingQueryError = null;
+        TopIoError = null;
+    }
+
+    private void AbortBrowserRequest(string? requestId)
+    {
+        if (!string.IsNullOrWhiteSpace(requestId))
+        {
+            _ = AbortBrowserRequestAsync(requestId);
+        }
+    }
+
+    private async Task AbortBrowserRequestAsync(string requestId)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("monitorSettings.abortRequest", requestId);
+        }
+        catch (JSException)
+        {
+            // Request cancellation is best-effort during page teardown.
+        }
+        catch (InvalidOperationException)
+        {
+            // JS interop may already be unavailable during page teardown.
+        }
+        catch (OperationCanceledException)
+        {
+            // Circuit shutdown can cancel the best-effort abort notification.
+        }
+    }
+
+    private bool IsSelectedSqlHost(string hostname) =>
+        string.Equals(SelectedHost?.Info.Hostname, hostname, StringComparison.OrdinalIgnoreCase);
+
+    private async Task RefreshSqlDiagnosticsUiAsync()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (InvalidOperationException)
+        {
+            // Component disposal can race a finishing browser request.
+        }
+    }
 }

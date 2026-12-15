@@ -181,8 +181,8 @@ public sealed class SystemInfoCollector(
             var now = DateTime.UtcNow;
             var elapsed = Math.Max((now - _lastNetSampleUtc).TotalSeconds, 1);
 
-            var sentPerSec = (long)((double)(current.BytesSent - _lastNet.BytesSent) / elapsed);
-            var recvPerSec = (long)((double)(current.BytesRecv - _lastNet.BytesRecv) / elapsed);
+            var sentPerSec = CalculatePerSecond(current.BytesSent, _lastNet.BytesSent, elapsed);
+            var recvPerSec = CalculatePerSecond(current.BytesRecv, _lastNet.BytesRecv, elapsed);
 
             _lastNet = current;
             _lastNetSampleUtc = now;
@@ -203,6 +203,19 @@ public sealed class SystemInfoCollector(
                 DropOut = current.DropOut
             };
         }
+    }
+
+    private static long CalculatePerSecond(ulong current, ulong previous, double elapsedSeconds)
+    {
+        if (current <= previous || elapsedSeconds <= 0)
+        {
+            return 0;
+        }
+
+        var rate = (current - previous) / elapsedSeconds;
+        return !double.IsFinite(rate) || rate >= long.MaxValue
+            ? long.MaxValue
+            : (long)rate;
     }
 
     private static NetSnapshot ReadNetworkSnapshot()

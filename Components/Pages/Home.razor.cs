@@ -21,6 +21,7 @@ public partial class Home
     private CancellationTokenSource? _timerCts;
     private bool _chartResourcesInitialized;
     private IJSObjectReference? _monitorChartsModule;
+    private IJSObjectReference? _accessibleDialogModule;
     private IReadOnlyList<HostState> Hosts { get; set; } = Array.Empty<HostState>();
     private List<HostState> _orderedHosts = [];
     private readonly Dictionary<string, HostState> _hostsByName = new(StringComparer.OrdinalIgnoreCase);
@@ -280,6 +281,7 @@ public partial class Home
     {
         if (firstRender)
         {
+            _accessibleDialogModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/accessible-dialog.js");
             _monitorChartsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/monitoring-charts.js");
             _alertDialogRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("accessibleDialog.bind", _alertDialog, _alertDialogRef, nameof(OnAlertDialogClosedAsync));
@@ -827,6 +829,11 @@ public partial class Home
             {
                 await _monitorChartsModule.DisposeAsync();
                 _monitorChartsModule = null;
+            }
+            if (_accessibleDialogModule is not null)
+            {
+                await _accessibleDialogModule.DisposeAsync();
+                _accessibleDialogModule = null;
             }
         }
         catch (JSDisconnectedException)

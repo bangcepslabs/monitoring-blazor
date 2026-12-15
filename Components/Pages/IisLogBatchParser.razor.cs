@@ -18,6 +18,7 @@ public partial class IisLogBatchParser
 
     private readonly List<LogRowSort> Sorts = [new(nameof(ParsedLogRow.Date), true), new(nameof(ParsedLogRow.Time), true)];
     private readonly CancellationTokenSource LifetimeCts = new();
+    private IJSObjectReference? _logParserColumnsModule;
     private CancellationTokenSource? UploadCts;
     private CancellationTokenSource? SaveCts;
     private readonly AsyncDebouncer FilterDebouncer = new(TimeSpan.FromMilliseconds(FilterDebounceMilliseconds));
@@ -79,6 +80,7 @@ public partial class IisLogBatchParser
     {
         if (WorkspaceId is not null && !IsUploading)
         {
+            _logParserColumnsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/log-parser-columns.js");
             await JS.InvokeVoidAsync("logParserColumns.init", "#batch-log-entries-grid", "logParser.batchColumns");
         }
     }
@@ -482,7 +484,7 @@ public partial class IisLogBatchParser
         return $"{value:0.##} {units[index]}";
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         CancelPendingFilterSearch();
         FilterDebouncer.Dispose();
@@ -490,5 +492,15 @@ public partial class IisLogBatchParser
         UploadCts?.Cancel();
         SaveCts?.Cancel();
         LifetimeCts.Dispose();
+        if (_logParserColumnsModule is not null)
+        {
+            try
+            {
+                await _logParserColumnsModule.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
     }
 }

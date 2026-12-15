@@ -83,6 +83,12 @@
       chartCanvas = canvas;
       chartDataKey = dataKey;
       return true;
+    },
+    dispose: function () {
+      if (chart) chart.destroy();
+      chart = null;
+      chartCanvas = null;
+      chartDataKey = null;
     }
   };
 })();

@@ -116,6 +116,8 @@ public partial class LogParser
             : string.Join(", ", counts.Select(item => $"{item.Key}: {item.Value:N0}"));
 
     private DotNetObjectReference<LogParser>? _settingsRef;
+    private readonly List<IJSObjectReference> _browserModules = [];
+    private bool _browserModulesLoaded;
     private CancellationTokenSource? _uploadCts;
     private CancellationTokenSource? _analysisCts;
     private bool IsCancellingAnalysis;
@@ -262,6 +264,18 @@ public partial class LogParser
         {
             try
             {
+                foreach (var modulePath in new[]
+                {
+                    "./js/accessible-dialog.js",
+                    "./js/log-parser-columns.js",
+                    "./js/log-parser-analysis.js",
+                    "./js/ollama-stream.js"
+                })
+                {
+                    _browserModules.Add(await JS.InvokeAsync<IJSObjectReference>("import", modulePath));
+                }
+                _browserModulesLoaded = true;
+
                 _settingsRef = DotNetObjectReference.Create(this);
                 await JS.InvokeVoidAsync("accessibleDialog.bind", _questionTemplateDialog, _settingsRef);
                 UseOllama = await JS.InvokeAsync<bool>("monitorSettings.get", "ollamaEnabled", true);
@@ -280,7 +294,10 @@ public partial class LogParser
             }
         }
 
-        await JS.InvokeVoidAsync("accessibleDialog.sync", _questionTemplateDialog, IsQuestionTemplateDialogOpen);
+        if (_browserModulesLoaded)
+        {
+            await JS.InvokeVoidAsync("accessibleDialog.sync", _questionTemplateDialog, IsQuestionTemplateDialogOpen);
+        }
 
         var topIpSource = IsWorkspaceMode ? (object?)WorkspaceSummary?.TopIps : CachedTopIpAccess;
         var hasTopIps = IsWorkspaceMode ? WorkspaceSummary?.TopIps.Count is > 0 : CachedTopIpAccess.Count > 0;
@@ -360,7 +377,7 @@ public partial class LogParser
         LastAnalysisSourceLabel = entry.Source;
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         CancelPendingWorkspaceFilterSearch();
         _workspaceFilterDebouncer.Dispose();
@@ -375,6 +392,28 @@ public partial class LogParser
         }
 
         _settingsRef?.Dispose();
+        try
+        {
+            if (_browserModulesLoaded)
+            {
+                await JS.InvokeVoidAsync("logParserAnalysis.dispose");
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+
+        foreach (var module in _browserModules)
+        {
+            try
+            {
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                break;
+            }
+        }
     }
 
 }

@@ -16,8 +16,8 @@ public sealed class SystemInfoCollector(
     private CpuSample? _lastCpuSample;
     private DateTime _lastNetSampleUtc = DateTime.UtcNow;
     private NetSnapshot _lastNet = ReadNetworkSnapshot();
-    private TimeSpan _lastProcessCpu = TimeSpan.Zero;
-    private DateTime _lastProcessCpuUtc = DateTime.UtcNow;
+    private TimeSpan? _lastProcessCpu;
+    private DateTime _lastProcessCpuUtc;
 
     public async Task<MonitoringInfo> GetServerInfoAsync(CancellationToken cancellationToken = default)
     {
@@ -115,9 +115,16 @@ public sealed class SystemInfoCollector(
         var now = DateTime.UtcNow;
         var proc = System.Diagnostics.Process.GetCurrentProcess();
         var currentCpu = proc.TotalProcessorTime;
-        var elapsedSec = Math.Max((now - _lastProcessCpuUtc).TotalSeconds, 1);
-        var cpuDeltaMs = (currentCpu - _lastProcessCpu).TotalMilliseconds;
-        var usage = cpuDeltaMs / (elapsedSec * 1000d * Environment.ProcessorCount) * 100d;
+        var usage = 0d;
+        if (_lastProcessCpu is { } previousCpu)
+        {
+            var elapsedSec = (now - _lastProcessCpuUtc).TotalSeconds;
+            var cpuDeltaMs = (currentCpu - previousCpu).TotalMilliseconds;
+            if (elapsedSec > 0 && cpuDeltaMs >= 0)
+            {
+                usage = cpuDeltaMs / (elapsedSec * 1000d * Environment.ProcessorCount) * 100d;
+            }
+        }
 
         _lastProcessCpu = currentCpu;
         _lastProcessCpuUtc = now;

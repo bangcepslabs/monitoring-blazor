@@ -268,6 +268,8 @@ public partial class LogParser
                 {
                     "./js/accessible-dialog.js",
                     "./js/log-parser-columns.js",
+                    "./js/export.js",
+                    "./js/chart-loader.js",
                     "./js/log-parser-analysis.js",
                     "./js/ollama-stream.js"
                 })

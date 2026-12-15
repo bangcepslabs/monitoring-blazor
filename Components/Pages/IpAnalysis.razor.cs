@@ -27,6 +27,7 @@ public partial class IpAnalysis
     private DateTimeOffset? _lastBatchAnalyzeUtc;
     private bool _mapInitializationPending;
     private IJSObjectReference? _mapModule;
+    private IJSObjectReference? _exportModule;
 
     private string DisplayIp => ipResult?.Ip ?? "-";
     private string LocationSummary
@@ -157,6 +158,18 @@ public partial class IpAnalysis
 
     public async ValueTask DisposeAsync()
     {
+        if (_exportModule is not null)
+        {
+            try
+            {
+                await _exportModule.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // The browser circuit may close before the module can be released.
+            }
+        }
+
         if (_mapModule is null) return;
 
         try
@@ -266,6 +279,7 @@ public partial class IpAnalysis
         }
 
         var bytes = IpAnalysisExcelExporter.Build(BatchResults);
+        _exportModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/export.js");
         await JSRuntime.InvokeVoidAsync(
             "exporter.downloadBinary",
             $"ip-analysis-{DateTime.UtcNow:yyyyMMdd-HHmmss}.xlsx",

@@ -1,5 +1,11 @@
 namespace Monitoring.Blazor.Services;
 
+public static class ServerMetadataLimits
+{
+    public const int GroupLength = 100;
+    public const int TagsLength = 500;
+}
+
 public sealed class ServerMetadata
 {
     public string Group { get; set; } = string.Empty;

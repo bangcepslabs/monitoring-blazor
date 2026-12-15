@@ -49,6 +49,7 @@ public sealed class ServerCatalogRepository
 
     public void Save(string hostname, ServerMetadata metadata)
     {
+        ValidateMetadataLength(metadata);
         lock (_lock)
         {
             RefreshCacheIfNeeded();
@@ -78,9 +79,27 @@ public sealed class ServerCatalogRepository
     public void ReplaceAll(Dictionary<string, ServerMetadata> metadata)
     {
         ArgumentNullException.ThrowIfNull(metadata);
+        foreach (var item in metadata.Values)
+        {
+            ValidateMetadataLength(item);
+        }
+
         lock (_lock)
         {
             PersistCatalog(CloneCatalog(metadata));
+        }
+    }
+
+    private static void ValidateMetadataLength(ServerMetadata? metadata)
+    {
+        if (metadata?.Group?.Length > ServerMetadataLimits.GroupLength)
+        {
+            throw new ArgumentException($"Server group names cannot exceed {ServerMetadataLimits.GroupLength} characters.", nameof(metadata));
+        }
+
+        if (metadata?.Tags?.Length > ServerMetadataLimits.TagsLength)
+        {
+            throw new ArgumentException($"Server tags cannot exceed {ServerMetadataLimits.TagsLength} characters.", nameof(metadata));
         }
     }
 

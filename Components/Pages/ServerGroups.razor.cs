@@ -54,6 +54,16 @@ public partial class ServerGroups
 
     private async Task SaveAsync(RowModel row)
     {
+        if (row.Group?.Length > ServerMetadataLimits.GroupLength || row.Tags?.Length > ServerMetadataLimits.TagsLength)
+        {
+            _message = Language.T(
+                $"그룹명은 {ServerMetadataLimits.GroupLength}자, 태그는 {ServerMetadataLimits.TagsLength}자까지 입력할 수 있습니다.",
+                $"Group names allow up to {ServerMetadataLimits.GroupLength} characters and tags up to {ServerMetadataLimits.TagsLength}.");
+            _isError = true;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
         try
         {
             ServerCatalogRepository.Save(row.Hostname, new ServerMetadata

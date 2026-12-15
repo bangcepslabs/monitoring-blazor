@@ -15,6 +15,14 @@ public static class LogParserFeedback
 
     public static string PreviewFailure(Exception exception, LanguageState language)
     {
+        if (exception is LogLineLimitExceededException lineLimitException)
+        {
+            var limit = lineLimitException.Limit.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+            return language.T(
+                $"로그 한 줄이 {limit}자 제한을 초과해 분석할 수 없습니다. 파일 형식을 확인하거나 파일을 나누어 다시 시도하세요.",
+                $"A log line exceeds the {limit}-character limit. Check the file format or split the file and try again.");
+        }
+
         if (exception is LogAggregateLimitExceededException limitException)
         {
             var limit = limitException.Limit.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);

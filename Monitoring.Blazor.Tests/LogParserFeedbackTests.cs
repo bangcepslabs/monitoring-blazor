@@ -30,6 +30,21 @@ public sealed class LogParserFeedbackTests
     }
 
     [Fact]
+    public void PreviewLineLimitExplainsHowToRetry()
+    {
+        var language = new LanguageState();
+        var feedback = LogParserFeedback.PreviewFailure(
+            new LogLineLimitExceededException(IisLogPreviewService.MaxLineCharacters),
+            language);
+
+        Assert.Equal("로그 한 줄이 1,048,576자 제한을 초과해 분석할 수 없습니다. 파일 형식을 확인하거나 파일을 나누어 다시 시도하세요.", feedback);
+        language.SetLanguage("en");
+        Assert.Equal(
+            "A log line exceeds the 1,048,576-character limit. Check the file format or split the file and try again.",
+            language.Localize(feedback));
+    }
+
+    [Fact]
     public void AiFailureUsesStatusWithoutShowingResponseBody()
     {
         var feedback = LogParserFeedback.AiRequestFailure(503, new LanguageState());

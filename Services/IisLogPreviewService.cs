@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Text;
 using Microsoft.AspNetCore.Components.Forms;
 using Monitoring.Blazor.Models;
 
@@ -6,6 +9,8 @@ namespace Monitoring.Blazor.Services;
 public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
 {
     private const int ParseBatchSize = 500;
+    private const int ParseBatchCharacterLimit = 4 * 1024 * 1024;
+    public const int MaxLineCharacters = 1024 * 1024;
     public const int MaxAggregateGroups = 500_000;
     private const long MaxPreviewCharacters = 16L * 1024 * 1024;
     private static readonly SemaphoreSlim ParseGate = new(1, 1);
@@ -136,6 +141,7 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
         CancellationToken cancellationToken)
     {
         var lines = new List<string>(ParseBatchSize);
+        var batchCharacters = 0;
         string[]? fieldOrder = null;
         var lastProgress = -1;
 
@@ -162,16 +168,11 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
             }
         }
 
-        while (true)
+        await foreach (var line in ReadBoundedLinesAsync(reader, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var line = await reader.ReadLineAsync(cancellationToken);
-            if (line is null)
-            {
-                break;
-            }
-
             lines.Add(line);
+            batchCharacters += line.Length;
             if (totalBytes > 0)
             {
                 var fraction = Math.Clamp((bytesBefore + stream.Position) / (double)totalBytes, 0, 1);
@@ -183,16 +184,79 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
                 }
             }
 
-            if (lines.Count >= ParseBatchSize)
+            if (lines.Count >= ParseBatchSize || batchCharacters >= ParseBatchCharacterLimit)
             {
                 await ProcessAndAppendBatchAsync(lines);
                 lines.Clear();
+                batchCharacters = 0;
             }
         }
 
         if (lines.Count > 0)
         {
             await ProcessAndAppendBatchAsync(lines);
+        }
+    }
+
+    private static async IAsyncEnumerable<string> ReadBoundedLinesAsync(
+        StreamReader reader,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        const int bufferSize = 8 * 1024;
+        var buffer = ArrayPool<char>.Shared.Rent(bufferSize);
+        var line = new StringBuilder();
+        var hasCharacters = false;
+        var skipLineFeed = false;
+
+        try
+        {
+            while (true)
+            {
+                var count = await reader.ReadAsync(buffer.AsMemory(0, bufferSize), cancellationToken);
+                if (count == 0)
+                {
+                    if (hasCharacters)
+                    {
+                        yield return line.ToString();
+                    }
+
+                    yield break;
+                }
+
+                for (var index = 0; index < count; index++)
+                {
+                    var character = buffer[index];
+                    if (skipLineFeed)
+                    {
+                        skipLineFeed = false;
+                        if (character == '\n')
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (character is '\r' or '\n')
+                    {
+                        yield return line.ToString();
+                        line.Clear();
+                        hasCharacters = false;
+                        skipLineFeed = character == '\r';
+                        continue;
+                    }
+
+                    if (line.Length >= MaxLineCharacters)
+                    {
+                        throw new LogLineLimitExceededException(MaxLineCharacters);
+                    }
+
+                    line.Append(character);
+                    hasCharacters = true;
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
         }
     }
 
@@ -243,4 +307,10 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
         public long PreviewCharacters { get; set; }
         public bool CanAddPreview { get; set; } = retainPreviewRows;
     }
+}
+
+public sealed class LogLineLimitExceededException(int limit)
+    : Exception($"A log line exceeded the maximum of {limit:N0} characters.")
+{
+    public int Limit { get; } = limit;
 }

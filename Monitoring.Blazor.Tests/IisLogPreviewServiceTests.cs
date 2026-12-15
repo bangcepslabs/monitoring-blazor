@@ -43,6 +43,36 @@ public sealed class IisLogPreviewServiceTests
     }
 
     [Fact]
+    public async Task ParseFilesAsync_RejectsLinesAboveTheMemoryLimit()
+    {
+        var content = Encoding.UTF8.GetBytes(new string('x', IisLogPreviewService.MaxLineCharacters + 1));
+        var dataDirectory = Path.Combine(Path.GetTempPath(), $"iis-log-long-line-test-{Guid.NewGuid():N}");
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Monitoring:DataDirectory"] = dataDirectory })
+            .Build();
+        var parser = new IisLogPreviewService(new IisLogWorkspaceStore(configuration));
+        var file = new MemoryBrowserFile("iis.log", content);
+
+        try
+        {
+            var exception = await Assert.ThrowsAsync<LogLineLimitExceededException>(() => parser.ParseFilesAsync(
+                [file],
+                file.Size,
+                DateTime.UtcNow,
+                (_, _) => Task.CompletedTask,
+                CancellationToken.None,
+                ownerId: "test-member"));
+
+            Assert.Equal(IisLogPreviewService.MaxLineCharacters, exception.Limit);
+            Assert.Empty(Directory.EnumerateFiles(dataDirectory, "*", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            if (Directory.Exists(dataDirectory)) Directory.Delete(dataDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ParseFilesAsync_CanSkipTheMemoryPreviewForBatchWorkspaces()
     {
         const string content = "#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken\nbad-date 01:02:03 10.0.0.2 GET /batch - 80 - 192.168.0.5 - - 200 0 0 1\n";

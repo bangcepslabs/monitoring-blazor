@@ -4,8 +4,6 @@ namespace Monitoring.Blazor.Services;
 
 public static class OllamaAnalysisEndpointExtensions
 {
-    internal const long MaxAnalysisRequestBytes = 16L * 1024 * 1024;
-
     public static WebApplication MapOllamaAnalysisEndpoints(this WebApplication app)
     {
         app.MapPost("/api/ollama/analyze", async (HttpRequest request, OllamaClient client, OllamaAnalysisStore store, CancellationToken ct) =>
@@ -39,7 +37,7 @@ public static class OllamaAnalysisEndpointExtensions
                 await store.SaveAsync(entry, ct);
             }
             return Results.Ok(new { response });
-        }).WithMetadata(new RequestSizeLimitAttribute(MaxAnalysisRequestBytes));
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.DefaultMaxBytes));
 
         app.MapPost("/api/ollama/analyze-async", async (HttpRequest request, OllamaAnalysisQueue queue, CancellationToken ct) =>
         {
@@ -55,7 +53,7 @@ public static class OllamaAnalysisEndpointExtensions
             }
 
             return Results.Accepted();
-        }).WithMetadata(new RequestSizeLimitAttribute(MaxAnalysisRequestBytes));
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.DefaultMaxBytes));
 
         app.MapPost("/api/ollama/stream", async (HttpRequest request, OllamaClient client, OllamaAnalysisStore store, CancellationToken ct) =>
         {
@@ -107,7 +105,7 @@ public static class OllamaAnalysisEndpointExtensions
                     await stream.FlushAsync(ct);
                 }
             }, "text/plain; charset=utf-8");
-        }).WithMetadata(new RequestSizeLimitAttribute(MaxAnalysisRequestBytes));
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.DefaultMaxBytes));
 
         app.MapGet("/api/ollama/latest", (OllamaAnalysisStore store) =>
         {

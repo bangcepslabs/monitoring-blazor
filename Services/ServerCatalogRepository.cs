@@ -71,6 +71,15 @@ public sealed class ServerCatalogRepository
         }
     }
 
+    public void ReplaceAll(Dictionary<string, ServerMetadata> metadata)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        lock (_lock)
+        {
+            WriteAll(CloneCatalog(metadata));
+        }
+    }
+
     private void WriteAll(Dictionary<string, ServerMetadata> metadata)
     {
         var directory = Path.GetDirectoryName(_path);

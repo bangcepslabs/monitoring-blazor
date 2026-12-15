@@ -48,15 +48,7 @@ public sealed class SettingsBackupService(
             payload.SqlTargets ?? new Dictionary<string, SqlTargetSettings>(StringComparer.OrdinalIgnoreCase),
             currentSqlTargets));
 
-        var currentServers = serverCatalogRepository.LoadAll();
-        foreach (var key in currentServers.Keys.ToList())
-        {
-            serverCatalogRepository.Remove(key);
-        }
-
-        foreach (var entry in payload.ServerCatalog ?? new Dictionary<string, ServerMetadata>(StringComparer.OrdinalIgnoreCase))
-        {
-            serverCatalogRepository.Save(entry.Key, entry.Value ?? new ServerMetadata());
-        }
+        serverCatalogRepository.ReplaceAll(
+            payload.ServerCatalog ?? new Dictionary<string, ServerMetadata>(StringComparer.OrdinalIgnoreCase));
     }
 }

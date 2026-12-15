@@ -5,6 +5,12 @@ namespace Monitoring.Blazor.Components.Pages;
 public partial class ServerCompare
 {
     private readonly List<CompareRow> _rows = [];
+    private int _currentPage = 1;
+    private int CurrentPage => DashboardHostPagination.NormalizePage(_currentPage, _rows.Count);
+    private int PageCount => DashboardHostPagination.GetPageCount(_rows.Count);
+    private int FirstVisibleRow => _rows.Count == 0 ? 0 : ((CurrentPage - 1) * DashboardHostPagination.PageSize) + 1;
+    private int LastVisibleRow => Math.Min(CurrentPage * DashboardHostPagination.PageSize, _rows.Count);
+    private IReadOnlyList<CompareRow> PageRows => DashboardHostPagination.GetPage(_rows, CurrentPage);
 
     protected override void OnInitialized()
     {
@@ -15,14 +21,15 @@ public partial class ServerCompare
     {
         _rows.Clear();
         var hosts = MonitorState.GetSnapshot(TimeSpan.FromSeconds(15));
-        var catalog = ServerCatalogRepository.LoadAll();
+        var catalog = ServerCatalogRepository.LoadSnapshot();
+        var sqlTargets = SlowQueryService.GetSqlTargetSummaries(hosts.Select(host => host.Info.Hostname));
         var alertOverrides = Configuration.GetSection("Monitoring:Alerts:Overrides").Get<Dictionary<string, AlertSettingsOverride>>() ?? new(StringComparer.OrdinalIgnoreCase);
 
         foreach (var host in hosts)
         {
             catalog.TryGetValue(host.Info.Hostname, out var metadata);
-            var sqlTarget = SlowQueryService.GetSqlTargetSettings(host.Info.Hostname);
-            var hasSqlTarget = !string.IsNullOrWhiteSpace(sqlTarget.Server);
+            sqlTargets.TryGetValue(host.Info.Hostname, out var sqlTarget);
+            var hasSqlTarget = sqlTarget is not null;
 
             _rows.Add(new CompareRow
             {
@@ -36,8 +43,8 @@ public partial class ServerCompare
                 Disk = host.Info.Dynamic.DiskInfo.Percent,
                 TargetUrl = host.Info.TargetUrl,
                 HasSqlTarget = hasSqlTarget,
-                SqlServer = hasSqlTarget ? sqlTarget.Server : string.Empty,
-                SqlDatabase = hasSqlTarget ? sqlTarget.Database : string.Empty,
+                SqlServer = sqlTarget?.Server ?? string.Empty,
+                SqlDatabase = sqlTarget?.Database ?? string.Empty,
                 HasAlertOverride = alertOverrides.ContainsKey(host.Info.Hostname)
             });
         }
@@ -48,6 +55,9 @@ public partial class ServerCompare
         Reload();
         return InvokeAsync(StateHasChanged);
     }
+
+    private void SetPage(int page) =>
+        _currentPage = DashboardHostPagination.NormalizePage(page, _rows.Count);
 
     private static string DisplayOrDash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
 

@@ -40,7 +40,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var row in _rows)
+                        @foreach (var row in PageRows)
                         {
                             <tr>
                                 <td>@row.Hostname</td>
@@ -61,6 +61,17 @@
                         }
                     </tbody>
                 </table>
+            </div>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" aria-live="polite">
+                <span class="small text-secondary">@Language.T($"{FirstVisibleRow:N0}–{LastVisibleRow:N0} / {_rows.Count:N0}대", $"Showing {FirstVisibleRow:N0}–{LastVisibleRow:N0} of {_rows.Count:N0} hosts")</span>
+                @if (PageCount > 1)
+                {
+                    <nav class="d-flex align-items-center gap-2" aria-label="@Language.T("호스트 그룹 페이지", "Host group pages")">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SetPage(CurrentPage - 1)" disabled="@(CurrentPage <= 1)">@Language.T("이전", "Previous")</button>
+                        <span class="small" aria-current="page">@CurrentPage / @PageCount</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SetPage(CurrentPage + 1)" disabled="@(CurrentPage >= PageCount)">@Language.T("다음", "Next")</button>
+                    </nav>
+                }
             </div>
         </div>
     </div>

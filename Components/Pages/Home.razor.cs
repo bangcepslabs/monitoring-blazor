@@ -52,6 +52,8 @@ public partial class Home
     private bool IsSavingSqlTarget { get; set; }
     private SqlTargetSettings SqlTargetSettings { get; set; } = new();
     private string? SelectedSqlHost { get; set; }
+    private string SqlHostSearch { get; set; } = string.Empty;
+    private int _sqlHostPage = 1;
     private int _currentHistoryWindowMinutes = DefaultHistoryWindowMinutes;
     private string NetworkRangePreset { get; set; } = "realtime";
     private DateTime? NetworkRangeStartLocal { get; set; }
@@ -149,6 +151,25 @@ public partial class Home
     {
         var filteredHostCount = GetFilteredHosts().Count;
         _currentHostPage = DashboardHostPagination.NormalizePage(page, filteredHostCount);
+    }
+
+    private List<HostState> GetSqlFilteredHosts()
+    {
+        var search = SqlHostSearch.Trim();
+        return string.IsNullOrEmpty(search)
+            ? _orderedHosts
+            : _orderedHosts
+                .Where(host => host.Info.Hostname.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || host.Info.Ip.Contains(search, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+    }
+
+    private void ResetSqlHostPage() => _sqlHostPage = 1;
+
+    private void SetSqlHostPage(int page)
+    {
+        var filteredHostCount = GetSqlFilteredHosts().Count;
+        _sqlHostPage = DashboardHostPagination.NormalizePage(page, filteredHostCount);
     }
 
     private bool MatchesHostFilter(HostState host)

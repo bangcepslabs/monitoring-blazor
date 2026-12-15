@@ -211,3 +211,5 @@ public sealed class SqlTargetSettings
         return (dataSource, 1433);
     }
 }
+
+public sealed record SqlTargetSummary(string Server, string Database);

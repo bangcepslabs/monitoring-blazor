@@ -21,6 +21,12 @@
 
 @{
     var overviewCounts = CurrentHost == DashboardView ? GetDashboardOverviewCounts() : default;
+    var filteredHosts = GetFilteredHosts();
+    var hostPageCount = DashboardHostPagination.GetPageCount(filteredHosts.Count);
+    var currentHostPage = DashboardHostPagination.NormalizePage(_currentHostPage, filteredHosts.Count);
+    var firstVisibleHost = filteredHosts.Count == 0 ? 0 : ((currentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
+    var lastVisibleHost = Math.Min(currentHostPage * DashboardHostPagination.PageSize, filteredHosts.Count);
+    var visibleHosts = DashboardHostPagination.GetPage(filteredHosts, currentHostPage);
 }
 
 <div class="dashboard-page-heading">
@@ -80,32 +86,40 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
         </div>
     </div>
 
+    @if (CurrentHost != DashboardView)
+    {
         <div class="dashboard-toolbar-hosts">
-        @foreach (var host in OrderedHosts)
+            @foreach (var host in visibleHosts)
+            {
+                <button class="btn dashboard-host-button @(CurrentHost == host.Info.Hostname ? "btn-primary" : "btn-outline-secondary") @(host.IsOnline ? "host-online" : "host-offline")"
+                        disabled="@(!host.IsOnline)"
+                        aria-label="@(host.Info.Hostname + " " + (host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline")))"
+                        @onclick="() => SelectHost(host.Info.Hostname)">
+                    <span class="status-dot @(host.IsOnline ? "status-online" : "status-offline")" aria-hidden="true"></span>
+                    <span class="host-name">@host.Info.Hostname</span>
+                    <span class="host-state @(host.IsOnline ? "host-state-online" : "host-state-offline")">
+                        @(host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline"))
+                    </span>
+                </button>
+            }
+        </div>
+        @if (hostPageCount > 1)
         {
-            <button class="btn dashboard-host-button @(CurrentHost == host.Info.Hostname ? "btn-primary" : "btn-outline-secondary") @(host.IsOnline ? "host-online" : "host-offline")"
-                    disabled="@(!host.IsOnline)"
-                    aria-label="@(host.Info.Hostname + " " + (host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline")))"
-                    @onclick="() => SelectHost(host.Info.Hostname)">
-                <span class="status-dot @(host.IsOnline ? "status-online" : "status-offline")" aria-hidden="true"></span>
-                <span class="host-name">@host.Info.Hostname</span>
-                <span class="host-state @(host.IsOnline ? "host-state-online" : "host-state-offline")">
-                    @(host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline"))
-                </span>
-            </button>
+            <nav class="d-flex align-items-center justify-content-end gap-2 mt-2" aria-label="@Language.T("호스트 빠른 전환 페이지", "Quick host switch pages")">
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SetHostPage(currentHostPage - 1)" disabled="@(currentHostPage <= 1)">
+                    @Language.T("이전", "Previous")
+                </button>
+                <span class="small" aria-current="page">@currentHostPage / @hostPageCount</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SetHostPage(currentHostPage + 1)" disabled="@(currentHostPage >= hostPageCount)">
+                    @Language.T("다음", "Next")
+                </button>
+            </nav>
         }
-    </div>
+    }
 </div>
 
 @if (CurrentHost == DashboardView)
 {
-    var filteredHosts = GetFilteredHosts();
-    var hostPageCount = DashboardHostPagination.GetPageCount(filteredHosts.Count);
-    var currentHostPage = DashboardHostPagination.NormalizePage(_currentHostPage, filteredHosts.Count);
-    var firstVisibleHost = filteredHosts.Count == 0 ? 0 : ((currentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
-    var lastVisibleHost = Math.Min(currentHostPage * DashboardHostPagination.PageSize, filteredHosts.Count);
-    var visibleHosts = DashboardHostPagination.GetPage(filteredHosts, currentHostPage);
-
     <div class="row g-2 mb-3 dashboard-mini-metrics">
         <div class="col-6 col-lg-3">
             <div class="card h-100 metric-card metric-card-compact">
@@ -619,6 +633,14 @@ else
 }
 
 <dialog class="sql-modal" id="sql-access-dialog" aria-labelledby="sql-access-title" @ref="_sqlAccessDialog">
+    @{
+        var sqlFilteredHosts = GetSqlFilteredHosts();
+        var sqlHostPageCount = DashboardHostPagination.GetPageCount(sqlFilteredHosts.Count);
+        var sqlCurrentHostPage = DashboardHostPagination.NormalizePage(_sqlHostPage, sqlFilteredHosts.Count);
+        var sqlFirstVisibleHost = sqlFilteredHosts.Count == 0 ? 0 : ((sqlCurrentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
+        var sqlLastVisibleHost = Math.Min(sqlCurrentHostPage * DashboardHostPagination.PageSize, sqlFilteredHosts.Count);
+        var sqlVisibleHosts = DashboardHostPagination.GetPage(sqlFilteredHosts, sqlCurrentHostPage);
+    }
     <div class="sql-modal-header">
         <div>
             <div class="settings-kicker">@Language.T("설정", "Configuration")</div>
@@ -630,8 +652,20 @@ else
     <div class="sql-modal-body">
         <div class="row g-3">
             <div class="col-12 col-xl-4">
+                <label class="visually-hidden" for="sql-host-search">@Language.T("SQL 설정 호스트 검색", "Search SQL hosts")</label>
+                <input id="sql-host-search" class="form-control mb-2" type="search" placeholder="@Language.T("호스트 이름 또는 IP 검색", "Search host name or IP")" @bind="SqlHostSearch" @bind:event="oninput" @bind:after="ResetSqlHostPage" />
+                <div class="small text-secondary mb-2" role="status" aria-live="polite">
+                    @if (sqlFilteredHosts.Count == 0)
+                    {
+                        @Language.T("검색 결과가 없습니다.", "No matching hosts.")
+                    }
+                    else
+                    {
+                        @Language.T($"{sqlFirstVisibleHost:N0}–{sqlLastVisibleHost:N0} / {sqlFilteredHosts.Count:N0}대", $"Showing {sqlFirstVisibleHost:N0}–{sqlLastVisibleHost:N0} of {sqlFilteredHosts.Count:N0} hosts")
+                    }
+                </div>
                 <div class="list-group sql-host-list">
-                    @foreach (var host in OrderedHosts)
+                    @foreach (var host in sqlVisibleHosts)
                     {
                         <button type="button"
                                 class="list-group-item list-group-item-action d-flex justify-content-between align-items-center @(string.Equals(SelectedSqlHost, host.Info.Hostname, StringComparison.OrdinalIgnoreCase) ? "active" : "")"
@@ -646,6 +680,18 @@ else
                         </button>
                     }
                 </div>
+                @if (sqlHostPageCount > 1)
+                {
+                    <nav class="d-flex align-items-center justify-content-between gap-2 mt-2" aria-label="@Language.T("SQL 호스트 페이지", "SQL host pages")">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SetSqlHostPage(sqlCurrentHostPage - 1)" disabled="@(sqlCurrentHostPage <= 1)">
+                            @Language.T("이전", "Previous")
+                        </button>
+                        <span class="small" aria-current="page">@sqlCurrentHostPage / @sqlHostPageCount</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SetSqlHostPage(sqlCurrentHostPage + 1)" disabled="@(sqlCurrentHostPage >= sqlHostPageCount)">
+                            @Language.T("다음", "Next")
+                        </button>
+                    </nav>
+                }
             </div>
             <div class="col-12 col-xl-8">
                 @if (SelectedSqlHost is null)

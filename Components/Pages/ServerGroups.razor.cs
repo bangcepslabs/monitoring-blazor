@@ -9,6 +9,12 @@ public partial class ServerGroups
     private readonly List<RowModel> _rows = [];
     private string? _message;
     private bool _isError;
+    private int _currentPage = 1;
+    private int CurrentPage => DashboardHostPagination.NormalizePage(_currentPage, _rows.Count);
+    private int PageCount => DashboardHostPagination.GetPageCount(_rows.Count);
+    private int FirstVisibleRow => _rows.Count == 0 ? 0 : ((CurrentPage - 1) * DashboardHostPagination.PageSize) + 1;
+    private int LastVisibleRow => Math.Min(CurrentPage * DashboardHostPagination.PageSize, _rows.Count);
+    private IReadOnlyList<RowModel> PageRows => DashboardHostPagination.GetPage(_rows, CurrentPage);
 
     protected override void OnInitialized()
     {
@@ -19,7 +25,7 @@ public partial class ServerGroups
     {
         _rows.Clear();
         var hosts = MonitorState.GetSnapshot(TimeSpan.FromSeconds(15));
-        var catalog = ServerCatalogRepository.LoadAll();
+        var catalog = ServerCatalogRepository.LoadSnapshot();
 
         foreach (var host in hosts)
         {
@@ -42,6 +48,9 @@ public partial class ServerGroups
         _isError = false;
         return InvokeAsync(StateHasChanged);
     }
+
+    private void SetPage(int page) =>
+        _currentPage = DashboardHostPagination.NormalizePage(page, _rows.Count);
 
     private async Task SaveAsync(RowModel row)
     {

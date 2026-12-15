@@ -122,6 +122,26 @@ ORDER BY r.total_elapsed_time DESC;";
         return sqlTargetSettingsRepository.Get(hostname, GetFallbackSettings(hostname));
     }
 
+    public IReadOnlyDictionary<string, SqlTargetSummary> GetSqlTargetSummaries(IEnumerable<string> hostnames)
+    {
+        ArgumentNullException.ThrowIfNull(hostnames);
+
+        var savedSettings = sqlTargetSettingsRepository.LoadAll();
+        var summaries = new Dictionary<string, SqlTargetSummary>(StringComparer.OrdinalIgnoreCase);
+        foreach (var hostname in hostnames.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var settings = savedSettings.TryGetValue(hostname, out var saved) && saved is not null
+                ? saved
+                : GetFallbackSettings(hostname);
+            if (!string.IsNullOrWhiteSpace(settings.Server))
+            {
+                summaries[hostname] = new SqlTargetSummary(settings.Server, settings.Database);
+            }
+        }
+
+        return summaries;
+    }
+
     public void SaveSqlTargetSettings(string hostname, SqlTargetSettings settings)
     {
         var before = sqlTargetSettingsRepository.LoadAll().TryGetValue(hostname, out var existing) ? existing : null;

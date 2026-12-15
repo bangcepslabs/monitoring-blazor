@@ -38,8 +38,9 @@ public sealed class SettingsBackupWorker(
                 logger.LogInformation("Removed {Count} old backup archive(s).", removed);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            return;
         }
         catch (Exception ex)
         {

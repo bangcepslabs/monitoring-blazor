@@ -168,6 +168,12 @@ public sealed record MemberSessionSummary(
     DateTime? RevokedUtc,
     bool IsCurrent);
 
+public sealed record MemberSessionPage(
+    IReadOnlyList<MemberSessionSummary> Sessions,
+    int TotalCount,
+    int CurrentPage,
+    int PageSize);
+
 public sealed class PasswordResetRequestEntity
 {
     public long Id { get; set; }

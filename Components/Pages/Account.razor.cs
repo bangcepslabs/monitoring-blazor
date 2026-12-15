@@ -18,6 +18,8 @@ public partial class Account
     private string _twoFactorCode = string.Empty;
     private string? _currentSessionId;
     private readonly List<MemberSessionSummary> _sessions = new();
+    private int _currentSessionPage = 1;
+    private int _totalSessionCount;
     private readonly List<string> _recoveryCodes = new();
     private string? _message;
     private bool _isError;
@@ -292,7 +294,20 @@ public partial class Account
         }
 
         _sessions.Clear();
-        _sessions.AddRange(await MemberSessionService.GetActiveSessionsAsync(_currentMember.Id, _currentSessionId));
+        var page = await MemberSessionService.GetActiveSessionsAsync(
+            _currentMember.Id,
+            _currentSessionId,
+            _currentSessionPage,
+            DashboardHostPagination.PageSize);
+        _sessions.AddRange(page.Sessions);
+        _totalSessionCount = page.TotalCount;
+        _currentSessionPage = page.CurrentPage;
+    }
+
+    private async Task SetSessionPageAsync(int page)
+    {
+        _currentSessionPage = DashboardHostPagination.NormalizePage(page, _totalSessionCount);
+        await LoadSecurityStateAsync();
     }
 
     private async Task ReloadCurrentMemberAsync()

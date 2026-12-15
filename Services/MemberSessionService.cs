@@ -34,7 +34,12 @@ public sealed class MemberSessionService(
         return sessionId;
     }
 
-    public async Task<List<MemberSessionSummary>> GetActiveSessionsAsync(long memberId, string? currentSessionToken, CancellationToken ct = default)
+    public async Task<MemberSessionPage> GetActiveSessionsAsync(
+        long memberId,
+        string? currentSessionToken,
+        int page = 1,
+        int pageSize = 60,
+        CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var nowUtc = DateTime.UtcNow;
@@ -42,9 +47,17 @@ public sealed class MemberSessionService(
             ? null
             : SessionTokenHash.Hash(currentSessionToken);
 
-        return await db.MemberSessions
-            .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc)
+        var query = db.MemberSessions
+            .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc);
+        var totalCount = await query.CountAsync(ct);
+        var boundedPageSize = Math.Clamp(pageSize, 1, 200);
+        var pageCount = Math.Max(1, (int)Math.Ceiling(totalCount / (double)boundedPageSize));
+        var currentPage = Math.Clamp(page, 1, pageCount);
+        var sessions = await query
             .OrderByDescending(x => x.LastSeenUtc)
+            .ThenByDescending(x => x.Id)
+            .Skip((currentPage - 1) * boundedPageSize)
+            .Take(boundedPageSize)
             .AsNoTracking()
             .Select(session => new MemberSessionSummary(
                 session.Id,
@@ -55,6 +68,7 @@ public sealed class MemberSessionService(
                 session.RevokedUtc,
                 currentSessionHash != null && (session.SessionId == currentSessionHash || session.SessionId == currentSessionToken)))
             .ToListAsync(ct);
+        return new MemberSessionPage(sessions, totalCount, currentPage, boundedPageSize);
     }
 
     public async Task RevokeSessionAsync(long memberId, long sessionRecordId, string reason, CancellationToken ct = default)

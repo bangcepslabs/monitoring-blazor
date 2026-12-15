@@ -185,9 +185,25 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
 
         var sessions = await _sessions.GetActiveSessionsAsync(member.Id, currentToken);
 
-        Assert.Equal(2, sessions.Count);
-        Assert.Single(sessions, session => session.IsCurrent);
-        Assert.Single(sessions, session => !session.IsCurrent);
+        Assert.Equal(2, sessions.TotalCount);
+        Assert.Equal(2, sessions.Sessions.Count);
+        Assert.Single(sessions.Sessions, session => session.IsCurrent);
+        Assert.Single(sessions.Sessions, session => !session.IsCurrent);
+    }
+
+    [Fact]
+    public async Task GetActiveSessionsAsync_PaginatesAndClampsPage()
+    {
+        var member = await _members.RegisterMemberAsync("session-page-user", "Session Page User", "Strong!Password123");
+        await _sessions.CreateSessionAsync(member, rememberMe: false);
+        await _sessions.CreateSessionAsync(member, rememberMe: false);
+        var currentToken = await _sessions.CreateSessionAsync(member, rememberMe: false);
+
+        var page = await _sessions.GetActiveSessionsAsync(member.Id, currentToken, page: 99, pageSize: 1);
+
+        Assert.Equal(3, page.TotalCount);
+        Assert.Equal(3, page.CurrentPage);
+        Assert.Single(page.Sessions);
     }
 
     [Fact]

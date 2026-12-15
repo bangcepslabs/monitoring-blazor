@@ -25,18 +25,18 @@
             </div>
             <div class="top-right">
                 <button type="button" class="theme-btn top-action language-toggle" @onclick="ToggleLanguageAsync" aria-label="@Language.T("언어", "Language")" title="@Language.T("언어 전환", "Switch language")">
-                    <i class="bi bi-translate"></i>
+                    <i class="bi bi-translate" aria-hidden="true"></i>
                     @(Language.IsKorean ? "English" : "한국어")
                 </button>
 
                 <AuthorizeView>
                     <Authorized Context="auth">
                         <span class="pill soft" aria-label="@Language.T("현재 사용자", "Current user")">
-                                <i class="bi bi-person-circle me-1"></i>@(auth.User.Identity?.Name ?? Language.T("로그인됨", "Signed in"))
+                                <i class="bi bi-person-circle me-1" aria-hidden="true"></i>@(auth.User.Identity?.Name ?? Language.T("로그인됨", "Signed in"))
                         </span>
                         <form method="post" action="/auth/logout" class="d-inline">
                             <button type="submit" class="theme-btn top-action" aria-label="@Language.T("로그아웃", "Logout")" title="@Language.T("로그아웃", "Logout")">
-                                <i class="bi bi-box-arrow-right"></i>
+                                <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
                                 @Language.T("로그아웃", "Logout")
                             </button>
                         </form>
@@ -46,13 +46,13 @@
                 <AuthorizeView Roles="Admin">
                     <Authorized>
                         <button type="button" class="theme-btn top-action" @onclick="OpenSettingsAsync" aria-label="@Language.T("설정 열기", "Open settings")" title="@Language.T("설정", "Settings")">
-                            <i class="bi bi-gear-fill"></i>
+                            <i class="bi bi-gear-fill" aria-hidden="true"></i>
                             @Language.T("설정", "Settings")
                         </button>
                     </Authorized>
                 </AuthorizeView>
                 <button type="button" class="theme-btn top-action" onclick="themeManager.toggle()" aria-label="@Language.T("테마 전환", "Toggle theme")" title="@Language.T("라이트 / 다크 테마 전환", "Toggle light / dark theme")">
-                    <i class="bi bi-moon-stars-fill"></i>
+                    <i class="bi bi-moon-stars-fill" aria-hidden="true"></i>
                     @Language.T("테마", "Theme")
                 </button>
             </div>

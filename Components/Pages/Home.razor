@@ -56,36 +56,36 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
 
 <div class="dashboard-toolbar mb-3">
     <div class="dashboard-toolbar-primary">
-        <button class="btn @(CurrentHost == DashboardView ? "btn-primary" : "btn-outline-primary")" @onclick="ShowDashboard"><i class="bi bi-grid-1x2 me-1"></i>@Language.T("대시보드", "Dashboard")</button>
+        <button class="btn @(CurrentHost == DashboardView ? "btn-primary" : "btn-outline-primary")" @onclick="ShowDashboard"><i class="bi bi-grid-1x2 me-1" aria-hidden="true"></i>@Language.T("대시보드", "Dashboard")</button>
         <button class="btn btn-outline-secondary" @onclick="ToggleAutoRefresh">
             <span class="status-dot @(AutoRefresh ? "status-online" : "status-offline")" aria-hidden="true"></span>@Language.T("자동 새로고침", "Auto Refresh"): @(AutoRefresh ? Language.T("켜짐", "On") : Language.T("꺼짐", "Off"))
         </button>
-        <button class="btn btn-outline-primary" @onclick="ManualRefreshAsync"><i class="bi bi-arrow-clockwise me-1"></i>@Language.T("지금 새로고침", "Refresh Now")</button>
+        <button class="btn btn-outline-primary" @onclick="ManualRefreshAsync"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>@Language.T("지금 새로고침", "Refresh Now")</button>
         <div class="dashboard-menu">
-            <button type="button" class="btn btn-outline-secondary" aria-expanded="@ShowManageMenu" aria-controls="dashboard-manage-menu" @onclick="ToggleManageMenu">@Language.T("관리", "Manage") <i class="bi bi-chevron-down ms-1"></i></button>
+            <button type="button" class="btn btn-outline-secondary" aria-expanded="@ShowManageMenu" aria-controls="dashboard-manage-menu" @onclick="ToggleManageMenu">@Language.T("관리", "Manage") <i class="bi bi-chevron-down ms-1" aria-hidden="true"></i></button>
             <div class="dashboard-menu-backdrop" hidden="@(!ShowManageMenu)" @onclick="CloseManageMenu"></div>
             <div class="dashboard-menu-popover" id="dashboard-manage-menu" role="group" aria-label="@Language.T("관리 메뉴", "Manage menu")" hidden="@(!ShowManageMenu)" @onclick:stopPropagation="true">
                 <AuthorizeView Roles="Admin">
                     <Authorized>
                         <button type="button" class="dashboard-menu-item" @onclick="ToggleAlertPanel" aria-expanded="@ShowAlertPanel" aria-controls="alert-rules-dialog">
-                            <i class="bi bi-bell me-2"></i>@Language.T("알림 규칙", "Alert rules")
+                            <i class="bi bi-bell me-2" aria-hidden="true"></i>@Language.T("알림 규칙", "Alert rules")
                         </button>
                         <button type="button" class="dashboard-menu-item" @onclick="ToggleSqlAccessPanel" aria-expanded="@ShowSqlAccessPanel" aria-controls="sql-access-dialog">
-                            <i class="bi bi-database-lock me-2"></i>@Language.T("SQL 접근", "SQL access")
+                            <i class="bi bi-database-lock me-2" aria-hidden="true"></i>@Language.T("SQL 접근", "SQL access")
                         </button>
                         <a class="dashboard-menu-item" href="/admin/data-health" @onclick="CloseManageMenu">
-                            <i class="bi bi-hdd-stack me-2"></i>@Language.T("데이터 상태", "Data health")
+                            <i class="bi bi-hdd-stack me-2" aria-hidden="true"></i>@Language.T("데이터 상태", "Data health")
                         </a>
                     </Authorized>
                 </AuthorizeView>
                 <AuthorizeView Roles="Admin">
                     <Authorized>
-                        <a class="dashboard-menu-item" href="/api/reports/dashboard" @onclick="CloseManageMenu"><i class="bi bi-download me-2"></i>@Language.T("보고서 내보내기", "Export Report")</a>
+                        <a class="dashboard-menu-item" href="/api/reports/dashboard" @onclick="CloseManageMenu"><i class="bi bi-download me-2" aria-hidden="true"></i>@Language.T("보고서 내보내기", "Export Report")</a>
                     </Authorized>
                 </AuthorizeView>
-                <a class="dashboard-menu-item" href="/server-groups" @onclick="CloseManageMenu"><i class="bi bi-tags me-2"></i>@Language.T("서버 그룹", "Server Groups")</a>
-                <a class="dashboard-menu-item" href="/events" @onclick="CloseManageMenu"><i class="bi bi-clock-history me-2"></i>@Language.T("이벤트 타임라인", "Event Timeline")</a>
-                <a class="dashboard-menu-item" href="/dependencies" @onclick="CloseManageMenu"><i class="bi bi-diagram-3 me-2"></i>@Language.T("연결 서비스", "Dependencies")</a>
+                <a class="dashboard-menu-item" href="/server-groups" @onclick="CloseManageMenu"><i class="bi bi-tags me-2" aria-hidden="true"></i>@Language.T("서버 그룹", "Server Groups")</a>
+                <a class="dashboard-menu-item" href="/events" @onclick="CloseManageMenu"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>@Language.T("이벤트 타임라인", "Event Timeline")</a>
+                <a class="dashboard-menu-item" href="/dependencies" @onclick="CloseManageMenu"><i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>@Language.T("연결 서비스", "Dependencies")</a>
             </div>
         </div>
     </div>

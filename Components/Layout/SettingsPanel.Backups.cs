@@ -92,7 +92,7 @@ public partial class SettingsPanel
                 return;
             }
 
-            await using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+            await using var stream = file.OpenReadStream(maxAllowedSize: ApiRequestBodyLimits.DefaultMaxBytes);
             using var reader = new StreamReader(stream);
             _backupJson = await reader.ReadToEndAsync();
             SetStatusMessage(Language.T($"백업 파일을 불러왔습니다: {file.Name}", $"Loaded backup file: {file.Name}."));

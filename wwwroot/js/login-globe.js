@@ -435,10 +435,6 @@
             window.cancelAnimationFrame(state.frame);
             state.frame = 0;
             draw(performance.now());
-            if (!state.reducedMotion) {
-                state.lastTime = performance.now();
-                state.frame = window.requestAnimationFrame(draw);
-            }
         }
 
         const observer = new ResizeObserver(resize);

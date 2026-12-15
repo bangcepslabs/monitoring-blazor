@@ -18,6 +18,19 @@ dotnet watch run --project .\Monitoring.Blazor.csproj --launch-profile http
 
 개발 launch profile은 `127.0.0.1`에만 바인딩하므로 같은 컴퓨터에서만 접속할 수 있습니다. 다른 장치에서 확인해야 한다면 개발 앱을 전체 네트워크 인터페이스에 공개하지 말고, 접근이 통제된 별도 테스트 환경을 사용하세요.
 
+빌드 중 `MSB3026`과 함께 `Monitoring.Blazor.dll`을 `.NET Host`가 사용 중이라는 메시지가 나오면, 실행 중인 앱이나 `dotnet watch`가 이전 DLL을 점유한 상태일 수 있습니다. 기본 포트의 프로세스를 확인합니다.
+
+```powershell
+Get-NetTCPConnection -State Listen -LocalPort 8050 |
+  Select-Object LocalAddress, LocalPort, OwningProcess
+
+$appProcessId = 1234 # 위 결과에서 확인한 PID로 바꾸세요.
+Get-Process -Id $appProcessId |
+  Select-Object Id, StartTime, Path
+```
+
+해당 프로세스가 이 프로젝트의 실행 앱인지 확인한 뒤, 소유한 터미널에서 `Ctrl+C`를 누르거나 IDE의 중지 버튼으로 종료하고 다시 빌드·실행합니다. PID가 다른 서비스의 것이라면 종료하지 마세요. 오래된 앱이 계속 포트를 점유하면 새 빌드 대신 이전 코드가 응답할 수 있습니다.
+
 ## Tests
 
 ```powershell

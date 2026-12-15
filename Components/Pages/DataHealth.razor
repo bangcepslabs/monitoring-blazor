@@ -71,9 +71,16 @@
                             @Language.T("저장 실패 샘플", "Persistence failed") @SnapshotQueue.PersistenceFailureCount.ToString("N0")
                         </div>
                     </div>
-                    @if (StaleHosts.Count > 0)
+                    @if (StaleHostCount > 0)
                     {
-                        <div class="alert alert-warning mt-3 mb-0" role="alert">@Language.T($"{StaleHosts.Count}개 호스트에서 15초 넘게 데이터가 들어오지 않았습니다:", $"{StaleHosts.Count} host{(StaleHosts.Count == 1 ? "" : "s")} have not sent data for more than 15 seconds:") @string.Join(", ", StaleHosts)</div>
+                        <div class="alert alert-warning mt-3 mb-0" role="alert">
+                            <div>@Language.T($"{StaleHostCount}개 호스트에서 15초 넘게 데이터가 들어오지 않았습니다:", $"{StaleHostCount} host{(StaleHostCount == 1 ? "" : "s")} have not sent data for more than 15 seconds:")</div>
+                            <div>@string.Join(", ", StaleHosts)</div>
+                            @if (StaleHostCount > StaleHosts.Count)
+                            {
+                                <div class="small mt-1">@Language.T($"그 외 {StaleHostCount - StaleHosts.Count}대", $"and {StaleHostCount - StaleHosts.Count} more")</div>
+                            }
+                        </div>
                     }
                 </div>
             </div>

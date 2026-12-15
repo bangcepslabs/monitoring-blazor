@@ -7,10 +7,12 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class DataHealth
 {
+    private const int MaxStaleHostsToDisplay = 20;
     private List<DatabaseTableSizeRow> Tables { get; set; } = [];
     private List<ApiMetricSnapshot> ApiMetrics { get; set; } = [];
     private static readonly string[] WorkerNames = ["server-monitor", "snapshot-persistence", "alert-worker", "alert-persistence"];
     private List<string> StaleHosts { get; set; } = [];
+    private int StaleHostCount { get; set; }
     private bool IsLoading { get; set; }
     private string? LoadError { get; set; }
     private bool IsCleaning { get; set; }
@@ -34,7 +36,13 @@ public partial class DataHealth
                 .AsNoTracking()
                 .ToListAsync();
             ApiMetrics = ApiMetricsState.GetSnapshot().ToList();
-            StaleHosts = MonitorState.GetSnapshot(TimeSpan.FromSeconds(15)).Where(x => !x.IsOnline).Select(x => x.Info.Hostname).ToList();
+            var hosts = MonitorState.GetSnapshot(TimeSpan.FromSeconds(15));
+            StaleHostCount = hosts.Count(host => !host.IsOnline);
+            StaleHosts = hosts
+                .Where(host => !host.IsOnline)
+                .Take(MaxStaleHostsToDisplay)
+                .Select(host => host.Info.Hostname)
+                .ToList();
         }
         catch
         {

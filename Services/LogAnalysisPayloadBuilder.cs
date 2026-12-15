@@ -4,6 +4,14 @@ namespace Monitoring.Blazor.Services;
 
 internal sealed class LogAnalysisPayloadBuilder
 {
+    private static readonly IComparer<SuspiciousQueryItem> SuspiciousQueryBestFirstComparer = Comparer<SuspiciousQueryItem>.Create((left, right) =>
+    {
+        var countComparison = right.Count.CompareTo(left.Count);
+        return countComparison != 0
+            ? countComparison
+            : StringComparer.OrdinalIgnoreCase.Compare(left.QueryString, right.QueryString);
+    });
+
     private readonly LogAnalysisDetectionRules _detectionRules;
     private readonly NotFoundScanIpBuilder _notFoundScanIpBuilder;
     private readonly UrlAttackDetailBuilder _urlAttackDetailBuilder;
@@ -119,7 +127,7 @@ internal sealed class LogAnalysisPayloadBuilder
             .ToList();
         var compactTop404Urls = top404Urls.Take(15).ToList();
         var compactTop404Ips = top404Ips.Take(15).ToList();
-        var compactSuspiciousQueryStrings = GetSuspiciousQueryStrings(analyzedRows, 15);
+        var compactSuspiciousQueryStrings = GetSuspiciousQueryStrings(analyzedRows, 15, cancellationToken);
         var compactTopUrlAttackCandidates = topUrlAttackCandidates
             .DistinctBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
             .Take(15)
@@ -236,23 +244,46 @@ internal sealed class LogAnalysisPayloadBuilder
             ToTopUrls(scriptCounts, take));
     }
 
-    private static List<SuspiciousQueryItem> GetSuspiciousQueryStrings(List<ParsedLogRow> rows, int take)
+    private sealed class SuspiciousQueryAccumulator(string queryString)
     {
-        var suspiciousEntries = rows
-            .Select(row => SuspiciousQueryDetector.Detect(row.Uri))
-            .Where(x => x is not null)
-            .Select(x => x!)
-            .GroupBy(x => x.QueryString, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new SuspiciousQueryItem(
-                g.Key,
-                g.Count(),
-                g.SelectMany(x => x.Reasons).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList()))
-            .OrderByDescending(x => x.Count)
-            .ThenBy(x => x.QueryString, StringComparer.OrdinalIgnoreCase)
-            .Take(take)
-            .ToList();
+        private readonly HashSet<string> _reasons = new(StringComparer.OrdinalIgnoreCase);
+        public string QueryString { get; } = queryString;
+        public int Count { get; private set; }
 
-        return suspiciousEntries;
+        public void Add(IReadOnlyList<string> reasons)
+        {
+            Count++;
+            _reasons.UnionWith(reasons);
+        }
+
+        public SuspiciousQueryItem ToItem() => new(
+            QueryString,
+            Count,
+            _reasons.OrderBy(reason => reason, StringComparer.OrdinalIgnoreCase).ToArray());
+    }
+
+    private static List<SuspiciousQueryItem> GetSuspiciousQueryStrings(List<ParsedLogRow> rows, int take, CancellationToken cancellationToken)
+    {
+        var counts = new Dictionary<string, SuspiciousQueryAccumulator>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var match = SuspiciousQueryDetector.Detect(row.Uri);
+            if (match is null) continue;
+
+            if (!counts.TryGetValue(match.QueryString, out var accumulator))
+            {
+                accumulator = new SuspiciousQueryAccumulator(match.QueryString);
+                counts.Add(match.QueryString, accumulator);
+            }
+
+            accumulator.Add(match.Reasons);
+        }
+
+        return LogAnalysisAggregationHelpers.KeepTop(
+            counts.Values.Select(accumulator => accumulator.ToItem()),
+            take,
+            SuspiciousQueryBestFirstComparer);
     }
 
     internal static DateOnly? GetLogDate(List<ParsedLogRow> rows)

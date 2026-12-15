@@ -69,6 +69,27 @@ public sealed class LogAnalysisPayloadBuilderTests
     }
 
     [Fact]
+    public void Build_AggregatesSuspiciousQueriesAndPreservesReasonOrdering()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
+        var rows = new List<ParsedLogRow>
+        {
+            new() { Uri = "/search?q=union%20select" },
+            new() { Uri = "/search?q=UNION%20SELECT" },
+            new() { Uri = "/download?path=../secret" }
+        };
+
+        var result = builder.Build(rows, CancellationToken.None);
+
+        Assert.Equal(2, result.SuspiciousQueryStrings.Count);
+        Assert.Equal("q=union%20select", result.SuspiciousQueryStrings[0].QueryString);
+        Assert.Equal(2, result.SuspiciousQueryStrings[0].Count);
+        Assert.Equal(["sqli_pattern"], result.SuspiciousQueryStrings[0].Reasons);
+        Assert.Equal("path=../secret", result.SuspiciousQueryStrings[1].QueryString);
+        Assert.Equal(["lfi_or_rfi_pattern", "traversal_or_encoded_path"], result.SuspiciousQueryStrings[1].Reasons);
+    }
+
+    [Fact]
     public void BuildScoredIp_CountsEachConfiguredProbeCategory()
     {
         var settings = new LogAnalysisRuntimeSettings

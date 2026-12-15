@@ -12,6 +12,7 @@ public static class MonitoringHealthEndpointExtensions
             IDbContextFactory<MonitoringDbContext> dbFactory,
             MonitorStateService monitorState,
             MonitoringHealthState healthState,
+            DatabaseInitializationHealthState databaseInitializationHealth,
             IConfiguration configuration,
             CancellationToken ct) =>
         {
@@ -19,16 +20,19 @@ public static class MonitoringHealthEndpointExtensions
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
                 var databaseReady = await db.Database.CanConnectAsync(ct);
+                var databaseInitialized = databaseInitializationHealth.IsReady;
                 var hostCount = monitorState.GetSnapshot(TimeSpan.FromSeconds(15)).Count;
                 var serverMonitorReady = healthState.IsReady("server-monitor", TimeSpan.FromMinutes(1));
                 var agentKeyConfigured = !string.IsNullOrWhiteSpace(configuration["Monitoring:Ingest:ApiKey"]);
-                var ready = databaseReady && serverMonitorReady && agentKeyConfigured;
+                var ready = databaseReady && databaseInitialized && serverMonitorReady && agentKeyConfigured;
                 if (!ready)
                 {
                     return Results.Json(new
                     {
                         status = "not_ready",
                         database = databaseReady,
+                        databaseInitialized,
+                        databaseInitializationFailure = databaseInitializationHealth.FailureType,
                         agentKeyConfigured,
                         hosts = hostCount,
                         workers = new { serverMonitorReady }
@@ -39,6 +43,8 @@ public static class MonitoringHealthEndpointExtensions
                 {
                     status = "ready",
                     database = true,
+                    databaseInitialized = true,
+                    databaseInitializationFailure = (string?)null,
                     agentKeyConfigured,
                     hosts = hostCount,
                     workers = new { serverMonitorReady }
@@ -48,7 +54,14 @@ public static class MonitoringHealthEndpointExtensions
             {
                 app.Logger.LogWarning(exception, "Readiness check failed.");
                 return Results.Json(
-                    new { status = "not_ready", database = false, agentKeyConfigured = false },
+                    new
+                    {
+                        status = "not_ready",
+                        database = false,
+                        databaseInitialized = databaseInitializationHealth.IsReady,
+                        databaseInitializationFailure = databaseInitializationHealth.FailureType,
+                        agentKeyConfigured = false
+                    },
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
         });

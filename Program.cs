@@ -139,6 +139,7 @@ builder.Services.AddSingleton<LogAutoExportService>();
 builder.Services.AddSingleton<LogAutoImportService>();
 builder.Services.AddSingleton<MonitoringSnapshotQueue>();
 builder.Services.AddSingleton<MonitoringHealthState>();
+builder.Services.AddSingleton<DatabaseInitializationHealthState>();
 builder.Services.AddSingleton<ApiMetricsState>();
 builder.Services.AddSingleton<MonitorStateService>();
 builder.Services.AddSingleton<AuditLogService>();
@@ -197,6 +198,7 @@ if (!app.Environment.IsDevelopment())
 
 using (var scope = app.Services.CreateScope())
 {
+    var databaseInitializationHealth = app.Services.GetRequiredService<DatabaseInitializationHealthState>();
     try
     {
         var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<MonitoringDbContext>>();
@@ -207,9 +209,11 @@ using (var scope = app.Services.CreateScope())
             await MonitoringSchemaMigrator.MigrateAsync(db, cancellationToken);
             await alertSuppressor.LoadAsync(cancellationToken);
         });
+        databaseInitializationHealth.MarkSucceeded();
     }
     catch (Exception exception)
     {
+        databaseInitializationHealth.MarkFailed(exception);
         try
         {
             app.Logger.LogWarning(exception, "Database initialization failed. The application will continue without database access.");

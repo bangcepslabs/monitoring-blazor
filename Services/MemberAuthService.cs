@@ -94,6 +94,11 @@ public sealed class MemberAuthService(
             return new LoginResult(false, null, "invalid", "Invalid username or password.", false);
         }
 
+        if (verificationResult == PasswordVerificationResult.SuccessRehashNeeded)
+        {
+            member.PasswordHash = passwordHasher.HashPassword(member, password);
+        }
+
         member.FailedLoginCount = 0;
         member.LockoutUntilUtc = null;
         member.LastFailedLoginReason = null;

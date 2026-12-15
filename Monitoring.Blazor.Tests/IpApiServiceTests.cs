@@ -86,6 +86,20 @@ public sealed class IpApiServiceTests
     }
 
     [Fact]
+    public async Task GetIpInfoAsync_AppliesHttpTimeoutWhileReadingResponseBody()
+    {
+        using var httpClient = new HttpClient(new DelayedBodyHandler(TimeSpan.FromMilliseconds(150)))
+        {
+            Timeout = TimeSpan.FromMilliseconds(40)
+        };
+        var service = new IpApiService(httpClient, new BoundedIpApiResultCache(), NullLogger<IpApiService>.Instance);
+
+        var result = await service.GetIpInfoAsync("192.0.2.99");
+
+        Assert.Equal("error", result.Status);
+    }
+
+    [Fact]
     public async Task GetIpInfoAsync_ProviderTextFieldsAreCappedBeforeCaching()
     {
         var handler = new PayloadHandler($"{{\"status\":\"success\",\"query\":\"203.0.113.1\",\"city\":\"{new string('x', 2_000)}\"}}");
@@ -194,6 +208,60 @@ public sealed class IpApiServiceTests
             }
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        }
+    }
+
+    private sealed class DelayedBodyHandler(TimeSpan delay) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new DelayedBodyContent("{\"status\":\"success\",\"query\":\"192.0.2.99\"}", delay)
+            });
+    }
+
+    private sealed class DelayedBodyContent(string payload, TimeSpan delay) : HttpContent
+    {
+        protected override Task<Stream> CreateContentReadStreamAsync() =>
+            Task.FromResult<Stream>(new DelayedBodyStream(System.Text.Encoding.UTF8.GetBytes(payload), delay));
+
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) =>
+            throw new NotSupportedException();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
+    private sealed class DelayedBodyStream(byte[] payload, TimeSpan delay) : Stream
+    {
+        private bool _sent;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => payload.Length;
+        public override long Position { get => _sent ? payload.Length : 0; set => throw new NotSupportedException(); }
+        public override void Flush() => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_sent)
+            {
+                return 0;
+            }
+
+            await Task.Delay(delay, cancellationToken);
+            var count = Math.Min(buffer.Length, payload.Length);
+            payload.AsMemory(0, count).CopyTo(buffer);
+            _sent = true;
+            return count;
         }
     }
 

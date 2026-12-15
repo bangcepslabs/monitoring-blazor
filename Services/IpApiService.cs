@@ -84,17 +84,20 @@ public sealed class IpApiService
     {
         try
         {
+            using var timeoutCts = new CancellationTokenSource(_httpClient.Timeout);
+            var timeoutToken = timeoutCts.Token;
             var cacheKey = BuildCacheKey(ip);
             if (_cache.TryGetValue(cacheKey, out var cached) && cached is not null)
             {
                 return cached;
             }
 
-            await WaitForRateSlotAsync();
+            await WaitForRateSlotAsync(timeoutToken);
 
             using var response = await _httpClient.GetAsync(
                 $"http://ip-api.com/json/{Uri.EscapeDataString(ip)}",
-                HttpCompletionOption.ResponseHeadersRead);
+                HttpCompletionOption.ResponseHeadersRead,
+                timeoutToken);
             await UpdateProviderRateLimitAsync(response);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
@@ -111,7 +114,7 @@ public sealed class IpApiService
                 return failed;
             }
 
-            var content = await ReadProviderResponseAsync(response.Content);
+            var content = await ReadProviderResponseAsync(response.Content, timeoutToken);
             if (content is null)
             {
                 var oversized = CreateResult(ip, "error");
@@ -237,19 +240,19 @@ public sealed class IpApiService
             int.TryParse(values.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
     }
 
-    private static async Task<string?> ReadProviderResponseAsync(HttpContent content)
+    private static async Task<string?> ReadProviderResponseAsync(HttpContent content, CancellationToken cancellationToken)
     {
         if (content.Headers.ContentLength > MaxProviderResponseBytes)
         {
             return null;
         }
 
-        await using var stream = await content.ReadAsStreamAsync();
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken);
         var buffer = new byte[MaxProviderResponseBytes + 1];
         var totalBytesRead = 0;
         while (totalBytesRead < buffer.Length)
         {
-            var bytesRead = await stream.ReadAsync(buffer.AsMemory(totalBytesRead));
+            var bytesRead = await stream.ReadAsync(buffer.AsMemory(totalBytesRead), cancellationToken);
             if (bytesRead == 0)
             {
                 break;

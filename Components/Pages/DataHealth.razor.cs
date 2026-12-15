@@ -52,8 +52,10 @@ public partial class DataHealth
         CleanupMessage = null;
         try
         {
-            await CleanupService.CleanupAsync();
-            CleanupMessage = Language.T("정리가 완료되었습니다.", "Cleanup completed.");
+            var result = await CleanupService.CleanupAsync();
+            CleanupMessage = Language.T(
+                $"정리 완료: 스냅샷 {result.Snapshots:N0}, 알림 {result.Alerts:N0}, 알림 발송 기록 {result.AlertDeliveries:N0}, 비밀번호 재설정 메일 {result.PasswordResetDeliveries:N0}, IP 통계 {result.Stats:N0}, API 메트릭 {result.ApiMetrics:N0}, 만료 억제 {result.Suppressions:N0}건 삭제.",
+                $"Cleanup completed: deleted {result.Snapshots:N0} snapshots, {result.Alerts:N0} alerts, {result.AlertDeliveries:N0} alert deliveries, {result.PasswordResetDeliveries:N0} password reset deliveries, {result.Stats:N0} IP statistics, {result.ApiMetrics:N0} API metrics, and {result.Suppressions:N0} expired suppressions.");
             await LoadAsync();
         }
         catch

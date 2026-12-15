@@ -47,6 +47,7 @@ ORDER BY SizeMb DESC
                     snapshotDays = configuration.GetValue("Monitoring:Retention:SnapshotDays", 30),
                     alertDays = configuration.GetValue("Monitoring:Retention:AlertDays", 90),
                     logIpDailyStatDays = configuration.GetValue("Monitoring:Retention:LogIpDailyStatDays", 365),
+                    apiMetricDays = configuration.GetValue("Monitoring:Retention:LogIpDailyStatDays", 365),
                     cleanupIntervalMinutes = configuration.GetValue("Monitoring:Retention:CleanupIntervalMinutes", 60)
                 }
             });

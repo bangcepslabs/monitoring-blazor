@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Reflection;
+using Microsoft.EntityFrameworkCore;
 using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
 using Xunit;
@@ -26,6 +27,7 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Equal(5, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5 }]));
         Assert.Equal(6, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6 }]));
         Assert.Equal(7, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7 }]));
+        Assert.Equal(8, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7, 8 }]));
         var exception = Assert.Throws<TargetInvocationException>(() => getCurrentVersion.Invoke(null, [new[] { 1, 3 }]));
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
@@ -141,6 +143,43 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Contains(driftCommands, command => command.Contains("LastTwoFactorTimeStep", StringComparison.Ordinal));
         Assert.Contains(driftCommands, command => command.Contains("PasswordResetEmailOutbox", StringComparison.Ordinal));
         Assert.Contains(driftCommands, command => command.Contains("IX_AlertEvents_AlertId", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void VersionSevenDatabaseAddsLogDateRetentionIndexAsVersionEight()
+    {
+        var planType = typeof(MonitoringDbContext).Assembly.GetType(
+            "Monitoring.Blazor.Services.MonitoringSchemaMigrationPlan");
+        Assert.NotNull(planType);
+        var getPending = planType!.GetMethod(
+            "GetPending",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(getPending);
+
+        var pending = Assert.IsAssignableFrom<IEnumerable>(getPending!.Invoke(null, [7]));
+        var migration = Assert.Single(pending.Cast<object>());
+
+        Assert.Equal(8, migration.GetType().GetProperty("Version")!.GetValue(migration));
+        Assert.Equal("log-ip-daily-stats-retention-index", migration.GetType().GetProperty("Name")!.GetValue(migration));
+        var commands = (IEnumerable<string>)migration.GetType().GetProperty("Commands")!.GetValue(migration)!;
+        Assert.Contains(commands, command =>
+            command.Contains("IX_LogIpDailyStats_LogDate", StringComparison.Ordinal) &&
+            command.Contains("[LogDate]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void NewDatabaseModelIncludesLogDateRetentionIndex()
+    {
+        var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+            .UseSqlite("Data Source=:memory:")
+            .Options;
+        using var db = new MonitoringDbContext(options);
+        var entity = db.Model.FindEntityType(typeof(LogIpDailyStatEntity));
+
+        Assert.NotNull(entity);
+        Assert.Contains(entity!.GetIndexes(), index =>
+            index.Properties.Count == 1 &&
+            index.Properties[0].Name == nameof(LogIpDailyStatEntity.LogDate));
     }
 
     [Fact]

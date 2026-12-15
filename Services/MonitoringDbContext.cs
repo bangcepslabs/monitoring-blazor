@@ -82,6 +82,7 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.ServerName, x.LogDate, x.Ip }).IsUnique();
             entity.HasIndex(x => new { x.ServerName, x.LogDate, x.RequestCount });
+            entity.HasIndex(x => x.LogDate);
             entity.Property(x => x.ServerName).HasMaxLength(200);
             entity.Property(x => x.Ip).HasMaxLength(200);
         });

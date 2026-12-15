@@ -209,6 +209,19 @@ BEGIN
 END;
 """;
 
+    internal const string EnsureLogIpDailyStatsRetentionIndex = """
+IF OBJECT_ID(N'[dbo].[LogIpDailyStats]', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM sys.indexes
+       WHERE name = N'IX_LogIpDailyStats_LogDate'
+         AND object_id = OBJECT_ID(N'[dbo].[LogIpDailyStats]'))
+BEGIN
+    CREATE INDEX [IX_LogIpDailyStats_LogDate]
+        ON [dbo].[LogIpDailyStats] ([LogDate]);
+END;
+""";
+
     internal const string EnsureMembersTable = """
 IF OBJECT_ID(N'[dbo].[Members]', N'U') IS NULL
 BEGIN

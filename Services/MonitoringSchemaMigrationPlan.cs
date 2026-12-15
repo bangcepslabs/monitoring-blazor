@@ -56,7 +56,11 @@ internal static class MonitoringSchemaMigrationPlan
                 SqlScripts.EnsureAlertIdempotency,
                 SqlScripts.EnsurePasswordResetEmailOutboxTable,
                 SqlScripts.EnsureMemberTwoFactorReplayProtection
-            ])
+            ]),
+        new(
+            8,
+            "log-ip-daily-stats-retention-index",
+            [SqlScripts.EnsureLogIpDailyStatsRetentionIndex])
     ];
 
     public static int GetCurrentVersion(IReadOnlyList<int> appliedVersions)

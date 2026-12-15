@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Models;
@@ -20,6 +21,65 @@ namespace Monitoring.Blazor.SqlServer.Tests;
 
 public sealed class MonitoringSqlServerIntegrationTests
 {
+    [Fact]
+    public async Task SchemaMigration_CreatesEveryEfMappedTableAndColumn()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeModelSchema_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .Options;
+            await using var db = new MonitoringDbContext(options);
+            await MonitoringSchemaMigrator.MigrateAsync(db);
+            await db.Database.OpenConnectionAsync();
+
+            var actualColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using (var command = db.Database.GetDbConnection().CreateCommand())
+            {
+                command.CommandText = "SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS;";
+                await using var reader = await command.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    actualColumns.Add($"{reader.GetString(0)}.{reader.GetString(1)}.{reader.GetString(2)}");
+                }
+            }
+
+            var missingColumns = db.Model.GetEntityTypes()
+                .Where(entity => entity.FindPrimaryKey() is not null)
+                .SelectMany(entity =>
+                {
+                    var tableName = entity.GetTableName();
+                    if (string.IsNullOrWhiteSpace(tableName)) return [];
+
+                    var schema = entity.GetSchema() ?? "dbo";
+                    var table = StoreObjectIdentifier.Table(tableName, entity.GetSchema());
+                    return entity.GetProperties()
+                        .Select(property => property.GetColumnName(table))
+                        .Where(column => !string.IsNullOrWhiteSpace(column))
+                        .Select(column => new { Schema = schema, Table = tableName, Column = column! });
+                })
+                .Where(column => !actualColumns.Contains($"{column.Schema}.{column.Table}.{column.Column}"))
+                .Select(column => $"[{column.Schema}].[{column.Table}].[{column.Column}]")
+                .ToArray();
+
+            Assert.Empty(missingColumns);
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
     [Fact]
     public async Task ApiMetricsPersistence_AccumulatesConcurrentWritersForSameHourlyBucket()
     {

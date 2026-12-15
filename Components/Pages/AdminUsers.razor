@@ -10,6 +10,15 @@
 @inject IJSRuntime JSRuntime
 @inject ILogger<AdminUsers> Logger
 
+@{
+    var sortedMembers = GetSortedMembers();
+    var memberPageCount = DashboardHostPagination.GetPageCount(sortedMembers.Count);
+    var currentMemberPage = DashboardHostPagination.NormalizePage(_currentMemberPage, sortedMembers.Count);
+    var firstVisibleMember = sortedMembers.Count == 0 ? 0 : ((currentMemberPage - 1) * DashboardHostPagination.PageSize) + 1;
+    var lastVisibleMember = Math.Min(currentMemberPage * DashboardHostPagination.PageSize, sortedMembers.Count);
+    var visibleMembers = DashboardHostPagination.GetPage(sortedMembers, currentMemberPage);
+}
+
 <PageTitle>OpsEye | @Language.T("사용자 관리", "User management")</PageTitle>
 
 <div class="account-page">
@@ -82,11 +91,11 @@
             <div class="card section-card mb-4">
                 <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <strong>@Language.T("사용자 목록", "Users")</strong>
-                    <span class="text-secondary small">@Language.T($"사용자 {_sortedMembers.Count()}명", $"{_sortedMembers.Count()} user{(_sortedMembers.Count() == 1 ? "" : "s")}")</span>
+                    <span class="text-secondary small">@Language.T($"사용자 {sortedMembers.Count}명", $"{sortedMembers.Count} user{(sortedMembers.Count == 1 ? "" : "s")}")</span>
                 </div>
                 <div class="card-body">
                     <div class="d-flex flex-wrap gap-2 mb-3">
-                        <input class="form-control flex-grow-1" style="min-width: 220px;" aria-label="@Language.T("사용자 ID 또는 표시 이름 검색", "Search by user ID or display name")" placeholder="@Language.T("사용자 ID 또는 표시 이름 검색", "Search by user ID or display name")" @bind="_searchText" @bind:event="oninput" />
+                        <input class="form-control flex-grow-1" style="min-width: 220px;" aria-label="@Language.T("사용자 ID 또는 표시 이름 검색", "Search by user ID or display name")" placeholder="@Language.T("사용자 ID 또는 표시 이름 검색", "Search by user ID or display name")" @bind="_searchText" @bind:event="oninput" @bind:after="ResetMemberPage" />
                         <button type="button" class="btn btn-outline-secondary" @onclick="LoadMembersAsync">
                             <i class="bi bi-arrow-clockwise me-2"></i>@Language.T("새로고침", "Refresh")
                         </button>
@@ -104,9 +113,9 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @if (_sortedMembers.Any())
+                                @if (sortedMembers.Count > 0)
                                 {
-                                    @foreach (var member in _sortedMembers)
+                                    @foreach (var member in visibleMembers)
                                     {
                                         <tr class="@(IsSelected(member.Id) ? "table-active" : string.Empty)">
                                             <td>@member.UserName</td>
@@ -140,6 +149,19 @@
                                 }
                             </tbody>
                         </table>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" aria-live="polite">
+                        <span class="small text-secondary">
+                            @Language.T($"{firstVisibleMember:N0}–{lastVisibleMember:N0} / {sortedMembers.Count:N0}명", $"Showing {firstVisibleMember:N0}–{lastVisibleMember:N0} of {sortedMembers.Count:N0} users")
+                        </span>
+                        @if (memberPageCount > 1)
+                        {
+                            <nav class="d-flex align-items-center gap-2" aria-label="@Language.T("사용자 페이지", "User pages")">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SetMemberPage(currentMemberPage - 1)" disabled="@(currentMemberPage <= 1)">@Language.T("이전", "Previous")</button>
+                                <span class="small" aria-current="page">@currentMemberPage / @memberPageCount</span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SetMemberPage(currentMemberPage + 1)" disabled="@(currentMemberPage >= memberPageCount)">@Language.T("다음", "Next")</button>
+                            </nav>
+                        }
                     </div>
                 </div>
             </div>

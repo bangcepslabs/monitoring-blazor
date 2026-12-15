@@ -15,6 +15,7 @@ public partial class AdminUsers
     private AdminMemberSummary? _selectedMember;
     private AdminMemberSummary? _selectedMemberOriginal;
     private string _searchText = string.Empty;
+    private int _currentMemberPage = 1;
 
     private string _newUserName = string.Empty;
     private string _newDisplayName = string.Empty;
@@ -30,36 +31,38 @@ public partial class AdminUsers
     private string? _message;
     private bool _isError;
 
-    private IEnumerable<AdminMemberSummary> _filteredMembers =>
-        string.IsNullOrWhiteSpace(_searchText)
+    private List<AdminMemberSummary> GetSortedMembers()
+    {
+        IEnumerable<AdminMemberSummary> filtered = string.IsNullOrWhiteSpace(_searchText)
             ? _members
             : _members.Where(member =>
                 member.UserName.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
                 member.DisplayName.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
                 member.Role.Contains(_searchText, StringComparison.OrdinalIgnoreCase));
 
-    private IEnumerable<AdminMemberSummary> _sortedMembers
-    {
-        get
+        var sorted = _memberSortColumn switch
         {
-            var query = _filteredMembers;
-            return _memberSortColumn switch
-            {
-                nameof(AdminMemberSummary.DisplayName) => _memberSortAscending
-                    ? query.OrderBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase)
-                    : query.OrderByDescending(x => x.DisplayName, StringComparer.OrdinalIgnoreCase),
-                nameof(AdminMemberSummary.Role) => _memberSortAscending
-                    ? query.OrderBy(x => x.Role, StringComparer.OrdinalIgnoreCase)
-                    : query.OrderByDescending(x => x.Role, StringComparer.OrdinalIgnoreCase),
-                nameof(AdminMemberSummary.IsActive) => _memberSortAscending
-                    ? query.OrderBy(x => x.IsActive).ThenBy(x => x.UserName, StringComparer.OrdinalIgnoreCase)
-                    : query.OrderByDescending(x => x.IsActive).ThenBy(x => x.UserName, StringComparer.OrdinalIgnoreCase),
-                _ => _memberSortAscending
-                    ? query.OrderBy(x => x.UserName, StringComparer.OrdinalIgnoreCase)
-                    : query.OrderByDescending(x => x.UserName, StringComparer.OrdinalIgnoreCase)
-            };
-        }
+            nameof(AdminMemberSummary.DisplayName) => _memberSortAscending
+                ? filtered.OrderBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase)
+                : filtered.OrderByDescending(x => x.DisplayName, StringComparer.OrdinalIgnoreCase),
+            nameof(AdminMemberSummary.Role) => _memberSortAscending
+                ? filtered.OrderBy(x => x.Role, StringComparer.OrdinalIgnoreCase)
+                : filtered.OrderByDescending(x => x.Role, StringComparer.OrdinalIgnoreCase),
+            nameof(AdminMemberSummary.IsActive) => _memberSortAscending
+                ? filtered.OrderBy(x => x.IsActive).ThenBy(x => x.UserName, StringComparer.OrdinalIgnoreCase)
+                : filtered.OrderByDescending(x => x.IsActive).ThenBy(x => x.UserName, StringComparer.OrdinalIgnoreCase),
+            _ => _memberSortAscending
+                ? filtered.OrderBy(x => x.UserName, StringComparer.OrdinalIgnoreCase)
+                : filtered.OrderByDescending(x => x.UserName, StringComparer.OrdinalIgnoreCase)
+        };
+
+        return sorted.ToList();
     }
+
+    private void ResetMemberPage() => _currentMemberPage = 1;
+
+    private void SetMemberPage(int page) =>
+        _currentMemberPage = DashboardHostPagination.NormalizePage(page, GetSortedMembers().Count);
 
     private bool CanCreateMember => !string.IsNullOrWhiteSpace(_newUserName)
         && !string.IsNullOrWhiteSpace(_newDisplayName)
@@ -253,6 +256,7 @@ public partial class AdminUsers
 
     private void SetMemberSort(string column)
     {
+        ResetMemberPage();
         if (string.Equals(_memberSortColumn, column, StringComparison.Ordinal))
         {
             _memberSortAscending = !_memberSortAscending;

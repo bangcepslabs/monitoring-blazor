@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc;
+
 namespace Monitoring.Blazor.Services;
 
 public static class SettingsBackupEndpointExtensions
@@ -38,7 +40,7 @@ public static class SettingsBackupEndpointExtensions
                 "settings restored from backup payload",
                 request.HttpContext.RequestAborted);
             return Results.Ok();
-        });
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.DefaultMaxBytes));
 
         app.MapGet("/api/settings/backups", (SettingsBackupArchiveService archiveService) =>
             Results.Ok(archiveService.GetRecentArchives(20)));

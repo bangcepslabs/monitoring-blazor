@@ -29,6 +29,7 @@ public sealed class IisLogWorkspaceStore
 {
     private readonly string _root;
     private readonly long _maxTotalBytes;
+    private readonly SemaphoreSlim _capacityGate = new(1, 1);
     private static readonly TimeSpan WorkspaceLifetime = TimeSpan.FromHours(24);
     private const long DefaultMaxTotalBytes = 10L * 1024 * 1024 * 1024;
 
@@ -73,40 +74,64 @@ public sealed class IisLogWorkspaceStore
             throw new UnauthorizedAccessException("An authenticated workspace owner is required.");
         }
 
-        await CleanupExpiredAsync(cancellationToken);
-        var reservedBytes = EstimateWorkspaceStorageBytes(sourceBytes);
-        EnsureWorkspaceStorageCapacity(reservedBytes);
-        EnsureAvailableSpace(sourceBytes);
-
-        var id = Guid.NewGuid().ToString("N");
-        var path = GetPath(id);
-        var connection = await OpenConnectionAsync(path, cancellationToken);
-        await using (var command = connection.CreateCommand())
+        await _capacityGate.WaitAsync(cancellationToken);
+        try
         {
-            command.CommandText = """
-                PRAGMA journal_mode=WAL;
-                PRAGMA synchronous=NORMAL;
-                CREATE TABLE WorkspaceMetadata (OwnerId TEXT NOT NULL, ReservedBytes INTEGER NOT NULL);
-                INSERT INTO WorkspaceMetadata (OwnerId, ReservedBytes) VALUES ($ownerId, $reservedBytes);
-                CREATE TABLE LogRows (
-                    Id INTEGER PRIMARY KEY,
-                    Date TEXT NOT NULL,
-                    Time TEXT NOT NULL,
-                    Ip TEXT NOT NULL,
-                    Method TEXT NOT NULL,
-                    Uri TEXT NOT NULL,
-                    Status TEXT NOT NULL,
-                    Referrer TEXT NOT NULL,
-                    UserAgent TEXT NOT NULL
-                );
-                """;
-            command.Parameters.AddWithValue("$ownerId", ownerId);
-            command.Parameters.AddWithValue("$reservedBytes", reservedBytes);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+            await CleanupExpiredAsync(cancellationToken);
+            var reservedBytes = EstimateWorkspaceStorageBytes(sourceBytes);
+            EnsureWorkspaceStorageCapacity(reservedBytes);
+            EnsureAvailableSpace(sourceBytes);
 
-        File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
-        return new WorkspaceWriter(id, path, connection, DateOnly.FromDateTime(fallbackUtc));
+            var id = Guid.NewGuid().ToString("N");
+            var path = GetPath(id);
+            SqliteConnection? connection = null;
+            try
+            {
+                connection = await OpenConnectionAsync(path, cancellationToken);
+                await using (var command = connection.CreateCommand())
+                {
+                    command.CommandText = """
+                        PRAGMA journal_mode=WAL;
+                        PRAGMA synchronous=NORMAL;
+                        CREATE TABLE WorkspaceMetadata (OwnerId TEXT NOT NULL, ReservedBytes INTEGER NOT NULL);
+                        INSERT INTO WorkspaceMetadata (OwnerId, ReservedBytes) VALUES ($ownerId, $reservedBytes);
+                        CREATE TABLE LogRows (
+                            Id INTEGER PRIMARY KEY,
+                            Date TEXT NOT NULL,
+                            Time TEXT NOT NULL,
+                            Ip TEXT NOT NULL,
+                            Method TEXT NOT NULL,
+                            Uri TEXT NOT NULL,
+                            Status TEXT NOT NULL,
+                            Referrer TEXT NOT NULL,
+                            UserAgent TEXT NOT NULL
+                        );
+                        """;
+                    command.Parameters.AddWithValue("$ownerId", ownerId);
+                    command.Parameters.AddWithValue("$reservedBytes", reservedBytes);
+                    await command.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+                var writer = new WorkspaceWriter(id, path, connection, DateOnly.FromDateTime(fallbackUtc));
+                connection = null;
+                return writer;
+            }
+            catch
+            {
+                if (connection is not null)
+                {
+                    await connection.DisposeAsync();
+                }
+
+                await DeleteWorkspaceFilesAsync(id, CancellationToken.None);
+                throw;
+            }
+        }
+        finally
+        {
+            _capacityGate.Release();
+        }
     }
 
     public async Task<long> GetCountAsync(string workspaceId, IisLogFilterCriteria criteria, CancellationToken cancellationToken = default, string? ownerId = null)
@@ -790,13 +815,21 @@ public sealed class IisLogWorkspaceStore
             Pooling = false,
             DefaultTimeout = 30
         }.ToString());
-        await connection.OpenAsync(cancellationToken);
-        // Expiry is based on last use, not just upload completion, so actively browsed workspaces survive.
-        if (refreshLastUse) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA busy_timeout=30000; PRAGMA temp_store=FILE;";
-        await command.ExecuteNonQueryAsync(cancellationToken);
-        return connection;
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+            // Expiry is based on last use, not just upload completion, so actively browsed workspaces survive.
+            if (refreshLastUse) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA busy_timeout=30000; PRAGMA temp_store=FILE;";
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
     }
 
     private static (string Where, List<SqliteParameter> Parameters) BuildWhere(IisLogFilterCriteria criteria)

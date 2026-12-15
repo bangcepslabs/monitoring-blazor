@@ -83,6 +83,8 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         var result = await _auth.AuthenticateAsync("TESTUSER", "Strong!Password123");
 
         Assert.Equal("testuser", member.UserName);
+        Assert.DoesNotContain(nameof(MemberEntity.PasswordHash), typeof(MemberCreationResult).GetProperties().Select(property => property.Name));
+        Assert.DoesNotContain(nameof(MemberEntity.TwoFactorSecret), typeof(MemberCreationResult).GetProperties().Select(property => property.Name));
         Assert.True(result.Succeeded);
         Assert.Equal("testuser", result.Member?.UserName);
         Assert.IsType<MemberSignInIdentity>(result.Member);

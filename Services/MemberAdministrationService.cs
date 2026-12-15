@@ -5,6 +5,8 @@ using Monitoring.Blazor.Models;
 
 namespace Monitoring.Blazor.Services;
 
+public sealed record MemberCreationResult(long Id, string UserName, string DisplayName);
+
 public sealed class MemberAdministrationService(
     IDbContextFactory<MonitoringDbContext> dbFactory,
     IPasswordHasher<MemberEntity> passwordHasher,
@@ -12,7 +14,7 @@ public sealed class MemberAdministrationService(
 {
     private const int MaxFailedLoginAttempts = 5;
 
-    public async Task<MemberEntity> CreateBootstrapMemberAsync(
+    public async Task<MemberCreationResult> CreateBootstrapMemberAsync(
         string userName,
         string displayName,
         string password,
@@ -22,10 +24,10 @@ public sealed class MemberAdministrationService(
     {
         var member = await CreateMemberCoreAsync(userName, displayName, password, role, emailAddress, ct);
         await auditLogService.WriteAsync("member_create", member.UserName, true, $"role={member.Role}; bootstrap=true", ct);
-        return member;
+        return ToCreationResult(member);
     }
 
-    public async Task<MemberEntity> RegisterMemberAsync(
+    public async Task<MemberCreationResult> RegisterMemberAsync(
         string userName,
         string displayName,
         string password,
@@ -34,10 +36,10 @@ public sealed class MemberAdministrationService(
     {
         var member = await CreateMemberCoreAsync(userName, displayName, password, "User", emailAddress, ct);
         await auditLogService.WriteAsync("member_register", member.UserName, true, "role=User", ct);
-        return member;
+        return ToCreationResult(member);
     }
 
-    public async Task<MemberEntity> CreateMemberAsync(
+    public async Task<MemberCreationResult> CreateMemberAsync(
         string userName,
         string displayName,
         string password,
@@ -47,7 +49,7 @@ public sealed class MemberAdministrationService(
     {
         var member = await CreateMemberCoreAsync(userName, displayName, password, role, emailAddress, ct);
         await auditLogService.WriteAsync("member_create", member.UserName, true, $"role={member.Role}", ct);
-        return member;
+        return ToCreationResult(member);
     }
 
     public async Task<AdminMemberPage> GetMembersAsync(
@@ -409,6 +411,9 @@ public sealed class MemberAdministrationService(
         await db.SaveChangesAsync(ct);
         return member;
     }
+
+    private static MemberCreationResult ToCreationResult(MemberEntity member) =>
+        new(member.Id, member.UserName, member.DisplayName);
 
     private async Task ChangePasswordAsyncInternal(long memberId, string newPassword, bool writeAudit, CancellationToken ct)
     {

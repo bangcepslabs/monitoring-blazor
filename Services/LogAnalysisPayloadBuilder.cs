@@ -81,10 +81,14 @@ internal sealed class LogAnalysisPayloadBuilder
         var top404Urls = GetStatusUrlCounts(analyzedRows, "404", 30);
         cancellationToken.ThrowIfCancellationRequested();
         var top404Ips = GetStatusIpCounts(analyzedRows, "404", 30);
-        var adminPageProbes = GetProbeUrls(analyzedRows, _detectionRules.AdminProbeTokens.ToArray(), 30);
-        var backupFileProbes = GetProbeUrls(analyzedRows, _detectionRules.BackupProbeTokens.ToArray(), 30);
-        var configFileProbes = GetProbeUrls(analyzedRows, _detectionRules.ConfigProbeTokens.ToArray(), 30);
-        var scriptProbeUrls = GetProbeUrls(analyzedRows, _detectionRules.ScriptProbeTokens.ToArray(), 30);
+        var probeUrls = GetProbeUrls(
+            analyzedRows,
+            _detectionRules.AdminProbeTokens,
+            _detectionRules.BackupProbeTokens,
+            _detectionRules.ConfigProbeTokens,
+            _detectionRules.ScriptProbeTokens,
+            30,
+            cancellationToken);
         var notFoundScanIps = _notFoundScanIpBuilder.Build(analyzedRows, 50);
         cancellationToken.ThrowIfCancellationRequested();
         var topUrlAttackCandidates = urlAttackDetails
@@ -144,10 +148,10 @@ internal sealed class LogAnalysisPayloadBuilder
             SuspiciousQueryStrings = compactSuspiciousQueryStrings,
             Top404Urls = compactTop404Urls,
             Top404Ips = compactTop404Ips,
-            AdminPageProbes = adminPageProbes.Take(15).ToList(),
-            BackupFileProbes = backupFileProbes.Take(15).ToList(),
-            ConfigFileProbes = configFileProbes.Take(15).ToList(),
-            ScriptProbeUrls = scriptProbeUrls.Take(15).ToList()
+            AdminPageProbes = probeUrls.Admin.Take(15).ToList(),
+            BackupFileProbes = probeUrls.Backup.Take(15).ToList(),
+            ConfigFileProbes = probeUrls.Config.Take(15).ToList(),
+            ScriptProbeUrls = probeUrls.Script.Take(15).ToList()
         };
     }
 
@@ -188,18 +192,48 @@ internal sealed class LogAnalysisPayloadBuilder
             LogAnalysisAggregationHelpers.LogCountBestFirstComparer);
     }
 
-    private static List<LogCountItem> GetProbeUrls(List<ParsedLogRow> rows, string[] tokens, int take)
+    private sealed record ProbeUrlSummaries(
+        List<LogCountItem> Admin,
+        List<LogCountItem> Backup,
+        List<LogCountItem> Config,
+        List<LogCountItem> Script);
+
+    private static ProbeUrlSummaries GetProbeUrls(
+        List<ParsedLogRow> rows,
+        IReadOnlyList<string> adminTokens,
+        IReadOnlyList<string> backupTokens,
+        IReadOnlyList<string> configTokens,
+        IReadOnlyList<string> scriptTokens,
+        int take,
+        CancellationToken cancellationToken)
     {
-        return rows
-            .Where(x => !string.IsNullOrWhiteSpace(x.Uri))
-            .Select(x => x.Uri.Trim())
-            .Where(uri => LogAnalysisRowRules.ContainsAny(uri, tokens))
-            .GroupBy(uri => uri, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new LogCountItem(g.Key, g.Count()))
-            .OrderByDescending(x => x.Count)
-            .ThenBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
-            .Take(take)
-            .ToList();
+        var adminCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var backupCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var configCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var scriptCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in rows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(row.Uri)) continue;
+
+            var uri = row.Uri.Trim();
+            if (LogAnalysisRowRules.ContainsAny(uri, adminTokens)) LogAnalysisAggregationHelpers.IncrementCount(adminCounts, uri);
+            if (LogAnalysisRowRules.ContainsAny(uri, backupTokens)) LogAnalysisAggregationHelpers.IncrementCount(backupCounts, uri);
+            if (LogAnalysisRowRules.ContainsAny(uri, configTokens)) LogAnalysisAggregationHelpers.IncrementCount(configCounts, uri);
+            if (LogAnalysisRowRules.ContainsAny(uri, scriptTokens)) LogAnalysisAggregationHelpers.IncrementCount(scriptCounts, uri);
+        }
+
+        static List<LogCountItem> ToTopUrls(Dictionary<string, int> counts, int limit) => LogAnalysisAggregationHelpers.KeepTop(
+            counts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
+            limit,
+            LogAnalysisAggregationHelpers.LogCountBestFirstComparer);
+
+        return new ProbeUrlSummaries(
+            ToTopUrls(adminCounts, take),
+            ToTopUrls(backupCounts, take),
+            ToTopUrls(configCounts, take),
+            ToTopUrls(scriptCounts, take));
     }
 
     private static List<SuspiciousQueryItem> GetSuspiciousQueryStrings(List<ParsedLogRow> rows, int take)

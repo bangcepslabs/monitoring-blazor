@@ -33,6 +33,42 @@ public sealed class LogAnalysisPayloadBuilderTests
     }
 
     [Fact]
+    public void Build_AggregatesAllProbeCategoriesWithoutChangingOverlappingMatches()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings
+        {
+            AdminProbeTokens = ["/admin"],
+            BackupProbeTokens = ["/backup"],
+            ConfigProbeTokens = ["config"],
+            ScriptProbeTokens = ["cmd"]
+        });
+        var rows = new List<ParsedLogRow>
+        {
+            new() { Ip = "192.0.2.1", Uri = "/admin-backup-config-cmd", Status = "404" },
+            new() { Ip = "192.0.2.1", Uri = "/ADMIN-BACKUP-CONFIG-CMD", Status = "404" },
+            new() { Ip = "192.0.2.2", Uri = "/admin-only", Status = "404" },
+            new() { Ip = "192.0.2.3", Uri = "/backup-only", Status = "404" },
+            new() { Ip = "192.0.2.4", Uri = "/config-only", Status = "404" },
+            new() { Ip = "192.0.2.5", Uri = "/cmd-only", Status = "404" }
+        };
+
+        var result = builder.Build(rows, CancellationToken.None);
+
+        Assert.Equal(
+            [new LogCountItem("/admin-backup-config-cmd", 2), new LogCountItem("/admin-only", 1)],
+            result.AdminPageProbes);
+        Assert.Equal(
+            [new LogCountItem("/admin-backup-config-cmd", 2), new LogCountItem("/backup-only", 1)],
+            result.BackupFileProbes);
+        Assert.Equal(
+            [new LogCountItem("/admin-backup-config-cmd", 2), new LogCountItem("/config-only", 1)],
+            result.ConfigFileProbes);
+        Assert.Equal(
+            [new LogCountItem("/admin-backup-config-cmd", 2), new LogCountItem("/cmd-only", 1)],
+            result.ScriptProbeUrls);
+    }
+
+    [Fact]
     public void BuildScoredIp_CountsEachConfiguredProbeCategory()
     {
         var settings = new LogAnalysisRuntimeSettings

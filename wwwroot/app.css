@@ -676,6 +676,8 @@ footer, .footer {
 .host-card {
   cursor: pointer;
   transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .host-card:not([aria-disabled="true"]):hover {

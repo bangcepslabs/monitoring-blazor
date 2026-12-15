@@ -20,6 +20,10 @@ public sealed class ServerMonitorWorker(
                 state.UpdateServer(serverInfo);
                 healthState.MarkSuccess("server-monitor");
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Failed to collect server info.");

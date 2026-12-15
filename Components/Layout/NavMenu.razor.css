@@ -22,3 +22,9 @@
     .brand-copy, .menu-title, .nav-text, .health-card { display: none; }
     .nav-shell ::deep .menu-link { justify-content: center; padding: .55rem 0; min-height: 42px; }
 }
+@media (max-width: 600px) {
+    .nav-shell { padding: 1.2rem .85rem; }
+    .brand { justify-content: flex-start; padding: .4rem .55rem 1.35rem; }
+    .brand-copy, .menu-title, .nav-text, .health-card { display: block; }
+    .nav-shell ::deep .menu-link { justify-content: flex-start; padding: .5rem .65rem; }
+}

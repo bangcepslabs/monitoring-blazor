@@ -335,6 +335,25 @@ public partial class IisLogBatchParser
         return sort is null ? string.Empty : sort.Ascending ? "▲" : "▼";
     }
 
+    private string? SortAriaSort(string column)
+    {
+        var primarySort = Sorts.FirstOrDefault();
+        return primarySort?.Column == column
+            ? primarySort.Ascending ? "ascending" : "descending"
+            : null;
+    }
+
+    private string SortAccessibilityLabel(string column, string columnName)
+    {
+        var sort = Sorts.FirstOrDefault(item => item.Column == column);
+        return sort switch
+        {
+            null => Language.T($"{columnName} 오름차순 정렬", $"Sort by {columnName} ascending"),
+            { Ascending: true } => Language.T($"{columnName} 오름차순 정렬됨. 누르면 내림차순으로 변경", $"{columnName} sorted ascending. Activate to sort descending"),
+            _ => Language.T($"{columnName} 내림차순 정렬됨. 누르면 오름차순으로 변경", $"{columnName} sorted descending. Activate to sort ascending")
+        };
+    }
+
     private async Task SaveAggregatesAsync()
     {
         if (TotalRows == 0 || WorkspaceId is null || IsBusy) return;

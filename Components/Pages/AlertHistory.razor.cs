@@ -350,14 +350,13 @@ public partial class AlertHistory : IDisposable
         await using var db = await DbFactory.CreateDbContextAsync();
         var user = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         var username = user.User.Identity?.Name ?? "admin";
-        var alerts = await db.AlertEvents.Where(x => SelectedAlertIds.Contains(x.Id)).ToListAsync();
-        foreach (var alert in alerts)
-        {
-            alert.AcknowledgedUtc = DateTime.UtcNow;
-            alert.AcknowledgedBy = username;
-        }
-        await db.SaveChangesAsync();
-        await AuditLogService.WriteAsync("alert_acknowledge_bulk", null, true, $"{alerts.Count} alert(s) acknowledged.");
+        var acknowledgedUtc = DateTime.UtcNow;
+        var acknowledgedCount = await db.AlertEvents
+            .Where(x => SelectedAlertIds.Contains(x.Id))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.AcknowledgedUtc, acknowledgedUtc)
+                .SetProperty(x => x.AcknowledgedBy, username));
+        await AuditLogService.WriteAsync("alert_acknowledge_bulk", null, true, $"{acknowledgedCount} alert(s) acknowledged.");
         SelectedAlertIds.Clear();
         await ReloadAsync(false);
     }

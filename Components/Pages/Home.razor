@@ -221,6 +221,8 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
                         <tbody>
                             @foreach (var alert in RecentAlerts)
                             {
+                                var alertIdentity = $"{alert.Hostname}, {Language.Label(alert.Metric)}, {alert.TimestampUtc.ToLocalTime():MM-dd HH:mm:ss}";
+                                var acknowledgeLabel = Language.T($"알림 확인: {alertIdentity}", $"Acknowledge alert: {alertIdentity}");
                                 <tr>
                                     <td>@alert.TimestampUtc.ToLocalTime().ToString("MM-dd HH:mm:ss")</td>
                                     <td>@alert.Hostname</td>
@@ -234,7 +236,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
                                         }
                                         else
                                         {
-                                            <button class="btn btn-sm btn-outline-primary" @onclick="() => AcknowledgeAlert(alert)">@Language.T("확인", "Acknowledge")</button>
+                                            <button class="btn btn-sm btn-outline-primary" @onclick="() => AcknowledgeAlert(alert)" aria-label="@acknowledgeLabel">@Language.T("확인", "Acknowledge")</button>
                                         }
                                     </td>
                                 </tr>

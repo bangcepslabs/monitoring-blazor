@@ -230,6 +230,8 @@
                                     <tbody>
                                         @foreach (var session in _sessions)
                                         {
+                                            var sessionIdentity = $"{session.IpAddress ?? "-"}, {session.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}";
+                                            var revokeSessionLabel = Language.T($"세션 폐기: {sessionIdentity}", $"Revoke session: {sessionIdentity}");
                                             <tr class="@(session.IsCurrent ? "table-active" : string.Empty)">
                                                 <td>@session.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
                                                 <td>@session.LastSeenUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
@@ -247,7 +249,7 @@
                                                 <td class="text-end">
                                                     @if (!session.IsCurrent)
                                                     {
-                                                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RevokeSessionAsync(session.Id)">
+                                                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RevokeSessionAsync(session.Id)" aria-label="@revokeSessionLabel">
                                                             @Language.T("해지", "Revoke")
                                                         </button>
                                                     }

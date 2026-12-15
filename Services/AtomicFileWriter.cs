@@ -7,6 +7,37 @@ internal static class AtomicFileWriter
     private const int MaxSymbolicLinkDepth = 40;
     private static readonly UTF8Encoding Utf8WithoutBom = new(encoderShouldEmitUTF8Identifier: false);
 
+    public static async Task WriteAsync(
+        string path,
+        Func<Stream, CancellationToken, Task> writeContentsAsync,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(writeContentsAsync);
+        var paths = PreparePaths(path);
+        try
+        {
+            await using (var stream = new FileStream(
+                paths.TemporaryPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 4096,
+                FileOptions.Asynchronous | FileOptions.WriteThrough))
+            {
+                await writeContentsAsync(stream, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                await stream.FlushAsync(cancellationToken);
+                stream.Flush(flushToDisk: true);
+            }
+
+            Replace(paths);
+        }
+        finally
+        {
+            TryDelete(paths.TemporaryPath);
+        }
+    }
+
     public static void WriteAllText(string path, string contents)
     {
         ArgumentNullException.ThrowIfNull(contents);

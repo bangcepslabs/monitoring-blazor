@@ -51,16 +51,19 @@ public sealed class LogAutoExportService(
         var outputName = $"iis-log-{targetDate:yyyyMMdd}.csv";
         var outputPath = Path.Combine(options.OutputFolder, outputName);
 
-        await using var stream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.Read);
-        await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-        await writer.WriteLineAsync("date,time,ip,method,uri,status,referrer,user_agent");
-
-        foreach (var file in files)
+        await AtomicFileWriter.WriteAsync(outputPath, async (stream, cancellationToken) =>
         {
-            await ExportFileAsync(file.FullName, writer, stats, ct);
-        }
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), leaveOpen: true);
+            await writer.WriteLineAsync("date,time,ip,method,uri,status,referrer,user_agent");
 
-        await writer.FlushAsync();
+            foreach (var file in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await ExportFileAsync(file.FullName, writer, stats, cancellationToken);
+            }
+
+            await writer.FlushAsync(cancellationToken);
+        }, ct);
         state.LastRunDate = DateOnly.FromDateTime(targetDate);
         SaveState(options.OutputFolder, state);
         logger.LogInformation("IIS log export completed: {Path}", outputPath);

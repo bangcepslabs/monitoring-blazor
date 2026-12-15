@@ -51,7 +51,7 @@ public partial class IpAnalysis
                 ? Language.T("일괄 조회 결과가 없습니다", "No batch results")
                 : Language.T($"결과 {BatchResults.Count}개 준비됨", $"{BatchResults.Count} result(s) ready");
 
-    private int BatchRequestedCount => GetBatchInputs().Count;
+    private int BatchRequestedCount => IpBatchInputLimits.IsWithinLimit(BatchInput) ? GetBatchInputs().Count : 0;
     private int BatchSuccessCount => BatchResults.Count(IsSuccess);
     private int BatchFailureCount => BatchResults.Count(x => !IsSuccess(x));
 
@@ -178,6 +178,15 @@ public partial class IpAnalysis
         ErrorMessage = null;
         BatchInfoMessage = null;
         BatchWarningMessage = null;
+
+        if (!IpBatchInputLimits.IsWithinLimit(BatchInput))
+        {
+            BatchResults = [];
+            BatchWarningMessage = Language.T(
+                $"일괄 조회 입력은 최대 {IpBatchInputLimits.MaxCharacters:N0}자까지 허용됩니다. 입력을 줄여 주세요.",
+                $"Batch lookup input is limited to {IpBatchInputLimits.MaxCharacters:N0} characters. Reduce the input and try again.");
+            return;
+        }
 
         var now = DateTimeOffset.UtcNow;
         if (_lastBatchAnalyzeUtc is not null && now - _lastBatchAnalyzeUtc.Value < TimeSpan.FromSeconds(10))

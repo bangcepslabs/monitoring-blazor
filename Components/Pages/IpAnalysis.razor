@@ -73,6 +73,7 @@
                     <label class="form-label" for="batch-ip-input">@Language.T("IP 일괄 조회", "Batch IPs")</label>
                     <textarea id="batch-ip-input" class="form-control batch-input"
                               rows="7"
+                              maxlength="@IpBatchInputLimits.MaxCharacters"
                               @bind="BatchInput"
                               @bind:event="oninput"
                               placeholder="@Language.T("한 줄에 IP 주소를 하나씩 입력하세요. 최대 20개까지 조회할 수 있습니다.", "Enter one IP address per line. You can look up up to 20 addresses.")"></textarea>

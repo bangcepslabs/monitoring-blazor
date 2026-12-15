@@ -116,7 +116,11 @@ public partial class IisLogBatchParser
             return;
         }
 
-        await ClearWorkspaceAsync();
+        if (!await TryClearWorkspaceAsync())
+        {
+            return;
+        }
+
         SelectedFiles = files;
         SelectedBytes = totalBytes;
         await ParseFilesAsync();
@@ -445,11 +449,29 @@ public partial class IisLogBatchParser
 
     private async Task ClearWorkspaceAsync()
     {
+        await TryClearWorkspaceAsync();
+    }
+
+    private async Task<bool> TryClearWorkspaceAsync()
+    {
         CancelPendingFilterSearch();
         var oldId = WorkspaceId;
+        try
+        {
+            await WorkspaceStore.DeleteAsync(oldId, ownerId: WorkspaceOwnerId);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Batch log workspace clear failed ({ErrorType}).", exception.GetType().Name);
+            SetMessage(
+                Language.T("작업공간을 초기화하지 못했습니다. 기존 데이터는 화면에 유지됩니다.", "Could not clear the workspace. Existing data remains available."),
+                true);
+            await InvokeAsync(StateHasChanged);
+            return false;
+        }
+
         WorkspaceId = null;
         LoadedWorkspaceId = null;
-        await WorkspaceStore.DeleteAsync(oldId, ownerId: WorkspaceOwnerId);
         SelectedFiles = [];
         SelectedBytes = 0;
         PageRows = [];
@@ -461,6 +483,7 @@ public partial class IisLogBatchParser
         Message = null;
         IsError = false;
         if (!string.IsNullOrWhiteSpace(WorkspaceIdQuery)) Navigation.NavigateTo("/log-parser/batch", replace: true);
+        return true;
     }
 
     private async Task ClearFiltersAsync()

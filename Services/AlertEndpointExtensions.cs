@@ -11,7 +11,7 @@ public static class AlertEndpointExtensions
             var limit = take is null or <= 0 ? 200 : Math.Min(take.Value, 1000);
 
             await using var db = await dbFactory.CreateDbContextAsync(ct);
-            var query = db.AlertEvents.AsQueryable();
+            var query = db.AlertEvents.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(hostname))
             {
                 query = query.Where(x => x.Hostname == hostname);

@@ -166,9 +166,9 @@ public partial class AlertHistory : IDisposable
         var totalAlertCount = counts.Total;
         var totalPages = Math.Max(1, (int)Math.Ceiling(totalAlertCount / (double)pageSize));
         var currentPage = Math.Min(requestedPage, totalPages);
-        var alerts = await db.AlertEvents
-            .Where(x => query.Select(y => y.Id).Contains(x.Id))
+        var alerts = await query
             .OrderByDescending(x => x.TimestampUtc)
+            .ThenByDescending(x => x.Id)
             .Skip((currentPage - 1) * pageSize)
             .Take(pageSize)
             .Select(x => new AlertMessage(x.Hostname, x.Ip, x.Os, x.Metric, x.Value, x.Threshold, x.Message, x.Type, x.TimestampUtc, x.Id, x.AcknowledgedUtc, x.AcknowledgedBy))

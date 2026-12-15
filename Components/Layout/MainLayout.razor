@@ -7,16 +7,19 @@
 <CascadingValue Name="UiLanguage" Value="Language.Code">
 <a class="skip-link" href="#main-content">@Language.T("본문으로 건너뛰기", "Skip to content")</a>
 
-<div class="page @(SidebarCollapsed ? "sidebar-collapsed" : string.Empty)">
-    <div class="sidebar @(SidebarCollapsed ? string.Empty : "open")" id="sidebar">
+<div class="page @(SidebarCollapsed ? "sidebar-collapsed" : string.Empty)" @onkeydown="HandleSidebarKeyDown">
+    <div class="sidebar @(MobileSidebarOpen ? "open" : string.Empty)" id="sidebar">
         <NavMenu />
     </div>
 
     <div class="main-shell">
         <header class="top-row" role="banner">
             <div class="top-left">
-                <button type="button" class="sidebar-toggle" aria-label="@Language.T("사이드바 전환", "Toggle sidebar")" aria-expanded="@(!SidebarCollapsed)" aria-controls="sidebar" @onclick="ToggleSidebarAsync">
+                <button type="button" class="sidebar-toggle desktop-sidebar-toggle" aria-label="@(SidebarCollapsed ? Language.T("사이드바 펼치기", "Expand sidebar") : Language.T("사이드바 접기", "Collapse sidebar"))" aria-expanded="@(!SidebarCollapsed)" aria-controls="sidebar" @onclick="ToggleSidebarAsync">
                     <i class="bi @(SidebarCollapsed ? "bi-layout-sidebar-inset" : "bi-layout-sidebar-inset-reverse")" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="sidebar-toggle mobile-sidebar-toggle" aria-label="@(MobileSidebarOpen ? Language.T("메뉴 닫기", "Close menu") : Language.T("메뉴 열기", "Open menu"))" aria-expanded="@MobileSidebarOpen" aria-controls="sidebar" @onclick="ToggleMobileSidebar">
+                    <i class="bi @(MobileSidebarOpen ? "bi-x-lg" : "bi-list")" aria-hidden="true"></i>
                 </button>
                 <div class="top-title-wrap">
                     <div class="top-kicker" aria-hidden="true">OpsEye</div>
@@ -76,6 +79,11 @@
     </div>
 </div>
 
+@if (MobileSidebarOpen)
+{
+    <button type="button" class="mobile-sidebar-backdrop" aria-hidden="true" tabindex="-1" @onclick="CloseMobileSidebarAsync"></button>
+}
+
 <div id="blazor-error-ui" data-nosnippet role="alert" aria-live="assertive">
     @Language.T("오류가 발생했습니다.", "An error has occurred.")
     <a href="." class="reload">@Language.T("새로고침", "Reload")</a>
@@ -86,11 +94,13 @@
 
 @code {
     private bool SidebarCollapsed { get; set; }
+    private bool MobileSidebarOpen { get; set; }
     private bool SidebarStateLoaded { get; set; }
 
     protected override void OnInitialized()
     {
         Language.Changed += OnLanguageChanged;
+        NavigationManager.LocationChanged += OnLocationChanged;
     }
 
     private void OnLanguageChanged() => _ = InvokeAsync(StateHasChanged);
@@ -129,8 +139,45 @@
         await JS.InvokeVoidAsync("monitorSettings.set", "sidebarCollapsed", SidebarCollapsed);
     }
 
+    private async Task ToggleMobileSidebar()
+    {
+        MobileSidebarOpen = !MobileSidebarOpen;
+        await JS.InvokeVoidAsync(MobileSidebarOpen
+            ? "monitorSettings.focusFirstSidebarLink"
+            : "monitorSettings.focusMobileSidebarToggle");
+    }
+
+    private async Task CloseMobileSidebarAsync()
+    {
+        if (!MobileSidebarOpen)
+        {
+            return;
+        }
+
+        MobileSidebarOpen = false;
+        await JS.InvokeVoidAsync("monitorSettings.focusMobileSidebarToggle");
+    }
+
+    private Task HandleSidebarKeyDown(KeyboardEventArgs args)
+    {
+        return args.Key == "Escape" ? CloseMobileSidebarAsync() : Task.CompletedTask;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
+    {
+        if (MobileSidebarOpen)
+        {
+            _ = InvokeAsync(() =>
+            {
+                MobileSidebarOpen = false;
+                StateHasChanged();
+            });
+        }
+    }
+
     public void Dispose()
     {
         Language.Changed -= OnLanguageChanged;
+        NavigationManager.LocationChanged -= OnLocationChanged;
     }
 }

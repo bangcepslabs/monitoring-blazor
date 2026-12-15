@@ -67,6 +67,14 @@ window.monitorSettings = (function () {
     }
   }
 
+  function focusFirstSidebarLink() {
+    document.querySelector('#sidebar a[href]')?.focus();
+  }
+
+  function focusMobileSidebarToggle() {
+    document.querySelector('.mobile-sidebar-toggle')?.focus();
+  }
+
   function downloadText(fileName, content, contentType) {
     try {
       const blob = new Blob([content ?? ''], { type: contentType || 'text/plain;charset=utf-8' });
@@ -219,5 +227,5 @@ window.monitorSettings = (function () {
     else toast.remove();
   }
 
-  return { get, set, watch, unwatch, scrollToSection, downloadText, copyText, getJson, postJson, abortRequest, showToast };
+  return { get, set, watch, unwatch, scrollToSection, focusFirstSidebarLink, focusMobileSidebarToggle, downloadText, copyText, getJson, postJson, abortRequest, showToast };
 })();

@@ -29,12 +29,15 @@ main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
         left: 0;
         z-index: 40;
         width: 240px;
+        visibility: hidden;
         transform: translateX(-100%);
-        transition: transform 160ms ease;
+        transition: transform 160ms ease, visibility 0s linear 160ms;
     }
     .sidebar.open, .page.sidebar-collapsed .sidebar.open {
         width: 240px;
+        visibility: visible;
         transform: translateX(0);
+        transition-delay: 0s;
     }
     .top-row { min-height: 60px; padding: .6rem .75rem; gap: .3rem; }
     .top-kicker, .desktop-sidebar-toggle { display: none; }

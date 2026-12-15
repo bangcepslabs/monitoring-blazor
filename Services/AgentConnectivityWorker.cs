@@ -10,8 +10,11 @@ public sealed class AgentConnectivityWorker(
     DatabaseInitializationHealthState databaseInitializationHealth,
     ILogger<AgentConnectivityWorker> logger) : BackgroundService
 {
+    private const int InitialSuppressionRetrySeconds = 30;
+    private const int MaximumSuppressionRetrySeconds = 300;
     private readonly HashSet<string> _offlineHosts = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _persistedOfflineSuppressions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SuppressionRetryState> _suppressionRetries = new(StringComparer.OrdinalIgnoreCase);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -25,6 +28,10 @@ public sealed class AgentConnectivityWorker(
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             _offlineHosts.RemoveWhere(hostname => !activeHostnames.Contains(hostname));
             _persistedOfflineSuppressions.RemoveWhere(hostname => !activeHostnames.Contains(hostname));
+            foreach (var hostname in _suppressionRetries.Keys.Where(hostname => !activeHostnames.Contains(hostname)).ToArray())
+            {
+                _suppressionRetries.Remove(hostname);
+            }
 
             foreach (var host in hosts)
             {
@@ -35,6 +42,7 @@ public sealed class AgentConnectivityWorker(
                 else
                 {
                     _persistedOfflineSuppressions.Remove(host.Info.Hostname);
+                    _suppressionRetries.Remove(host.Info.Hostname);
                     if (_offlineHosts.Remove(host.Info.Hostname))
                     {
                         dispatcher.Enqueue(BuildMessage(host.Info, "Agent recovered", AlertType.Recovery, "Agent resumed sending monitoring data."));
@@ -44,18 +52,23 @@ public sealed class AgentConnectivityWorker(
         }
     }
 
-    internal async Task HandleOfflineAsync(HostState host, int thresholdSeconds, CancellationToken ct)
+    internal async Task HandleOfflineAsync(HostState host, int thresholdSeconds, CancellationToken ct, DateTime? nowUtc = null)
     {
-        if (!_persistedOfflineSuppressions.Contains(host.Info.Hostname) && databaseInitializationHealth.IsReady)
+        var currentTimeUtc = nowUtc ?? DateTime.UtcNow;
+        _suppressionRetries.TryGetValue(host.Info.Hostname, out var retry);
+        if (!_persistedOfflineSuppressions.Contains(host.Info.Hostname) &&
+            databaseInitializationHealth.IsReady &&
+            (retry is null || currentTimeUtc >= retry.NextAttemptUtc))
         {
             try
             {
-                var cached = await suppressor.SetPersistedAsync(host.Info.Hostname, "AGENT", DateTime.UtcNow.AddMinutes(30), "Agent connectivity alert cooldown", "agent-offline", ct);
+                var cached = await suppressor.SetPersistedAsync(host.Info.Hostname, "AGENT", currentTimeUtc.AddMinutes(30), "Agent connectivity alert cooldown", "agent-offline", ct);
                 if (!cached)
                 {
                     logger.LogWarning("Agent offline suppression for {Host} was saved but could not be added to the in-memory cache because the cache is full.", host.Info.Hostname);
                 }
                 _persistedOfflineSuppressions.Add(host.Info.Hostname);
+                _suppressionRetries.Remove(host.Info.Hostname);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -63,9 +76,16 @@ public sealed class AgentConnectivityWorker(
             }
             catch (Exception ex)
             {
+                var failureCount = (retry?.FailureCount ?? 0) + 1;
+                var exponent = Math.Min(failureCount - 1, 4);
+                var retrySeconds = Math.Min(MaximumSuppressionRetrySeconds, InitialSuppressionRetrySeconds * (1 << exponent));
+                _suppressionRetries[host.Info.Hostname] = new SuppressionRetryState(
+                    currentTimeUtc.AddSeconds(retrySeconds),
+                    failureCount);
                 logger.LogWarning(
-                    "Agent offline suppression for {Host} could not be saved and will be retried ({ErrorType}).",
+                    "Agent offline suppression for {Host} could not be saved and will retry after {RetrySeconds} seconds ({ErrorType}).",
                     host.Info.Hostname,
+                    retrySeconds,
                     ex.GetType().Name);
             }
         }
@@ -79,4 +99,6 @@ public sealed class AgentConnectivityWorker(
 
     private static AlertMessage BuildMessage(MonitoringInfo info, string metric, AlertType type, string message) =>
         new(info.Hostname, info.Ip, info.Os, metric, 0, 0, message, type, DateTime.UtcNow);
+
+    private sealed record SuppressionRetryState(DateTime NextAttemptUtc, int FailureCount);
 }

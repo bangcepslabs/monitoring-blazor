@@ -12,7 +12,7 @@ public sealed class OllamaClient(
     RuntimeSettingsRepository runtimeSettingsRepository)
 {
     private const int MaxResponseBytes = 4 * 1024 * 1024;
-    private const int MaxStreamLineCharacters = 1024 * 1024;
+    private const int MaxStreamLineCharacters = BoundedTextLineReader.DefaultMaxLineCharacters;
     private static readonly JsonSerializerOptions WebJsonOptions = new(JsonSerializerDefaults.Web);
 
     public sealed record ConnectionStatus(bool Enabled, bool Reachable, bool ModelAvailable, string Model, string Message);
@@ -174,7 +174,7 @@ public sealed class OllamaClient(
         await using var stream = await response.Content.ReadAsStreamAsync(requestToken);
         using var reader = new StreamReader(stream);
 
-        await foreach (var line in ReadBoundedLinesAsync(reader, requestToken))
+        await foreach (var line in BoundedTextLineReader.ReadLinesAsync(reader, MaxStreamLineCharacters, requestToken))
         {
             if (string.IsNullOrWhiteSpace(line))
             {
@@ -271,68 +271,6 @@ public sealed class OllamaClient(
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
-        }
-    }
-
-    private static async IAsyncEnumerable<string> ReadBoundedLinesAsync(
-        StreamReader reader,
-        [EnumeratorCancellation] CancellationToken ct)
-    {
-        const int bufferSize = 8 * 1024;
-        var buffer = ArrayPool<char>.Shared.Rent(bufferSize);
-        var line = new StringBuilder();
-        var hasCharacters = false;
-        var skipLineFeed = false;
-
-        try
-        {
-            while (true)
-            {
-                var count = await reader.ReadAsync(buffer.AsMemory(0, bufferSize), ct);
-                if (count == 0)
-                {
-                    if (hasCharacters)
-                    {
-                        yield return line.ToString();
-                    }
-
-                    yield break;
-                }
-
-                for (var index = 0; index < count; index++)
-                {
-                    var character = buffer[index];
-                    if (skipLineFeed)
-                    {
-                        skipLineFeed = false;
-                        if (character == '\n')
-                        {
-                            continue;
-                        }
-                    }
-
-                    if (character is '\r' or '\n')
-                    {
-                        yield return line.ToString();
-                        line.Clear();
-                        hasCharacters = false;
-                        skipLineFeed = character == '\r';
-                        continue;
-                    }
-
-                    if (line.Length >= MaxStreamLineCharacters)
-                    {
-                        throw new InvalidDataException($"Ollama stream line exceeded the {MaxStreamLineCharacters:N0}-character limit.");
-                    }
-
-                    line.Append(character);
-                    hasCharacters = true;
-                }
-            }
-        }
-        finally
-        {
-            ArrayPool<char>.Shared.Return(buffer);
         }
     }
 

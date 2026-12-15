@@ -6,6 +6,9 @@ namespace Monitoring.Blazor.Services;
 
 public sealed class JavaLogParserService
 {
+    public const int MaxParsedEntries = 250_000;
+    private const int MaxMessageCharacters = 1024 * 1024;
+
     private static readonly Regex SpringPattern = new(
         @"^(?<timestamp>\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}(?:[.,]\d{3})?)\s+(?<level>TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL)\s+(?<pid>\d+)?\s*---\s+\[(?<thread>[^\]]+)\]\s+(?<logger>[\w.$-]+)\s*:\s*(?<message>.*)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -26,22 +29,25 @@ public sealed class JavaLogParserService
 
         foreach (var raw in lines)
         {
-            ProcessLine(raw, sourceFile, entries, ref current, ref currentMessage);
+            ProcessLine(raw, sourceFile, entries, ref current, ref currentMessage, MaxParsedEntries);
         }
 
         FinalizeCurrentMessage(current, currentMessage);
         return entries;
     }
 
-    public async Task<List<JavaLogEntry>> ParseAsync(TextReader reader, string sourceFile)
+    public async Task<List<JavaLogEntry>> ParseAsync(TextReader reader, string sourceFile, int maxEntries = MaxParsedEntries)
     {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxEntries);
+
         var entries = new List<JavaLogEntry>();
         JavaLogEntry? current = null;
         StringBuilder? currentMessage = null;
 
-        while (await reader.ReadLineAsync() is { } raw)
+        await foreach (var raw in BoundedTextLineReader.ReadLinesAsync(reader, BoundedTextLineReader.DefaultMaxLineCharacters, CancellationToken.None))
         {
-            ProcessLine(raw, sourceFile, entries, ref current, ref currentMessage);
+            ProcessLine(raw, sourceFile, entries, ref current, ref currentMessage, maxEntries);
         }
 
         FinalizeCurrentMessage(current, currentMessage);
@@ -53,7 +59,8 @@ public sealed class JavaLogParserService
         string sourceFile,
         List<JavaLogEntry> entries,
         ref JavaLogEntry? current,
-        ref StringBuilder? currentMessage)
+        ref StringBuilder? currentMessage,
+        int maxEntries)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -69,6 +76,11 @@ public sealed class JavaLogParserService
 
         if (TryParseLine(line, sourceFile, out var entry))
         {
+            if (entries.Count >= maxEntries)
+            {
+                throw new JavaLogEntryLimitExceededException(maxEntries);
+            }
+
             FinalizeCurrentMessage(current, currentMessage);
             current = entry;
             currentMessage = new StringBuilder(entry.Message);
@@ -89,6 +101,12 @@ public sealed class JavaLogParserService
         string separator)
     {
         currentMessage ??= new StringBuilder(current.Message);
+        var separatorLength = currentMessage.Length > 0 ? separator.Length : 0;
+        if ((long)currentMessage.Length + separatorLength + text.Length > MaxMessageCharacters)
+        {
+            throw new JavaLogMessageLimitExceededException(MaxMessageCharacters);
+        }
+
         if (currentMessage.Length > 0)
         {
             currentMessage.Append(separator);
@@ -150,4 +168,16 @@ public sealed class JavaLogParserService
         var normalized = level.Trim().ToUpperInvariant();
         return normalized == "WARNING" ? "WARN" : normalized;
     }
+}
+
+public sealed class JavaLogEntryLimitExceededException(int limit)
+    : Exception($"Java log upload exceeded the maximum of {limit:N0} parsed entries.")
+{
+    public int Limit { get; } = limit;
+}
+
+public sealed class JavaLogMessageLimitExceededException(int limit)
+    : Exception($"A Java log event exceeded the maximum message length of {limit:N0} characters.")
+{
+    public int Limit { get; } = limit;
 }

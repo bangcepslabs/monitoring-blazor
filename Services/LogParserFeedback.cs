@@ -15,7 +15,7 @@ public static class LogParserFeedback
 
     public static string PreviewFailure(Exception exception, LanguageState language)
     {
-        if (exception is LogLineLimitExceededException lineLimitException)
+        if (exception is TextLineLimitExceededException lineLimitException)
         {
             var limit = lineLimitException.Limit.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
             return language.T(

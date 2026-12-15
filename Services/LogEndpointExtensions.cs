@@ -182,7 +182,7 @@ public static class LogEndpointExtensions
                 using var reader = new StreamReader(stream);
                 string[]? fieldOrder = null;
                 var lines = new List<string>(512);
-                await foreach (var line in IisLogPreviewService.ReadBoundedLinesAsync(reader, ct))
+                await foreach (var line in BoundedTextLineReader.ReadLinesAsync(reader, BoundedTextLineReader.DefaultMaxLineCharacters, ct))
                 {
                     lines.Add(line);
                     if (lines.Count < 512)
@@ -206,7 +206,7 @@ public static class LogEndpointExtensions
         {
             return Results.UnprocessableEntity(exception.Message);
         }
-        catch (LogLineLimitExceededException exception)
+        catch (TextLineLimitExceededException exception)
         {
             return Results.UnprocessableEntity(exception.Message);
         }

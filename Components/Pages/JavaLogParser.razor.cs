@@ -69,7 +69,8 @@ public partial class JavaLogParser
                 var fileStream = file.OpenReadStream(maxAllowedSize: JavaLogUploadPolicy.MaxFileBytes);
                 await using var stream = byteBudget.Wrap(fileStream);
                 using var reader = new StreamReader(stream);
-                ParsedRows.AddRange(await JavaParser.ParseAsync(reader, file.Name));
+                var remainingEntryCount = JavaLogParserService.MaxParsedEntries - ParsedRows.Count;
+                ParsedRows.AddRange(await JavaParser.ParseAsync(reader, file.Name, remainingEntryCount));
             }
 
             SetStatusMessage(Language.T(
@@ -84,6 +85,30 @@ public partial class JavaLogParser
             SetStatusMessage(Language.T(
                 $"선택한 파일의 전체 크기는 {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)} 이하여야 합니다.",
                 $"The selected files must total no more than {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)}."), isError: true);
+        }
+        catch (TextLineLimitExceededException exception)
+        {
+            ParsedRows.Clear();
+            RefreshSummary();
+            SetStatusMessage(Language.T(
+                $"로그 한 줄이 {exception.Limit:N0}자 제한을 초과했습니다.",
+                $"A log line exceeds the {exception.Limit:N0}-character limit."), isError: true);
+        }
+        catch (JavaLogEntryLimitExceededException exception)
+        {
+            ParsedRows.Clear();
+            RefreshSummary();
+            SetStatusMessage(Language.T(
+                $"파싱 결과가 최대 {exception.Limit:N0}개 이벤트를 초과했습니다. 파일을 나눠 다시 시도해 주세요.",
+                $"The parsed result exceeds {exception.Limit:N0} entries. Split the files and try again."), isError: true);
+        }
+        catch (JavaLogMessageLimitExceededException exception)
+        {
+            ParsedRows.Clear();
+            RefreshSummary();
+            SetStatusMessage(Language.T(
+                $"하나의 로그 메시지가 {exception.Limit:N0}자 제한을 초과했습니다.",
+                $"A log event message exceeds the {exception.Limit:N0}-character limit."), isError: true);
         }
         catch (Exception ex)
         {

@@ -100,7 +100,7 @@ public sealed class LogAutoImportService(
                     : $"Imported {importedFiles} earlier file(s), {aggregateRows:N0} aggregate row(s). ";
                 return $"{importedSummary}Skipped {Path.GetFileName(file.FullName)} because it contains too many distinct date/IP groups.";
             }
-            catch (LogLineLimitExceededException exception)
+            catch (TextLineLimitExceededException exception)
             {
                 logger.LogWarning(
                     "Skipped IIS log file {Path} because it contains a line longer than {CharacterLimit:N0} characters.",
@@ -169,7 +169,7 @@ public sealed class LogAutoImportService(
         using var reader = new StreamReader(stream);
         string[]? fieldOrder = null;
 
-        await foreach (var line in IisLogPreviewService.ReadBoundedLinesAsync(reader, ct))
+        await foreach (var line in BoundedTextLineReader.ReadLinesAsync(reader, BoundedTextLineReader.DefaultMaxLineCharacters, ct))
         {
             bufferLines.Add(line);
             if (bufferLines.Count < batchSize)

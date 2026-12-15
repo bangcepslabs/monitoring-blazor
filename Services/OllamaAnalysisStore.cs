@@ -8,6 +8,7 @@ public sealed class OllamaAnalysisStore(
     ILogger<OllamaAnalysisStore> logger)
 {
     private const string LatestFileName = "iis-analysis-latest.json";
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly SemaphoreSlim _saveLock = new(1, 1);
 
     public async Task SaveAsync(OllamaAnalysisEntry entry, CancellationToken ct)
@@ -28,11 +29,10 @@ public sealed class OllamaAnalysisStore(
                 var latestPath = Path.Combine(folder, LatestFileName);
                 var datedPath = Path.Combine(folder, datedFile);
 
-                var json = JsonSerializer.Serialize(entryToSave, new JsonSerializerOptions { WriteIndented = true });
-                await WriteAtomicallyAsync(datedPath, json, ct);
+                await WriteAtomicallyAsync(datedPath, entryToSave, ct);
                 if (ShouldReplaceLatest(latestPath, timestamp))
                 {
-                    await WriteAtomicallyAsync(latestPath, json, ct);
+                    await WriteAtomicallyAsync(latestPath, entryToSave, ct);
                 }
             }
             finally
@@ -58,8 +58,8 @@ public sealed class OllamaAnalysisStore(
             var latestPath = Path.Combine(folder, LatestFileName);
             if (File.Exists(latestPath))
             {
-                var json = File.ReadAllText(latestPath);
-                var entry = JsonSerializer.Deserialize<OllamaAnalysisEntry>(json);
+                using var stream = File.OpenRead(latestPath);
+                var entry = JsonSerializer.Deserialize<OllamaAnalysisEntry>(stream);
                 if (entry is not null && !IsIgnorableResponse(entry.Response))
                 {
                     return entry;
@@ -101,8 +101,8 @@ public sealed class OllamaAnalysisStore(
 
                     try
                     {
-                        var json = File.ReadAllText(file.FullName);
-                        var entry = JsonSerializer.Deserialize<OllamaAnalysisEntry>(json);
+                        using var stream = file.OpenRead();
+                        var entry = JsonSerializer.Deserialize<OllamaAnalysisEntry>(stream);
                         if (entry is not null && !IsIgnorableResponse(entry.Response))
                         {
                             recent.Add((file.LastWriteTimeUtc, entry));
@@ -203,7 +203,8 @@ public sealed class OllamaAnalysisStore(
 
         try
         {
-            var existing = JsonSerializer.Deserialize<OllamaAnalysisEntry>(File.ReadAllText(latestPath));
+            using var stream = File.OpenRead(latestPath);
+            var existing = JsonSerializer.Deserialize<OllamaAnalysisEntry>(stream);
             return existing is null || existing.TimestampUtc <= candidateTimestamp;
         }
         catch
@@ -212,10 +213,11 @@ public sealed class OllamaAnalysisStore(
         }
     }
 
-    private static async Task WriteAtomicallyAsync(string path, string contents, CancellationToken ct)
-    {
-        await AtomicFileWriter.WriteAllTextAsync(path, contents, ct);
-    }
+    private static Task WriteAtomicallyAsync(string path, OllamaAnalysisEntry entry, CancellationToken ct) =>
+        AtomicFileWriter.WriteAsync(
+            path,
+            (stream, cancellationToken) => JsonSerializer.SerializeAsync(stream, entry, JsonOptions, cancellationToken),
+            ct);
 
     private string ResolveFolder()
     {

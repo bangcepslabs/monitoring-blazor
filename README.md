@@ -16,6 +16,8 @@ dotnet watch run --project .\Monitoring.Blazor.csproj --launch-profile http
 
 기본 접속: `http://localhost:8050` (launchSettings 기준)
 
+개발 launch profile은 `127.0.0.1`에만 바인딩하므로 같은 컴퓨터에서만 접속할 수 있습니다. 다른 장치에서 확인해야 한다면 개발 앱을 전체 네트워크 인터페이스에 공개하지 말고, 접근이 통제된 별도 테스트 환경을 사용하세요.
+
 ## Tests
 
 ```powershell

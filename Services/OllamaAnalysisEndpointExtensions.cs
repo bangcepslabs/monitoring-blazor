@@ -93,7 +93,7 @@ public static class OllamaAnalysisEndpointExtensions
                         await store.SaveAsync(entry, CancellationToken.None);
                     }
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
                     throw;
                 }

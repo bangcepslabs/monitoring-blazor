@@ -127,16 +127,20 @@ public sealed class OllamaClient(
             Content = JsonContent.Create(payload)
         };
 
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        await EnsureSuccessWithDetailsAsync(response, model, ct);
+        using var timeoutCts = new CancellationTokenSource(client.Timeout);
+        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+        var requestToken = requestCts.Token;
 
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, requestToken);
+        await EnsureSuccessWithDetailsAsync(response, model, requestToken);
+
+        await using var stream = await response.Content.ReadAsStreamAsync(requestToken);
         using var reader = new StreamReader(stream);
 
         while (true)
         {
-            ct.ThrowIfCancellationRequested();
-            var line = await reader.ReadLineAsync();
+            requestToken.ThrowIfCancellationRequested();
+            var line = await reader.ReadLineAsync(requestToken);
             if (line is null)
             {
                 break;

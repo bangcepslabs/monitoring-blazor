@@ -140,6 +140,8 @@ builder.Services.AddSingleton<LogAutoImportService>();
 builder.Services.AddSingleton<MonitoringSnapshotQueue>();
 builder.Services.AddSingleton<MonitoringHealthState>();
 builder.Services.AddSingleton<DatabaseInitializationHealthState>();
+builder.Services.AddSingleton(new DatabaseInitializationRetryOptions(TimeSpan.FromSeconds(30)));
+builder.Services.AddSingleton<IDatabaseInitializationRunner, DatabaseInitializationRunner>();
 builder.Services.AddSingleton<ApiMetricsState>();
 builder.Services.AddSingleton<MonitorStateService>();
 builder.Services.AddSingleton<AuditLogService>();
@@ -168,6 +170,7 @@ builder.Services.AddDbContextFactory<MonitoringDbContext>(options =>
     options.UseSqlServer(connString);
 });
 builder.Services.AddHostedService<ServerMonitorWorker>();
+builder.Services.AddHostedService<DatabaseInitializationRecoveryWorker>();
 builder.Services.AddHostedService<MonitoringSnapshotWorker>();
 builder.Services.AddHostedService<AlertWorker>();
 builder.Services.AddHostedService<AlertNotificationOutboxWorker>();
@@ -196,33 +199,24 @@ if (!app.Environment.IsDevelopment())
 
 
 
-using (var scope = app.Services.CreateScope())
+var databaseInitializationHealth = app.Services.GetRequiredService<DatabaseInitializationHealthState>();
+var databaseInitializationRunner = app.Services.GetRequiredService<IDatabaseInitializationRunner>();
+try
 {
-    var databaseInitializationHealth = app.Services.GetRequiredService<DatabaseInitializationHealthState>();
+    await databaseInitializationRunner.InitializeAsync(CancellationToken.None);
+    databaseInitializationHealth.MarkSucceeded();
+}
+catch (Exception exception)
+{
+    databaseInitializationHealth.MarkFailed(exception);
     try
     {
-        var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<MonitoringDbContext>>();
-        await using var db = await dbFactory.CreateDbContextAsync();
-        var alertSuppressor = scope.ServiceProvider.GetRequiredService<AlertSuppressor>();
-        await DatabaseStartupInitializer.ExecuteWithRetryAsync(db, async cancellationToken =>
-        {
-            await MonitoringSchemaMigrator.MigrateAsync(db, cancellationToken);
-            await alertSuppressor.LoadAsync(cancellationToken);
-        });
-        databaseInitializationHealth.MarkSucceeded();
+        app.Logger.LogWarning(exception, "Database initialization failed. The application will continue without database access.");
     }
-    catch (Exception exception)
+    catch
     {
-        databaseInitializationHealth.MarkFailed(exception);
-        try
-        {
-            app.Logger.LogWarning(exception, "Database initialization failed. The application will continue without database access.");
-        }
-        catch
-        {
-            Console.Error.WriteLine("Database initialization failed. The application will continue without database access.");
-            Console.Error.WriteLine(exception);
-        }
+        Console.Error.WriteLine("Database initialization failed. The application will continue without database access.");
+        Console.Error.WriteLine(exception);
     }
 }
 

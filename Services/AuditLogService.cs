@@ -57,6 +57,10 @@ public sealed class AuditLogService(
             });
             await db.SaveChangesAsync(ct);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Failed to write audit log for {Action}", action);

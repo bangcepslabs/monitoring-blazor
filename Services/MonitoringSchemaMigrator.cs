@@ -46,6 +46,7 @@ internal static class MonitoringSchemaMigrator
             // since older or manually modified databases can have schema drift.
             await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsureAlertNotificationOutbox, cancellationToken);
             await db.Database.ExecuteSqlRawAsync(SqlScripts.EnsurePasswordResetEmailOutboxTable, cancellationToken);
+            await MonitoringSchemaValidator.ValidateAsync(db, cancellationToken);
         }, () =>
         {
             return MonitoringSchemaMigrationCleanup.ReleaseLockAndCloseAsync(

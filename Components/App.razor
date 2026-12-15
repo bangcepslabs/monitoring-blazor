@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["Monitoring.Blazor.styles.css"]" />
     <link rel="stylesheet" href="@Assets["css/workspace.css"]" />
-    <ImportMap />
+    <ImportMap nonce="@(HttpContextAccessor.HttpContext?.Items[Monitoring.Blazor.Services.SecurityHeadersMiddleware.CspNonceItemKey] as string)" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="alternate icon" type="image/png" href="favicon.png" />
 
@@ -28,3 +28,8 @@
 </body>
 
 </html>
+
+@code {
+    [Microsoft.AspNetCore.Components.Inject]
+    private Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor { get; set; } = default!;
+}

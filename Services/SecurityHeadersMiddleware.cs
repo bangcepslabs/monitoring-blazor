@@ -1,18 +1,23 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Http;
 
 namespace Monitoring.Blazor.Services;
 
 public sealed class SecurityHeadersMiddleware(RequestDelegate next)
 {
+    public const string CspNonceItemKey = "OpsEye.CspNonce";
+
     public Task InvokeAsync(HttpContext context)
     {
+        var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        context.Items[CspNonceItemKey] = nonce;
         context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
         context.Response.Headers.TryAdd("X-Frame-Options", "SAMEORIGIN");
         context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
         context.Response.Headers.TryAdd(
             "Content-Security-Policy",
             "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'; " +
-            "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+            $"script-src 'self' 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; " +
             "img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; " +
             "connect-src 'self' ws: wss:");
         context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");

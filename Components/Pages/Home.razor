@@ -485,15 +485,15 @@ else if (SelectedHost is not null)
             <div class="card-body">
                 <div class="row text-center g-3">
                     <div class="col-12 col-md-4">
-                        <div class="gauge-wrap"><canvas id="cpuGauge"></canvas></div>
+                        <div class="gauge-wrap"><canvas id="cpuGauge" aria-hidden="true"></canvas></div>
                         <div class="mt-2">CPU: <strong>@info.Dynamic.CpuInfo.Usage.ToString("0.0")%</strong></div>
                     </div>
                     <div class="col-12 col-md-4">
-                        <div class="gauge-wrap"><canvas id="memoryGauge"></canvas></div>
+                        <div class="gauge-wrap"><canvas id="memoryGauge" aria-hidden="true"></canvas></div>
                         <div class="mt-2">@Language.T("메모리", "Memory"): <strong>@info.Dynamic.MemoryInfo.Usage.ToString("0.0")%</strong></div>
                     </div>
                     <div class="col-12 col-md-4">
-                        <div class="gauge-wrap"><canvas id="diskGauge"></canvas></div>
+                        <div class="gauge-wrap"><canvas id="diskGauge" aria-hidden="true"></canvas></div>
                         <div class="mt-2">@Language.T("디스크", "Disk"): <strong>@info.Dynamic.DiskInfo.Percent.ToString("0.0")%</strong></div>
                     </div>
                 </div>

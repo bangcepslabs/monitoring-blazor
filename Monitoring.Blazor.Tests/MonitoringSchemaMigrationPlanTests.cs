@@ -25,6 +25,7 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Equal(4, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4 }]));
         Assert.Equal(5, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5 }]));
         Assert.Equal(6, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6 }]));
+        Assert.Equal(7, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7 }]));
         var exception = Assert.Throws<TargetInvocationException>(() => getCurrentVersion.Invoke(null, [new[] { 1, 3 }]));
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
@@ -133,6 +134,13 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Equal("password-reset-email-outbox-drift-repair", outboxRepair.GetType().GetProperty("Name")!.GetValue(outboxRepair));
         var outboxCommands = (IEnumerable<string>)outboxRepair.GetType().GetProperty("Commands")!.GetValue(outboxRepair)!;
         Assert.Contains(outboxCommands, command => command.Contains("PasswordResetEmailOutbox", StringComparison.Ordinal));
+
+        var driftRepair = Assert.Single(migrations, item => (int)item.GetType().GetProperty("Version")!.GetValue(item)! == 7);
+        Assert.Equal("known-schema-drift-repair", driftRepair.GetType().GetProperty("Name")!.GetValue(driftRepair));
+        var driftCommands = (IEnumerable<string>)driftRepair.GetType().GetProperty("Commands")!.GetValue(driftRepair)!;
+        Assert.Contains(driftCommands, command => command.Contains("LastTwoFactorTimeStep", StringComparison.Ordinal));
+        Assert.Contains(driftCommands, command => command.Contains("PasswordResetEmailOutbox", StringComparison.Ordinal));
+        Assert.Contains(driftCommands, command => command.Contains("IX_AlertEvents_AlertId", StringComparison.Ordinal));
     }
 
     [Fact]

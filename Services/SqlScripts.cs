@@ -47,13 +47,16 @@ BEGIN
 END;
 """;
     internal const string EnsureAlertAcknowledgementColumns = """
-IF COL_LENGTH(N'[dbo].[AlertEvents]', N'AcknowledgedUtc') IS NULL
+IF OBJECT_ID(N'[dbo].[AlertEvents]', N'U') IS NOT NULL
 BEGIN
-    ALTER TABLE [dbo].[AlertEvents] ADD [AcknowledgedUtc] datetime2 NULL;
-END;
-IF COL_LENGTH(N'[dbo].[AlertEvents]', N'AcknowledgedBy') IS NULL
-BEGIN
-    ALTER TABLE [dbo].[AlertEvents] ADD [AcknowledgedBy] nvarchar(100) NULL;
+    IF COL_LENGTH(N'[dbo].[AlertEvents]', N'AcknowledgedUtc') IS NULL
+    BEGIN
+        ALTER TABLE [dbo].[AlertEvents] ADD [AcknowledgedUtc] datetime2 NULL;
+    END;
+    IF COL_LENGTH(N'[dbo].[AlertEvents]', N'AcknowledgedBy') IS NULL
+    BEGIN
+        ALTER TABLE [dbo].[AlertEvents] ADD [AcknowledgedBy] nvarchar(100) NULL;
+    END;
 END;
 """;
 
@@ -490,7 +493,8 @@ END;
 """;
 
     internal const string EnsureMemberTwoFactorReplayProtection = """
-IF COL_LENGTH(N'[dbo].[Members]', N'LastTwoFactorTimeStep') IS NULL
+IF OBJECT_ID(N'[dbo].[Members]', N'U') IS NOT NULL
+   AND COL_LENGTH(N'[dbo].[Members]', N'LastTwoFactorTimeStep') IS NULL
 BEGIN
     ALTER TABLE [dbo].[Members]
         ADD [LastTwoFactorTimeStep] bigint NOT NULL

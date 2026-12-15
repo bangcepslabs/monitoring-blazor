@@ -47,7 +47,16 @@ internal static class MonitoringSchemaMigrationPlan
         new(
             6,
             "password-reset-email-outbox-drift-repair",
-            [SqlScripts.EnsurePasswordResetEmailOutboxTable])
+            [SqlScripts.EnsurePasswordResetEmailOutboxTable]),
+        new(
+            7,
+            "known-schema-drift-repair",
+            [
+                SqlScripts.EnsureAlertAcknowledgementColumns,
+                SqlScripts.EnsureAlertIdempotency,
+                SqlScripts.EnsurePasswordResetEmailOutboxTable,
+                SqlScripts.EnsureMemberTwoFactorReplayProtection
+            ])
     ];
 
     public static int GetCurrentVersion(IReadOnlyList<int> appliedVersions)

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.Json;
 
 namespace Monitoring.Blazor.Services;
@@ -8,6 +9,9 @@ public sealed class ServerCatalogRepository
     private readonly JsonSerializerOptions _options = new() { WriteIndented = true };
     private readonly object _lock = new();
     private Dictionary<string, ServerMetadata> _cachedCatalog = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, ServerCatalogEntry> _cachedSnapshot =
+        new Dictionary<string, ServerCatalogEntry>(StringComparer.OrdinalIgnoreCase)
+            .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     private DateTime _cachedLastWriteUtc;
     private long _cachedFileLength = -1;
     private bool _cacheInitialized;
@@ -21,34 +25,17 @@ public sealed class ServerCatalogRepository
     {
         lock (_lock)
         {
-            if (!File.Exists(_path))
-            {
-                _cachedCatalog = new Dictionary<string, ServerMetadata>(StringComparer.OrdinalIgnoreCase);
-                _cachedLastWriteUtc = DateTime.MinValue;
-                _cachedFileLength = -1;
-                _cacheInitialized = true;
-                return CopyCachedCatalog();
-            }
-
-            var fileInfo = new FileInfo(_path);
-            fileInfo.Refresh();
-            if (_cacheInitialized &&
-                fileInfo.LastWriteTimeUtc == _cachedLastWriteUtc &&
-                fileInfo.Length == _cachedFileLength)
-            {
-                return CopyCachedCatalog();
-            }
-
-            var json = File.ReadAllText(_path);
-            var loaded = JsonSerializer.Deserialize<Dictionary<string, ServerMetadata>>(json, _options);
-            _cachedCatalog = loaded is not null
-                ? CloneCatalog(loaded)
-                : new Dictionary<string, ServerMetadata>(StringComparer.OrdinalIgnoreCase);
-            fileInfo.Refresh();
-            _cachedLastWriteUtc = fileInfo.LastWriteTimeUtc;
-            _cachedFileLength = fileInfo.Length;
-            _cacheInitialized = true;
+            RefreshCacheIfNeeded();
             return CopyCachedCatalog();
+        }
+    }
+
+    public IReadOnlyDictionary<string, ServerCatalogEntry> LoadSnapshot()
+    {
+        lock (_lock)
+        {
+            RefreshCacheIfNeeded();
+            return _cachedSnapshot;
         }
     }
 
@@ -96,10 +83,52 @@ public sealed class ServerCatalogRepository
         File.WriteAllText(_path, json);
         var fileInfo = new FileInfo(_path);
         fileInfo.Refresh();
-        _cachedCatalog = CloneCatalog(metadata);
+        SetCachedCatalog(metadata);
         _cachedLastWriteUtc = fileInfo.LastWriteTimeUtc;
         _cachedFileLength = fileInfo.Length;
         _cacheInitialized = true;
+    }
+
+    private void RefreshCacheIfNeeded()
+    {
+        if (!File.Exists(_path))
+        {
+            if (!_cacheInitialized || _cachedFileLength != -1)
+            {
+                SetCachedCatalog([]);
+            }
+
+            _cachedLastWriteUtc = DateTime.MinValue;
+            _cachedFileLength = -1;
+            _cacheInitialized = true;
+            return;
+        }
+
+        var fileInfo = new FileInfo(_path);
+        fileInfo.Refresh();
+        if (_cacheInitialized &&
+            fileInfo.LastWriteTimeUtc == _cachedLastWriteUtc &&
+            fileInfo.Length == _cachedFileLength)
+        {
+            return;
+        }
+
+        var json = File.ReadAllText(_path);
+        var loaded = JsonSerializer.Deserialize<Dictionary<string, ServerMetadata>>(json, _options);
+        SetCachedCatalog(loaded ?? []);
+        fileInfo.Refresh();
+        _cachedLastWriteUtc = fileInfo.LastWriteTimeUtc;
+        _cachedFileLength = fileInfo.Length;
+        _cacheInitialized = true;
+    }
+
+    private void SetCachedCatalog(IEnumerable<KeyValuePair<string, ServerMetadata>> catalog)
+    {
+        _cachedCatalog = CloneCatalog(catalog);
+        _cachedSnapshot = _cachedCatalog.ToFrozenDictionary(
+            pair => pair.Key,
+            pair => new ServerCatalogEntry(pair.Value?.Group ?? string.Empty, pair.Value?.Tags ?? string.Empty),
+            StringComparer.OrdinalIgnoreCase);
     }
 
     private Dictionary<string, ServerMetadata> CopyCachedCatalog() => CloneCatalog(_cachedCatalog);

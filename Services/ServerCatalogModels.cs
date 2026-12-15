@@ -6,3 +6,5 @@ public sealed class ServerMetadata
     public string Tags { get; set; } = string.Empty;
 }
 
+public sealed record ServerCatalogEntry(string Group, string Tags);
+

@@ -63,7 +63,8 @@ public partial class Home
     private DateTime? ResourceRangeEndLocal { get; set; }
     private bool ResourceHasData { get; set; } = true;
     private AlertSettings AlertSettings { get; set; } = new();
-    private Dictionary<string, ServerMetadata> ServerCatalog { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, ServerCatalogEntry> ServerCatalog { get; set; } =
+        new Dictionary<string, ServerCatalogEntry>(StringComparer.OrdinalIgnoreCase);
     private List<AlertEventEntity> RecentAlerts { get; set; } = [];
     private HashSet<string> AcknowledgedAlerts { get; } = new(StringComparer.OrdinalIgnoreCase);
     private List<MemberLoginAttemptEntity> RecentLoginFailures { get; set; } = [];
@@ -399,7 +400,7 @@ public partial class Home
         DashboardHistoryCachePruner.PruneInactiveHosts(Histories, _hostsByName, _staleHistoryHostnames);
         DashboardHistoryCachePruner.PruneInactiveHosts(ChartHistories, _hostsByName, _staleHistoryHostnames);
         LastRefreshLocal = DateTime.Now;
-        ServerCatalog = ServerCatalogRepository.LoadAll();
+        ServerCatalog = ServerCatalogRepository.LoadSnapshot();
         _orderedHosts = Hosts
             .OrderBy(x => GetServerGroup(x.Info.Hostname), StringComparer.OrdinalIgnoreCase)
             .ThenByDescending(GetHostSeverity)

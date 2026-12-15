@@ -22,10 +22,15 @@ public sealed class ServerCatalogRepositoryTests
             var repository = new ServerCatalogRepository(configuration);
             repository.Save("node-1", new ServerMetadata { Group = "group-one", Tags = "prod" });
 
+            var readOnlySnapshot = repository.LoadSnapshot();
+            Assert.Same(readOnlySnapshot, repository.LoadSnapshot());
+            Assert.Equal("group-one", readOnlySnapshot["NODE-1"].Group);
+
             var callerSnapshot = repository.LoadAll();
             callerSnapshot["node-1"].Group = "caller-modification";
 
             Assert.Equal("group-one", repository.LoadAll()["node-1"].Group);
+            Assert.Equal("group-one", readOnlySnapshot["node-1"].Group);
 
             File.WriteAllText(
                 Path.Combine(dataDirectory, "server-catalog.json"),
@@ -34,6 +39,11 @@ public sealed class ServerCatalogRepositoryTests
             var externallyUpdated = repository.LoadAll()["node-1"];
             Assert.Equal("external-update-with-a-longer-value", externallyUpdated.Group);
             Assert.Equal("prod,api", externallyUpdated.Tags);
+
+            var updatedSnapshot = repository.LoadSnapshot();
+            Assert.NotSame(readOnlySnapshot, updatedSnapshot);
+            Assert.Equal("external-update-with-a-longer-value", updatedSnapshot["node-1"].Group);
+            Assert.Equal("prod,api", updatedSnapshot["node-1"].Tags);
         }
         finally
         {

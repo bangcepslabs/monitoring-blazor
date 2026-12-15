@@ -51,9 +51,12 @@ public sealed class ServerCatalogRepository
     {
         lock (_lock)
         {
-            var all = LoadAll();
-            all[hostname] = metadata;
-            WriteAll(all);
+            RefreshCacheIfNeeded();
+            var updatedCatalog = CopyCachedCatalog();
+            updatedCatalog[hostname] = metadata is null
+                ? null!
+                : new ServerMetadata { Group = metadata.Group, Tags = metadata.Tags };
+            PersistCatalog(updatedCatalog);
         }
     }
 
@@ -61,13 +64,14 @@ public sealed class ServerCatalogRepository
     {
         lock (_lock)
         {
-            var all = LoadAll();
-            if (!all.Remove(hostname))
+            RefreshCacheIfNeeded();
+            var updatedCatalog = CopyCachedCatalog();
+            if (!updatedCatalog.Remove(hostname))
             {
                 return;
             }
 
-            WriteAll(all);
+            PersistCatalog(updatedCatalog);
         }
     }
 
@@ -76,11 +80,11 @@ public sealed class ServerCatalogRepository
         ArgumentNullException.ThrowIfNull(metadata);
         lock (_lock)
         {
-            WriteAll(CloneCatalog(metadata));
+            PersistCatalog(CloneCatalog(metadata));
         }
     }
 
-    private void WriteAll(Dictionary<string, ServerMetadata> metadata)
+    private void PersistCatalog(Dictionary<string, ServerMetadata> metadata)
     {
         var directory = Path.GetDirectoryName(_path);
         if (!string.IsNullOrWhiteSpace(directory))
@@ -92,7 +96,8 @@ public sealed class ServerCatalogRepository
         AtomicFileWriter.WriteAllText(_path, json);
         var fileInfo = new FileInfo(_path);
         fileInfo.Refresh();
-        SetCachedCatalog(metadata);
+        _cachedCatalog = metadata;
+        SetCachedSnapshot();
         _cachedLastWriteUtc = fileInfo.LastWriteTimeUtc;
         _cachedFileLength = fileInfo.Length;
         _cacheInitialized = true;
@@ -134,6 +139,11 @@ public sealed class ServerCatalogRepository
     private void SetCachedCatalog(IEnumerable<KeyValuePair<string, ServerMetadata>> catalog)
     {
         _cachedCatalog = CloneCatalog(catalog);
+        SetCachedSnapshot();
+    }
+
+    private void SetCachedSnapshot()
+    {
         _cachedSnapshot = _cachedCatalog.ToFrozenDictionary(
             pair => pair.Key,
             pair => new ServerCatalogEntry(pair.Value?.Group ?? string.Empty, pair.Value?.Tags ?? string.Empty),

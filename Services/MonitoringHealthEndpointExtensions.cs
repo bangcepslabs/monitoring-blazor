@@ -99,6 +99,10 @@ public static class MonitoringHealthEndpointExtensions
                     workers = new { serverMonitorReady }
                 });
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception exception)
             {
                 app.Logger.LogWarning(exception, "Readiness check failed.");

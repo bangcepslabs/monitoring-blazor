@@ -7,6 +7,8 @@ namespace Monitoring.Blazor.Services;
 /// </summary>
 public static class IisLogAggregationService
 {
+    public const int MaxAggregateGroups = 500_000;
+
     public static Dictionary<(DateOnly LogDate, string Ip), LogIpAggregate> CreateAggregateMap(
         IEnumerable<ParsedLogRow> rows,
         DateTime fallbackUtc)
@@ -31,6 +33,11 @@ public static class IisLogAggregationService
 
             if (!aggregates.TryGetValue(key, out var aggregate))
             {
+                if (aggregates.Count >= MaxAggregateGroups)
+                {
+                    throw new LogAggregateLimitExceededException(MaxAggregateGroups);
+                }
+
                 aggregate = new LogIpAggregate { LogDate = logDate, Ip = ip };
                 aggregates.Add(key, aggregate);
             }

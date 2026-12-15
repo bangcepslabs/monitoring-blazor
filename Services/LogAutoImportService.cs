@@ -84,7 +84,34 @@ public sealed class LogAutoImportService(
                 continue;
             }
 
-            var result = await ImportFileAsync(db, file.FullName, serverName, nowUtc, ct);
+            ImportResult result;
+            try
+            {
+                result = await ImportFileAsync(db, file.FullName, serverName, nowUtc, ct);
+            }
+            catch (LogAggregateLimitExceededException exception)
+            {
+                logger.LogWarning(
+                    "Skipped IIS log file {Path} because it exceeded the {GroupLimit:N0} date/IP aggregate limit.",
+                    file.FullName,
+                    exception.Limit);
+                var importedSummary = importedFiles == 0
+                    ? string.Empty
+                    : $"Imported {importedFiles} earlier file(s), {aggregateRows:N0} aggregate row(s). ";
+                return $"{importedSummary}Skipped {Path.GetFileName(file.FullName)} because it contains too many distinct date/IP groups.";
+            }
+            catch (LogLineLimitExceededException exception)
+            {
+                logger.LogWarning(
+                    "Skipped IIS log file {Path} because it contains a line longer than {CharacterLimit:N0} characters.",
+                    file.FullName,
+                    exception.Limit);
+                var importedSummary = importedFiles == 0
+                    ? string.Empty
+                    : $"Imported {importedFiles} earlier file(s), {aggregateRows:N0} aggregate row(s). ";
+                return $"{importedSummary}Skipped {Path.GetFileName(file.FullName)} because a line exceeds the maximum length.";
+            }
+
             aggregateRows += result.AggregateRows;
             importedFiles++;
 
@@ -142,15 +169,8 @@ public sealed class LogAutoImportService(
         using var reader = new StreamReader(stream);
         string[]? fieldOrder = null;
 
-        while (true)
+        await foreach (var line in IisLogPreviewService.ReadBoundedLinesAsync(reader, ct))
         {
-            ct.ThrowIfCancellationRequested();
-            var line = await reader.ReadLineAsync();
-            if (line is null)
-            {
-                break;
-            }
-
             bufferLines.Add(line);
             if (bufferLines.Count < batchSize)
             {

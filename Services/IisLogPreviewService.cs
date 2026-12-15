@@ -11,7 +11,7 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
     private const int ParseBatchSize = 500;
     private const int ParseBatchCharacterLimit = 4 * 1024 * 1024;
     public const int MaxLineCharacters = 1024 * 1024;
-    public const int MaxAggregateGroups = 500_000;
+    public const int MaxAggregateGroups = IisLogAggregationService.MaxAggregateGroups;
     private const long MaxPreviewCharacters = 16L * 1024 * 1024;
     private static readonly SemaphoreSlim ParseGate = new(1, 1);
     public const int MaxPreviewRows = 50_000;
@@ -198,7 +198,7 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
         }
     }
 
-    private static async IAsyncEnumerable<string> ReadBoundedLinesAsync(
+    internal static async IAsyncEnumerable<string> ReadBoundedLinesAsync(
         StreamReader reader,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -270,10 +270,6 @@ public sealed class IisLogPreviewService(IisLogWorkspaceStore workspaceStore)
         if (state.RetainAggregates)
         {
             IisLogAggregationService.AddRows(state.Aggregates, rows, fallbackUtc);
-            if (state.Aggregates.Count > MaxAggregateGroups)
-            {
-                throw new LogAggregateLimitExceededException(MaxAggregateGroups);
-            }
         }
 
         state.TotalRows += rows.Count;

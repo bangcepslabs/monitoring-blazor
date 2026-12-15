@@ -174,30 +174,41 @@ public static class LogEndpointExtensions
         var aggregateMap = new Dictionary<(DateOnly LogDate, string Ip), LogIpAggregate>();
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        foreach (var file in files)
+        try
         {
-            await using var stream = file.OpenReadStream();
-            using var reader = new StreamReader(stream);
-            string[]? fieldOrder = null;
-            var lines = new List<string>(512);
-            while (await reader.ReadLineAsync(ct) is { } line)
+            foreach (var file in files)
             {
-                lines.Add(line);
-                if (lines.Count < 512)
+                await using var stream = file.OpenReadStream();
+                using var reader = new StreamReader(stream);
+                string[]? fieldOrder = null;
+                var lines = new List<string>(512);
+                await foreach (var line in IisLogPreviewService.ReadBoundedLinesAsync(reader, ct))
                 {
-                    continue;
+                    lines.Add(line);
+                    if (lines.Count < 512)
+                    {
+                        continue;
+                    }
+
+                    var parsedBatch = ApacheLogParser.ParseLines(lines, ref fieldOrder);
+                    IisLogAggregationService.AddRows(aggregateMap, parsedBatch, nowUtc);
+                    lines.Clear();
                 }
 
-                var parsedBatch = ApacheLogParser.ParseLines(lines, ref fieldOrder);
-                IisLogAggregationService.AddRows(aggregateMap, parsedBatch, nowUtc);
-                lines.Clear();
+                if (lines.Count > 0)
+                {
+                    var parsedBatch = ApacheLogParser.ParseLines(lines, ref fieldOrder);
+                    IisLogAggregationService.AddRows(aggregateMap, parsedBatch, nowUtc);
+                }
             }
-
-            if (lines.Count > 0)
-            {
-                var parsedBatch = ApacheLogParser.ParseLines(lines, ref fieldOrder);
-                IisLogAggregationService.AddRows(aggregateMap, parsedBatch, nowUtc);
-            }
+        }
+        catch (LogAggregateLimitExceededException exception)
+        {
+            return Results.UnprocessableEntity(exception.Message);
+        }
+        catch (LogLineLimitExceededException exception)
+        {
+            return Results.UnprocessableEntity(exception.Message);
         }
 
         await LogIpDailyStatsPersistenceService.AddAggregatesAsync(

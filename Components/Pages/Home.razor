@@ -143,7 +143,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             </div>
         </div>
         <div class="col-6 col-lg-3">
-            <div class="card h-100 metric-card metric-card-compact" title="@Language.T("주의: CPU 60% 이상, 메모리 75% 이상 또는 디스크 85% 이상", "Warning: CPU ≥60%, memory ≥75%, or disk usage ≥85%")" aria-label="@Language.T("주의 호스트: CPU 60% 이상, 메모리 75% 이상 또는 디스크 85% 이상", "Hosts warning: CPU ≥60%, memory ≥75%, or disk usage ≥85%")">
+            <div class="card h-100 metric-card metric-card-compact" title="@Language.T("주의: CPU 60% 이상, 메모리 75% 이상 또는 디스크 85% 이상", "Warning: CPU ≥60%, memory ≥75%, or disk usage ≥85%")" aria-label="@Language.T($"주의 호스트 {overviewCounts.WarningHosts:N0}개. CPU 60% 이상, 메모리 75% 이상 또는 디스크 85% 이상", $"Hosts warning: {overviewCounts.WarningHosts:N0}. CPU ≥60%, memory ≥75%, or disk usage ≥85%.")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("주의 호스트", "Hosts Warning")</div>
                     <div class="metric-value">@overviewCounts.WarningHosts.ToString("N0")</div>
@@ -151,7 +151,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             </div>
         </div>
         <div class="col-6 col-lg-3">
-            <div class="card h-100 metric-card metric-card-compact" title="@Language.T("위험: CPU 85% 이상, 메모리 90% 이상 또는 디스크 95% 이상", "Critical: CPU ≥85%, memory ≥90%, or disk usage ≥95%")" aria-label="@Language.T("위험 호스트: CPU 85% 이상, 메모리 90% 이상 또는 디스크 95% 이상", "Hosts critical: CPU ≥85%, memory ≥90%, or disk usage ≥95%")">
+            <div class="card h-100 metric-card metric-card-compact" title="@Language.T("위험: CPU 85% 이상, 메모리 90% 이상 또는 디스크 95% 이상", "Critical: CPU ≥85%, memory ≥90%, or disk usage ≥95%")" aria-label="@Language.T($"위험 호스트 {overviewCounts.CriticalHosts:N0}개. CPU 85% 이상, 메모리 90% 이상 또는 디스크 95% 이상", $"Hosts critical: {overviewCounts.CriticalHosts:N0}. CPU ≥85%, memory ≥90%, or disk usage ≥95%.")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("위험 호스트", "Hosts Critical")</div>
                     <div class="metric-value">@overviewCounts.CriticalHosts.ToString("N0")</div>
@@ -162,7 +162,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
 
     <div class="row g-3 mb-3">
         <div class="col-12 col-md-3">
-            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T("최근 알림 전체 보기", "View all recent alerts")">
+            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T($"최근 알림 {RecentAlerts.Count:N0}개, 전체 보기", $"Recent alerts: {RecentAlerts.Count:N0}. View all.")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("최근 알림", "Recent Alerts")</div>
                     <div class="metric-value">@RecentAlerts.Count.ToString("N0")</div>
@@ -170,7 +170,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             </a>
         </div>
         <div class="col-12 col-md-3">
-            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T("임계값 알림 이력 보기", "View threshold alert history")">
+            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T($"임계값 알림 {overviewCounts.ThresholdAlerts:N0}개, 이력 보기", $"Threshold alerts: {overviewCounts.ThresholdAlerts:N0}. View history.")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("임계값 알림", "Threshold Alerts")</div>
                     <div class="metric-value">@overviewCounts.ThresholdAlerts.ToString("N0")</div>
@@ -178,7 +178,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             </a>
         </div>
         <div class="col-12 col-md-3">
-            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T("복구 알림 이력 보기", "View recovery alert history")">
+            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T($"복구 알림 {overviewCounts.RecoveryAlerts:N0}개, 이력 보기", $"Recovery alerts: {overviewCounts.RecoveryAlerts:N0}. View history.")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("복구 알림", "Recovery Alerts")</div>
                     <div class="metric-value">@overviewCounts.RecoveryAlerts.ToString("N0")</div>
@@ -186,7 +186,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             </a>
         </div>
         <div class="col-12 col-md-3">
-            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T("이상 징후 알림 이력 보기", "View anomaly alert history")">
+            <a href="/alerts/history" class="card h-100 metric-card metric-link-card" aria-label="@Language.T($"이상 징후 알림 {overviewCounts.AnomalyAlerts:N0}개, 이력 보기", $"Anomaly alerts: {overviewCounts.AnomalyAlerts:N0}. View history.")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("이상 징후 알림", "Anomaly Alerts")</div>
                     <div class="metric-value">@overviewCounts.AnomalyAlerts.ToString("N0")</div>

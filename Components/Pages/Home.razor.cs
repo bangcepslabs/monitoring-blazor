@@ -408,32 +408,32 @@ public partial class Home
             .ThenBy(x => x.Info.Hostname, StringComparer.OrdinalIgnoreCase)
             .ToList();
         RefreshDashboardOverviewCounts();
-        foreach (var host in Hosts)
+        if (_hostsByName.TryGetValue(CurrentHost, out var selectedHost))
         {
-            if (!Histories.TryGetValue(host.Info.Hostname, out var history))
+            if (!Histories.TryGetValue(selectedHost.Info.Hostname, out var liveHistory))
             {
-                history = new HistorySeries();
-                Histories[host.Info.Hostname] = history;
+                liveHistory = new HistorySeries();
+                Histories[selectedHost.Info.Hostname] = liveHistory;
             }
 
-            if (!ChartHistories.TryGetValue(host.Info.Hostname, out var chartHistory))
+            if (!ChartHistories.TryGetValue(selectedHost.Info.Hostname, out var chartHistory))
             {
                 chartHistory = new HistorySeries();
-                ChartHistories[host.Info.Hostname] = chartHistory;
+                ChartHistories[selectedHost.Info.Hostname] = chartHistory;
             }
 
             var point = new HistoryPoint
             {
                 TimestampUtc = DateTime.UtcNow,
                 TimeLabel = DateTime.Now.ToString("MM-dd HH:mm"),
-                Tx = host.Info.Dynamic.NetworkInfo.SentMbps,
-                Rx = host.Info.Dynamic.NetworkInfo.RecvMbps,
-                Cpu = host.Info.Dynamic.CpuInfo.Usage,
-                Memory = host.Info.Dynamic.MemoryInfo.Usage,
-                Disk = host.Info.Dynamic.DiskInfo.Percent
+                Tx = selectedHost.Info.Dynamic.NetworkInfo.SentMbps,
+                Rx = selectedHost.Info.Dynamic.NetworkInfo.RecvMbps,
+                Cpu = selectedHost.Info.Dynamic.CpuInfo.Usage,
+                Memory = selectedHost.Info.Dynamic.MemoryInfo.Usage,
+                Disk = selectedHost.Info.Dynamic.DiskInfo.Percent
             };
 
-            history.Points.Add(new HistoryPoint
+            liveHistory.Points.Add(new HistoryPoint
             {
                 TimestampUtc = point.TimestampUtc,
                 TimeLabel = DateTime.Now.ToString("HH:mm:ss"),
@@ -443,10 +443,8 @@ public partial class Home
                 Memory = point.Memory,
                 Disk = point.Disk
             });
-
             chartHistory.Points.Add(point);
-
-            TrimLiveHistory(history);
+            TrimLiveHistory(liveHistory);
             TrimHistory(chartHistory);
         }
 
@@ -573,6 +571,12 @@ public partial class Home
         IsChartLoading = true;
         try
         {
+            if (!string.Equals(CurrentHost, host, StringComparison.OrdinalIgnoreCase))
+            {
+                Histories.Clear();
+                ChartHistories.Clear();
+            }
+
             CurrentHost = host;
             SelectedDetailTab = DetailTab.Overview;
             ShowSqlAccessPanel = false;
@@ -835,15 +839,6 @@ public partial class Home
         }
     }
 
-    private static void TrimLiveHistory(HistorySeries history)
-    {
-        const int maxLivePoints = 60;
-        while (history.Points.Count > maxLivePoints)
-        {
-            history.Points.RemoveAt(0);
-        }
-    }
-
     private bool TryGetChartHistory(string host, out HistorySeries history)
     {
         if (ChartHistories.TryGetValue(host, out var chartHistory) && chartHistory is not null)
@@ -852,14 +847,17 @@ public partial class Home
             return true;
         }
 
-        if (Histories.TryGetValue(host, out var liveHistory) && liveHistory is not null)
-        {
-            history = liveHistory;
-            return true;
-        }
-
         history = new HistorySeries();
         return false;
+    }
+
+    private static void TrimLiveHistory(HistorySeries history)
+    {
+        const int maxLivePoints = 60;
+        while (history.Points.Count > maxLivePoints)
+        {
+            history.Points.RemoveAt(0);
+        }
     }
 
     private List<HistoryPoint> GetChartPoints(HistorySeries history, ChartKind kind)

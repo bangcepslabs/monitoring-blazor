@@ -99,30 +99,36 @@ public sealed class OllamaAnalysisStore(
     {
         try
         {
+            take = Math.Clamp(take, 1, 50);
             var folder = ResolveFolder();
             if (!Directory.Exists(folder))
             {
                 return [];
             }
 
-            return EnumerateHistoryFiles(folder)
-                .OrderByDescending(x => x.LastWriteTimeUtc)
-                .Select(file =>
+            var recent = new List<OllamaAnalysisEntry>(take);
+            foreach (var file in EnumerateHistoryFiles(folder).OrderByDescending(x => x.LastWriteTimeUtc))
+            {
+                try
                 {
-                    try
+                    var json = File.ReadAllText(file.FullName);
+                    var entry = JsonSerializer.Deserialize<OllamaAnalysisEntry>(json);
+                    if (entry is not null && !IsIgnorableResponse(entry.Response))
                     {
-                        var json = File.ReadAllText(file.FullName);
-                        return JsonSerializer.Deserialize<OllamaAnalysisEntry>(json);
+                        recent.Add(entry);
+                        if (recent.Count == take)
+                        {
+                            break;
+                        }
                     }
-                    catch
-                    {
-                        return null;
-                    }
-                })
-                .Where(entry => entry is not null && !IsIgnorableResponse(entry.Response))
-                .Take(take)
-                .Cast<OllamaAnalysisEntry>()
-                .ToList();
+                }
+                catch
+                {
+                    // Skip malformed history entries and continue to older results.
+                }
+            }
+
+            return recent;
         }
         catch (Exception ex)
         {

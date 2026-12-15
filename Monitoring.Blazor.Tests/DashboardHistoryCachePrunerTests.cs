@@ -13,17 +13,20 @@ public sealed class DashboardHistoryCachePrunerTests
             ["old-host"] = 1,
             ["active-host"] = 2
         };
-        var activeHostnames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ACTIVE-HOST" };
+        var activeHosts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ACTIVE-HOST"] = 1
+        };
         var scratch = new List<string> { "previous-run" };
 
-        var removed = DashboardHistoryCachePruner.PruneInactiveHosts(cache, activeHostnames, scratch);
+        var removed = DashboardHistoryCachePruner.PruneInactiveHosts(cache, activeHosts, scratch);
 
         Assert.Equal(1, removed);
         Assert.False(cache.ContainsKey("old-host"));
         Assert.Equal(2, cache["active-host"]);
         Assert.Equal(["old-host"], scratch);
 
-        var removedOnSecondRun = DashboardHistoryCachePruner.PruneInactiveHosts(cache, activeHostnames, scratch);
+        var removedOnSecondRun = DashboardHistoryCachePruner.PruneInactiveHosts(cache, activeHosts, scratch);
 
         Assert.Equal(0, removedOnSecondRun);
         Assert.Empty(scratch);

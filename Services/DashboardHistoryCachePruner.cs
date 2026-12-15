@@ -2,19 +2,19 @@ namespace Monitoring.Blazor.Services;
 
 internal static class DashboardHistoryCachePruner
 {
-    public static int PruneInactiveHosts<TValue>(
+    public static int PruneInactiveHosts<TValue, THost>(
         IDictionary<string, TValue> historyCache,
-        IReadOnlySet<string> activeHostnames,
+        IReadOnlyDictionary<string, THost> activeHosts,
         List<string> scratch)
     {
         ArgumentNullException.ThrowIfNull(historyCache);
-        ArgumentNullException.ThrowIfNull(activeHostnames);
+        ArgumentNullException.ThrowIfNull(activeHosts);
         ArgumentNullException.ThrowIfNull(scratch);
 
         scratch.Clear();
         foreach (var hostname in historyCache.Keys)
         {
-            if (!activeHostnames.Contains(hostname))
+            if (!activeHosts.ContainsKey(hostname))
             {
                 scratch.Add(hostname);
             }

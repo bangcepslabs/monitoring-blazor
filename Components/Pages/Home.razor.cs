@@ -23,6 +23,7 @@ public partial class Home
     private CancellationTokenSource? _timerCts;
     private List<HostState> Hosts { get; set; } = [];
     private List<HostState> _orderedHosts = [];
+    private readonly Dictionary<string, HostState> _hostsByName = new(StringComparer.OrdinalIgnoreCase);
     private string HostSearch { get; set; } = string.Empty;
     private string HostFilter { get; set; } = "all";
     private Dictionary<string, HistorySeries> Histories { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -82,7 +83,6 @@ public partial class Home
         int ThresholdAlerts,
         int RecoveryAlerts,
         int AnomalyAlerts);
-    private readonly HashSet<string> _activeHistoryHostnames = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _staleHistoryHostnames = [];
 
     private DashboardOverviewCounts GetDashboardOverviewCounts()
@@ -133,8 +133,7 @@ public partial class Home
             anomalyAlerts);
     }
 
-    private HostState? SelectedHost =>
-        Hosts.FirstOrDefault(x => string.Equals(x.Info.Hostname, CurrentHost, StringComparison.OrdinalIgnoreCase));
+    private HostState? SelectedHost => _hostsByName.GetValueOrDefault(CurrentHost);
     private IReadOnlyList<HostState> OrderedHosts => _orderedHosts;
     private IReadOnlyList<HostState> FilteredHosts => _orderedHosts
         .Where(MatchesHostFilter)
@@ -390,14 +389,14 @@ public partial class Home
     private void RefreshSnapshot()
     {
         Hosts = MonitorState.GetSnapshot(_offlineThreshold).ToList();
-        _activeHistoryHostnames.Clear();
+        _hostsByName.Clear();
         foreach (var host in Hosts)
         {
-            _activeHistoryHostnames.Add(host.Info.Hostname);
+            _hostsByName[host.Info.Hostname] = host;
         }
 
-        DashboardHistoryCachePruner.PruneInactiveHosts(Histories, _activeHistoryHostnames, _staleHistoryHostnames);
-        DashboardHistoryCachePruner.PruneInactiveHosts(ChartHistories, _activeHistoryHostnames, _staleHistoryHostnames);
+        DashboardHistoryCachePruner.PruneInactiveHosts(Histories, _hostsByName, _staleHistoryHostnames);
+        DashboardHistoryCachePruner.PruneInactiveHosts(ChartHistories, _hostsByName, _staleHistoryHostnames);
         LastRefreshLocal = DateTime.Now;
         ServerCatalog = ServerCatalogRepository.LoadAll();
         _orderedHosts = Hosts
@@ -447,7 +446,7 @@ public partial class Home
             TrimHistory(chartHistory);
         }
 
-        if (CurrentHost != DashboardView && Hosts.All(x => !string.Equals(x.Info.Hostname, CurrentHost, StringComparison.OrdinalIgnoreCase)))
+        if (CurrentHost != DashboardView && !_hostsByName.ContainsKey(CurrentHost))
         {
             CurrentHost = DashboardView;
         }
@@ -460,11 +459,12 @@ public partial class Home
             return;
         }
 
-        var info = Hosts.FirstOrDefault(x => string.Equals(x.Info.Hostname, host, StringComparison.OrdinalIgnoreCase))?.Info;
-        if (info is null)
+        if (!_hostsByName.TryGetValue(host, out var hostState))
         {
             return;
         }
+
+        var info = hostState.Info;
 
         var networkPoints = GetChartPoints(history, ChartKind.Network);
         var resourcePoints = GetChartPoints(history, ChartKind.Resource);

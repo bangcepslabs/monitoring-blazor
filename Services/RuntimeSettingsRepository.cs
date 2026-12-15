@@ -87,6 +87,49 @@ public sealed class OllamaRuntimeSettings
     public string AnalysisOutputFolder { get; set; } = string.Empty;
 }
 
+public static class OllamaRuntimeSettingsValidation
+{
+    public static string? Validate(OllamaRuntimeSettings? settings)
+    {
+        if (settings is null)
+        {
+            return "Ollama settings are required.";
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.BaseUrl) || settings.BaseUrl.Length > 2048 ||
+            !Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out var baseUri) ||
+            (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps) ||
+            !string.IsNullOrEmpty(baseUri.UserInfo) ||
+            !string.IsNullOrEmpty(baseUri.Query) ||
+            !string.IsNullOrEmpty(baseUri.Fragment))
+        {
+            return "BaseUrl must be an absolute HTTP or HTTPS URL without credentials, query, or fragment.";
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.Model) || settings.Model.Length > 256)
+        {
+            return "Model must contain between 1 and 256 characters.";
+        }
+
+        if (settings.TimeoutSeconds is < 1 or > 3600)
+        {
+            return "TimeoutSeconds must be between 1 and 3600.";
+        }
+
+        if (!double.IsFinite(settings.AutoAnalyzeStatus5xxRatio) || settings.AutoAnalyzeStatus5xxRatio is < 0 or > 1)
+        {
+            return "AutoAnalyzeStatus5xxRatio must be between 0 and 1.";
+        }
+
+        if (settings.AnalysisOutputFolder is null || settings.AnalysisOutputFolder.Length > 1024)
+        {
+            return "AnalysisOutputFolder must not exceed 1024 characters.";
+        }
+
+        return null;
+    }
+}
+
 public sealed class LogExportRuntimeSettings
 {
     public bool Enabled { get; set; } = false;

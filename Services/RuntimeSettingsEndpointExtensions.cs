@@ -24,6 +24,12 @@ public static class RuntimeSettingsEndpointExtensions
                 return Results.BadRequest("Invalid settings");
             }
 
+            var validationError = OllamaRuntimeSettingsValidation.Validate(settings);
+            if (validationError is not null)
+            {
+                return Results.BadRequest(validationError);
+            }
+
             var baseSettings = context.RequestServices.GetRequiredService<IConfiguration>().GetSection("Monitoring:Ollama").Get<OllamaRuntimeSettings>() ?? new OllamaRuntimeSettings();
             var before = repo.LoadOllama(baseSettings);
             repo.SaveOllama(settings);

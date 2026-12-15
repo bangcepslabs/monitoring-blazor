@@ -365,6 +365,14 @@ public partial class SettingsPanel
             return;
         }
 
+        if (OllamaRuntimeSettingsValidation.Validate(OllamaSettings) is not null)
+        {
+            SetStatusMessage(
+                Language.T("Ollama URL, 모델, 제한 시간, 자동 분석 임계값 또는 저장 폴더 설정을 확인해 주세요.", "Check the Ollama URL, model, timeout, auto-analysis threshold, and output folder settings."),
+                isError: true);
+            return;
+        }
+
         IsSaving = true;
         SetStatusMessage(null);
         try

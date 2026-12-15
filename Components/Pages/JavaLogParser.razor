@@ -16,7 +16,7 @@
             <div class="row g-2 align-items-end">
                 <div class="col-12 col-md-5">
                     <span class="form-label">@Language.T("로그 파일 업로드", "Upload log files")</span>
-                    <FilePicker OnChange="HandleFiles" Multiple="true" />
+                    <FilePicker OnChange="HandleFiles" Multiple="true" AccessibleName="@Language.T("Java 로그 파일 선택", "Choose Java log files")" />
                     <div class="form-text">@Language.T("최대 10개 파일, 파일당 250 MiB이며 전체 합계도 250 MiB까지 지원합니다.", "Up to 10 files, 250 MiB per file, with a combined limit of 250 MiB.")</div>
                 </div>
                 <div class="col-12 col-md-3">

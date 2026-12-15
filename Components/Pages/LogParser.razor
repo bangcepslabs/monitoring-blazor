@@ -54,7 +54,7 @@
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-            <FilePicker OnChange="HandleFiles" Multiple="true" />
+            <FilePicker OnChange="HandleFiles" Multiple="true" AccessibleName="@Language.T("IIS 로그 파일 선택", "Choose IIS log files")" />
             <button class="btn btn-primary" @onclick="UpdateToServerAsync" disabled="@(IsPreviewing || IsSaving || ParsedAggregates.Count == 0)">
                 @Language.T("서버에 반영", "Apply to server")
             </button>

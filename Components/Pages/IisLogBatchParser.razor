@@ -29,7 +29,7 @@
             <div class="row g-2 align-items-end">
                 <div class="col-12 col-lg-6">
                     <span class="form-label">@Language.T("IIS 로그 파일 (최대 35개)", "IIS log files (up to 35)")</span>
-                    <FilePicker OnChange="HandleFilesAsync" Multiple="true" Disabled="@IsBusy" />
+                    <FilePicker OnChange="HandleFilesAsync" Multiple="true" Disabled="@IsBusy" AccessibleName="@Language.T("IIS 로그 파일 선택", "Choose IIS log files")" />
                 </div>
                 <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label" for="batch-server-name">@Language.T("서버 이름", "Server name")</label>

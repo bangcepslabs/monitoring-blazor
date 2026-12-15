@@ -47,9 +47,9 @@ public sealed class ApiMetricsPersistenceWorker(
                     db.ApiMetricBuckets.Add(new ApiMetricBucketEntity { BucketStartUtc = bucket, Path = metric.Path, Requests = metric.Requests, Errors = metric.Errors, TotalMs = (long)Math.Round(metric.AverageMs * metric.Requests) });
                 else
                 {
-                    row.Requests = metric.Requests;
-                    row.Errors = metric.Errors;
-                    row.TotalMs = (long)Math.Round(metric.AverageMs * metric.Requests);
+                    row.Requests += metric.Requests;
+                    row.Errors += metric.Errors;
+                    row.TotalMs += (long)Math.Round(metric.AverageMs * metric.Requests);
                 }
             }
 

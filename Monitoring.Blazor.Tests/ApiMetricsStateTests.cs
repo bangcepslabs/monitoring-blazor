@@ -1,3 +1,6 @@
+using System.Reflection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Services;
 using Xunit;
 
@@ -63,5 +66,37 @@ public sealed class ApiMetricsStateTests
         Assert.Equal(2, snapshot.Requests);
         Assert.Equal(1, snapshot.Errors);
         Assert.Equal(20, snapshot.AverageMs);
+    }
+
+    [Fact]
+    public async Task PersistenceAccumulatesMultipleSnapshotsIntoTheSameHourlyBucket()
+    {
+        using var factory = new TestDbContextFactory();
+        await using (var setupDb = await factory.CreateDbContextAsync())
+        {
+            await setupDb.Database.EnsureCreatedAsync();
+        }
+
+        var metrics = new ApiMetricsState();
+        var worker = new ApiMetricsPersistenceWorker(
+            metrics,
+            factory,
+            new MonitoringHealthState(),
+            NullLogger<ApiMetricsPersistenceWorker>.Instance);
+        var persist = typeof(ApiMetricsPersistenceWorker).GetMethod(
+            "PersistAsync",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(persist);
+
+        metrics.Record("/api/monitor/all", 200, 10);
+        await ((Task)persist!.Invoke(worker, [CancellationToken.None])!);
+        metrics.Record("/api/monitor/all", 500, 30);
+        await ((Task)persist.Invoke(worker, [CancellationToken.None])!);
+
+        await using var verificationDb = await factory.CreateDbContextAsync();
+        var bucket = await verificationDb.ApiMetricBuckets.SingleAsync();
+        Assert.Equal(2, bucket.Requests);
+        Assert.Equal(1, bucket.Errors);
+        Assert.Equal(40, bucket.TotalMs);
     }
 }

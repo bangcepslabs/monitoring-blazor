@@ -77,7 +77,8 @@ public partial class Home
     }
 
     private static bool IsWarning(MonitoringInfo info) =>
-        info.Dynamic.CpuInfo.Usage >= 60 || info.Dynamic.MemoryInfo.Usage >= 75 || info.Dynamic.DiskInfo.Percent >= 85;
+        !IsCritical(info)
+        && (info.Dynamic.CpuInfo.Usage >= 60 || info.Dynamic.MemoryInfo.Usage >= 75 || info.Dynamic.DiskInfo.Percent >= 85);
 
     private static bool IsCritical(MonitoringInfo info) =>
         info.Dynamic.CpuInfo.Usage >= 85 || info.Dynamic.MemoryInfo.Usage >= 90 || info.Dynamic.DiskInfo.Percent >= 95;

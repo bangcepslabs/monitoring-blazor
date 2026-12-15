@@ -145,7 +145,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             </div>
         </div>
         <div class="col-6 col-lg-3">
-            <div class="card h-100 metric-card metric-card-compact" title="@Language.T("주의: CPU 60% 이상, 메모리 75% 이상 또는 디스크 85% 이상", "Warning: CPU ≥60%, memory ≥75%, or disk usage ≥85%")" aria-label="@Language.T($"주의 호스트 {overviewCounts.WarningHosts:N0}개. CPU 60% 이상, 메모리 75% 이상 또는 디스크 85% 이상", $"Hosts warning: {overviewCounts.WarningHosts:N0}. CPU ≥60%, memory ≥75%, or disk usage ≥85%.")">
+            <div class="card h-100 metric-card metric-card-compact" title="@Language.T("주의 호스트는 위험 호스트를 제외합니다. CPU 60% 이상, 메모리 75% 이상 또는 디스크 85% 이상", "Warning hosts exclude critical hosts. CPU ≥60%, memory ≥75%, or disk usage ≥85%.")" aria-label="@Language.T($"위험 호스트를 제외한 주의 호스트 {overviewCounts.WarningHosts:N0}개. CPU 60% 이상, 메모리 75% 이상 또는 디스크 85% 이상", $"Hosts warning, excluding critical: {overviewCounts.WarningHosts:N0}. CPU ≥60%, memory ≥75%, or disk usage ≥85%.")">
                 <div class="card-body">
                     <div class="metric-label">@Language.T("주의 호스트", "Hosts Warning")</div>
                     <div class="metric-value">@overviewCounts.WarningHosts.ToString("N0")</div>

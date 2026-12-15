@@ -1,9 +1,11 @@
 namespace Monitoring.Blazor.Services;
 
-internal static class RequestMetadataPolicy
+internal static class TextLengthPolicy
 {
     internal static string? Limit(string? value, int maxLength)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
+
         if (string.IsNullOrWhiteSpace(value))
         {
             return null;

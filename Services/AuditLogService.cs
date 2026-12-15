@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text;
 using Monitoring.Blazor.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,6 +10,8 @@ public sealed class AuditLogService(
     IHttpContextAccessor httpContextAccessor,
     ILogger<AuditLogService> logger)
 {
+    private const int MaxDetailsLength = 2000;
+
     public async Task WriteChangeAsync(
         string action,
         string? targetUserName,
@@ -17,20 +20,25 @@ public sealed class AuditLogService(
         string? summary = null,
         CancellationToken ct = default)
     {
-        var lines = new List<string>();
+        var details = new StringBuilder(MaxDetailsLength);
         if (!string.IsNullOrWhiteSpace(summary))
         {
-            lines.Add(summary.Trim());
+            AppendBoundedLine(details, summary);
         }
 
         foreach (var change in changes)
         {
+            if (details.Length >= MaxDetailsLength)
+            {
+                break;
+            }
+
             var before = IsSensitiveField(change.Field) ? DescribeSecret(change.Before) : FormatValue(change.Before);
             var after = IsSensitiveField(change.Field) ? DescribeSecret(change.After) : FormatValue(change.After);
-            lines.Add($"{change.Field}: {before} -> {after}");
+            AppendBoundedLine(details, $"{change.Field}: {before} -> {after}");
         }
 
-        await WriteAsync(action, targetUserName, success, string.Join(Environment.NewLine, lines), ct);
+        await WriteAsync(action, targetUserName, success, details.ToString(), ct);
     }
 
     public async Task WriteAsync(string action, string? targetUserName, bool success, string? details, CancellationToken ct = default)
@@ -43,7 +51,7 @@ public sealed class AuditLogService(
                 ActorUserName = ResolveActorUserName(),
                 TargetUserName = string.IsNullOrWhiteSpace(targetUserName) ? null : targetUserName.Trim().ToLowerInvariant(),
                 Action = action.Trim(),
-                Details = string.IsNullOrWhiteSpace(details) ? null : details.Trim(),
+                Details = TextLengthPolicy.Limit(details, MaxDetailsLength),
                 Success = success,
                 CreatedUtc = DateTime.UtcNow
             });
@@ -79,7 +87,29 @@ public sealed class AuditLogService(
     private static string DescribeSecret(string? value) =>
         string.IsNullOrWhiteSpace(value) ? "not configured" : "configured";
 
-    private static string FormatValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    private static string FormatValue(string? value) => TextLengthPolicy.Limit(value, MaxDetailsLength) ?? "-";
+
+    private static void AppendBoundedLine(StringBuilder builder, string value)
+    {
+        if (builder.Length >= MaxDetailsLength)
+        {
+            return;
+        }
+
+        if (builder.Length > 0)
+        {
+            var remaining = MaxDetailsLength - builder.Length;
+            if (remaining <= Environment.NewLine.Length)
+            {
+                return;
+            }
+
+            builder.Append(Environment.NewLine);
+        }
+
+        var available = MaxDetailsLength - builder.Length;
+        builder.Append(TextLengthPolicy.Limit(value, available));
+    }
 }
 
 public sealed record AuditChange(string Field, string? Before, string? After);

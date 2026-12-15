@@ -23,8 +23,8 @@ public sealed class MemberSessionService(
         {
             SessionId = SessionTokenHash.Hash(sessionId),
             MemberId = memberId,
-            IpAddress = RequestMetadataPolicy.Limit(httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString(), 100),
-            UserAgent = RequestMetadataPolicy.Limit(httpContextAccessor.HttpContext?.Request.Headers.UserAgent.ToString(), 500),
+            IpAddress = TextLengthPolicy.Limit(httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString(), 100),
+            UserAgent = TextLengthPolicy.Limit(httpContextAccessor.HttpContext?.Request.Headers.UserAgent.ToString(), 500),
             IsPersistent = rememberMe,
             CreatedUtc = nowUtc,
             LastSeenUtc = nowUtc,

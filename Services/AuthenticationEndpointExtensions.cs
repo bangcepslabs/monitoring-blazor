@@ -15,6 +15,8 @@ public static class AuthenticationEndpointExtensions
     private const string PendingTwoFactorRememberMeKey = "pending_2fa_remember_me";
     private const string PendingTwoFactorReturnUrlKey = "pending_2fa_return_url";
     private const string PendingTwoFactorUserNameKey = "pending_2fa_user_name";
+    private const string PendingTwoFactorExpiresUtcKey = "pending_2fa_expires_utc";
+    private static readonly TimeSpan PendingTwoFactorLifetime = TimeSpan.FromMinutes(5);
 
     public static WebApplication MapAuthenticationEndpoints(this WebApplication app)
     {
@@ -60,6 +62,9 @@ public static class AuthenticationEndpointExtensions
                 context.Session.SetString(PendingTwoFactorRememberMeKey, rememberMe ? "true" : "false");
                 context.Session.SetString(PendingTwoFactorReturnUrlKey, returnUrl);
                 context.Session.SetString(PendingTwoFactorUserNameKey, loginResult.Member.UserName);
+                context.Session.SetString(
+                    PendingTwoFactorExpiresUtcKey,
+                    DateTime.UtcNow.Add(PendingTwoFactorLifetime).ToString("O", CultureInfo.InvariantCulture));
                 return Results.Redirect($"/two-factor?returnUrl={Uri.EscapeDataString(returnUrl)}");
             }
 
@@ -85,10 +90,15 @@ public static class AuthenticationEndpointExtensions
             var pendingUserName = context.Session.GetString(PendingTwoFactorUserNameKey);
             var rememberMe = string.Equals(context.Session.GetString(PendingTwoFactorRememberMeKey), "true", StringComparison.OrdinalIgnoreCase);
             var pendingReturnUrl = ReturnUrlPolicy.Normalize(context.Session.GetString(PendingTwoFactorReturnUrlKey));
+            var pendingExpiresUtc = context.Session.GetString(PendingTwoFactorExpiresUtcKey);
 
-            if (string.IsNullOrWhiteSpace(pendingMemberId) || !long.TryParse(pendingMemberId, out var memberId))
+            if (string.IsNullOrWhiteSpace(pendingMemberId) ||
+                !long.TryParse(pendingMemberId, NumberStyles.None, CultureInfo.InvariantCulture, out var memberId) ||
+                !DateTime.TryParseExact(pendingExpiresUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var expiresUtc) ||
+                expiresUtc <= DateTime.UtcNow)
             {
-                return Results.Redirect("/login?error=invalid");
+                ClearPendingTwoFactor(context.Session);
+                return Results.Redirect("/two-factor?error=expired");
             }
 
             var verified = await twoFactor.VerifyCodeAsync(memberId, code, ct) ||
@@ -108,10 +118,7 @@ public static class AuthenticationEndpointExtensions
             var sessionId = await memberSessions.CreateSessionAsync(member.Id, rememberMe, ct);
             await SignInMemberAsync(context, member, rememberMe, sessionId);
             await memberAuth.UpdateLastLoginUtcAsync(member.Id, DateTime.UtcNow, ct);
-            context.Session.Remove(PendingTwoFactorMemberIdKey);
-            context.Session.Remove(PendingTwoFactorRememberMeKey);
-            context.Session.Remove(PendingTwoFactorReturnUrlKey);
-            context.Session.Remove(PendingTwoFactorUserNameKey);
+            ClearPendingTwoFactor(context.Session);
             await WriteMemberAuditAsync(dbFactory, member.UserName, member.UserName, "two_factor", true, "verified", ct);
             return Results.Redirect(string.IsNullOrWhiteSpace(pendingReturnUrl) ? returnUrl : pendingReturnUrl);
         }).WithMetadata(new RequireAntiforgeryTokenAttribute()).AllowAnonymous().RequireRateLimiting("two-factor")
@@ -233,6 +240,15 @@ public static class AuthenticationEndpointExtensions
         };
 
         await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, properties);
+    }
+
+    private static void ClearPendingTwoFactor(ISession session)
+    {
+        session.Remove(PendingTwoFactorMemberIdKey);
+        session.Remove(PendingTwoFactorRememberMeKey);
+        session.Remove(PendingTwoFactorReturnUrlKey);
+        session.Remove(PendingTwoFactorUserNameKey);
+        session.Remove(PendingTwoFactorExpiresUtcKey);
     }
 
     static string returnUrlQuery(string returnUrl)

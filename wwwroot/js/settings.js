@@ -92,11 +92,6 @@ window.monitorSettings = (function () {
     }
   }
 
-  async function getJson(url) {
-    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
-    return { ok: response.ok, status: response.status, body: await response.text() };
-  }
-
   const activeRequests = new Map();
   const abortedRequests = new Set();
 
@@ -105,6 +100,30 @@ window.monitorSettings = (function () {
     abortedRequests.add(requestId);
     activeRequests.get(requestId)?.abort();
     window.setTimeout(() => abortedRequests.delete(requestId), 60000);
+  }
+
+  async function getJson(url, requestId) {
+    const controller = requestId ? new AbortController() : null;
+    if (controller) activeRequests.set(requestId, controller);
+    try {
+      if (requestId && abortedRequests.has(requestId)) controller.abort();
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: controller?.signal
+      });
+      return { ok: response.ok, status: response.status, body: await response.text() };
+    } catch (error) {
+      if (controller?.signal.aborted || error?.name === 'AbortError') {
+        return { ok: false, status: 0, body: '' };
+      }
+      throw error;
+    } finally {
+      if (controller) {
+        activeRequests.delete(requestId);
+        abortedRequests.delete(requestId);
+      }
+    }
   }
 
   async function postJson(url, payload, requestId) {

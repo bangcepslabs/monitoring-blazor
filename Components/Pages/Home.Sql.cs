@@ -76,11 +76,13 @@ public partial class Home
 
         var hostname = SelectedHost.Info.Hostname;
         var requestVersion = Interlocked.Increment(ref _slowQueryRequestVersion);
+        AbortBrowserRequest(_slowQueryRequestId);
+        var requestId = _slowQueryRequestId = Guid.NewGuid().ToString("N");
         IsLoadingSlowQueries = true;
         SlowQueryError = null;
         try
         {
-            var result = await FetchListAsync<SlowQueryRow>($"api/sql/slow-queries?hostname={Uri.EscapeDataString(hostname)}");
+            var result = await FetchListAsync<SlowQueryRow>($"api/sql/slow-queries?hostname={Uri.EscapeDataString(hostname)}", requestId);
             if (requestVersion != Interlocked.Read(ref _slowQueryRequestVersion) || !IsSelectedSqlHost(hostname))
             {
                 return;
@@ -101,6 +103,7 @@ public partial class Home
             if (requestVersion == Interlocked.Read(ref _slowQueryRequestVersion))
             {
                 IsLoadingSlowQueries = false;
+                _slowQueryRequestId = null;
                 await RefreshSqlDiagnosticsUiAsync();
             }
         }
@@ -115,11 +118,13 @@ public partial class Home
 
         var hostname = SelectedHost.Info.Hostname;
         var requestVersion = Interlocked.Increment(ref _blockingQueryRequestVersion);
+        AbortBrowserRequest(_blockingQueryRequestId);
+        var requestId = _blockingQueryRequestId = Guid.NewGuid().ToString("N");
         IsLoadingBlockingQueries = true;
         BlockingQueryError = null;
         try
         {
-            var result = await FetchListAsync<BlockingQueryRow>($"api/sql/blocking-queries?hostname={Uri.EscapeDataString(hostname)}");
+            var result = await FetchListAsync<BlockingQueryRow>($"api/sql/blocking-queries?hostname={Uri.EscapeDataString(hostname)}", requestId);
             if (requestVersion != Interlocked.Read(ref _blockingQueryRequestVersion) || !IsSelectedSqlHost(hostname))
             {
                 return;
@@ -140,6 +145,7 @@ public partial class Home
             if (requestVersion == Interlocked.Read(ref _blockingQueryRequestVersion))
             {
                 IsLoadingBlockingQueries = false;
+                _blockingQueryRequestId = null;
                 await RefreshSqlDiagnosticsUiAsync();
             }
         }
@@ -154,11 +160,13 @@ public partial class Home
 
         var hostname = SelectedHost.Info.Hostname;
         var requestVersion = Interlocked.Increment(ref _topIoQueryRequestVersion);
+        AbortBrowserRequest(_topIoQueryRequestId);
+        var requestId = _topIoQueryRequestId = Guid.NewGuid().ToString("N");
         IsLoadingTopIoQueries = true;
         TopIoError = null;
         try
         {
-            var result = await FetchListAsync<TopIoQueryRow>($"api/sql/top-io-queries?hostname={Uri.EscapeDataString(hostname)}");
+            var result = await FetchListAsync<TopIoQueryRow>($"api/sql/top-io-queries?hostname={Uri.EscapeDataString(hostname)}", requestId);
             if (requestVersion != Interlocked.Read(ref _topIoQueryRequestVersion) || !IsSelectedSqlHost(hostname))
             {
                 return;
@@ -179,19 +187,23 @@ public partial class Home
             if (requestVersion == Interlocked.Read(ref _topIoQueryRequestVersion))
             {
                 IsLoadingTopIoQueries = false;
+                _topIoQueryRequestId = null;
                 await RefreshSqlDiagnosticsUiAsync();
             }
         }
     }
 
-    private async Task<(List<T>? Data, string? Error)> FetchListAsync<T>(string url)
+    private async Task<(List<T>? Data, string? Error)> FetchListAsync<T>(string url, string? requestId = null)
     {
         try
         {
-            var response = await JS.InvokeAsync<BrowserApiResponse>("monitorSettings.getJson", url);
+            var response = await JS.InvokeAsync<BrowserApiResponse>("monitorSettings.getJson", url, requestId);
             if (!response.Ok)
             {
-                Logger.LogWarning("Dashboard data request returned HTTP {StatusCode}.", response.Status);
+                if (response.Status != 0)
+                {
+                    Logger.LogWarning("Dashboard data request returned HTTP {StatusCode}.", response.Status);
+                }
                 return (null, PageOperationFeedback.For(PageOperation.DashboardDataLoad, Language));
             }
 

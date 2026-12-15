@@ -48,6 +48,9 @@ public partial class Home
     private long _slowQueryRequestVersion;
     private long _blockingQueryRequestVersion;
     private long _topIoQueryRequestVersion;
+    private string? _slowQueryRequestId;
+    private string? _blockingQueryRequestId;
+    private string? _topIoQueryRequestId;
     private bool _isDisposed;
     private List<SlowQueryRow>? SlowQueries { get; set; }
     private List<BlockingQueryRow>? BlockingQueries { get; set; }
@@ -832,6 +835,12 @@ public partial class Home
         Interlocked.Increment(ref _slowQueryRequestVersion);
         Interlocked.Increment(ref _blockingQueryRequestVersion);
         Interlocked.Increment(ref _topIoQueryRequestVersion);
+        AbortBrowserRequest(_slowQueryRequestId);
+        AbortBrowserRequest(_blockingQueryRequestId);
+        AbortBrowserRequest(_topIoQueryRequestId);
+        _slowQueryRequestId = null;
+        _blockingQueryRequestId = null;
+        _topIoQueryRequestId = null;
         IsLoadingSlowQueries = false;
         IsLoadingBlockingQueries = false;
         IsLoadingTopIoQueries = false;
@@ -841,6 +850,34 @@ public partial class Home
         SlowQueryError = null;
         BlockingQueryError = null;
         TopIoError = null;
+    }
+
+    private void AbortBrowserRequest(string? requestId)
+    {
+        if (!string.IsNullOrWhiteSpace(requestId))
+        {
+            _ = AbortBrowserRequestAsync(requestId);
+        }
+    }
+
+    private async Task AbortBrowserRequestAsync(string requestId)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("monitorSettings.abortRequest", requestId);
+        }
+        catch (JSException)
+        {
+            // Request cancellation is best-effort during page teardown.
+        }
+        catch (InvalidOperationException)
+        {
+            // JS interop may already be unavailable during page teardown.
+        }
+        catch (OperationCanceledException)
+        {
+            // Circuit shutdown can cancel the best-effort abort notification.
+        }
     }
 
     private bool IsSelectedSqlHost(string hostname) =>

@@ -35,6 +35,10 @@ internal static class MonitoringSchemaMigrationPlan
         new(
             3,
             "two-factor-totp-replay-protection",
+            [SqlScripts.EnsureMemberTwoFactorReplayProtection]),
+        new(
+            4,
+            "two-factor-replay-column-drift-repair",
             [SqlScripts.EnsureMemberTwoFactorReplayProtection])
     ];
 

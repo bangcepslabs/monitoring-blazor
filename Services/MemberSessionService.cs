@@ -38,23 +38,23 @@ public sealed class MemberSessionService(
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var nowUtc = DateTime.UtcNow;
-        var sessions = await db.MemberSessions
-            .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc)
-            .OrderByDescending(x => x.LastSeenUtc)
-            .ToListAsync(ct);
-
         var currentSessionHash = string.IsNullOrWhiteSpace(currentSessionToken)
             ? null
             : SessionTokenHash.Hash(currentSessionToken);
-        return sessions.Select(session => new MemberSessionSummary(
-            session.Id,
-            session.CreatedUtc,
-            session.LastSeenUtc,
-            session.ExpiresUtc,
-            session.IpAddress,
-            session.RevokedUtc,
-            currentSessionHash is not null && (session.SessionId == currentSessionHash || session.SessionId == currentSessionToken)))
-            .ToList();
+
+        return await db.MemberSessions
+            .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc)
+            .OrderByDescending(x => x.LastSeenUtc)
+            .AsNoTracking()
+            .Select(session => new MemberSessionSummary(
+                session.Id,
+                session.CreatedUtc,
+                session.LastSeenUtc,
+                session.ExpiresUtc,
+                session.IpAddress,
+                session.RevokedUtc,
+                currentSessionHash != null && (session.SessionId == currentSessionHash || session.SessionId == currentSessionToken)))
+            .ToListAsync(ct);
     }
 
     public async Task RevokeSessionAsync(long memberId, long sessionRecordId, string reason, CancellationToken ct = default)

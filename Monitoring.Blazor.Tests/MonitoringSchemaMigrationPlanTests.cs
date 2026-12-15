@@ -22,6 +22,7 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Equal(0, getCurrentVersion!.Invoke(null, [Array.Empty<int>()]));
         Assert.Equal(2, getCurrentVersion.Invoke(null, [new[] { 1, 2 }]));
         Assert.Equal(3, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3 }]));
+        Assert.Equal(4, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4 }]));
         var exception = Assert.Throws<TargetInvocationException>(() => getCurrentVersion.Invoke(null, [new[] { 1, 3 }]));
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
@@ -77,13 +78,33 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.NotNull(getPending);
 
         var pending = Assert.IsAssignableFrom<IEnumerable>(getPending!.Invoke(null, [2]));
-        var migration = Assert.Single(pending.Cast<object>());
+        var migration = pending.Cast<object>().ElementAt(0);
 
         Assert.Equal(3, migration.GetType().GetProperty("Version")!.GetValue(migration));
         Assert.Equal("two-factor-totp-replay-protection", migration.GetType().GetProperty("Name")!.GetValue(migration));
         var commands = (IEnumerable<string>)migration.GetType().GetProperty("Commands")!.GetValue(migration)!;
         Assert.Contains(commands, command => command.Contains("LastTwoFactorTimeStep", StringComparison.Ordinal));
         Assert.Contains(commands, command => command.Contains("DEFAULT(-1)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void VersionThreeDatabaseRepairsMissingTotpReplayColumnAsVersionFour()
+    {
+        var planType = typeof(MonitoringDbContext).Assembly.GetType(
+            "Monitoring.Blazor.Services.MonitoringSchemaMigrationPlan");
+        Assert.NotNull(planType);
+        var getPending = planType!.GetMethod(
+            "GetPending",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(getPending);
+
+        var pending = Assert.IsAssignableFrom<IEnumerable>(getPending!.Invoke(null, [3]));
+        var migration = Assert.Single(pending.Cast<object>());
+
+        Assert.Equal(4, migration.GetType().GetProperty("Version")!.GetValue(migration));
+        Assert.Equal("two-factor-replay-column-drift-repair", migration.GetType().GetProperty("Name")!.GetValue(migration));
+        var commands = (IEnumerable<string>)migration.GetType().GetProperty("Commands")!.GetValue(migration)!;
+        Assert.Contains(commands, command => command.Contains("LastTwoFactorTimeStep", StringComparison.Ordinal));
     }
 
     [Fact]

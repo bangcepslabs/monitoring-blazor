@@ -159,6 +159,20 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetActiveSessionsAsync_IdentifiesCurrentSession()
+    {
+        var member = await _members.RegisterMemberAsync("session-list-user", "Session List User", "Strong!Password123");
+        var currentToken = await _sessions.CreateSessionAsync(member, rememberMe: false);
+        await _sessions.CreateSessionAsync(member, rememberMe: false);
+
+        var sessions = await _sessions.GetActiveSessionsAsync(member.Id, currentToken);
+
+        Assert.Equal(2, sessions.Count);
+        Assert.Single(sessions, session => session.IsCurrent);
+        Assert.Single(sessions, session => !session.IsCurrent);
+    }
+
+    [Fact]
     public async Task RevokeOtherSessionsAsync_KeepsCurrentSessionActive()
     {
         var member = await _members.RegisterMemberAsync("session-user", "Session User", "Strong!Password123");

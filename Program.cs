@@ -1,6 +1,7 @@
 using Monitoring.Blazor.Components;
 using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -15,6 +16,8 @@ using System.Threading.RateLimiting;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = ApiRequestBodyLimits.DefaultMaxBytes);
+builder.Services.Configure<IISServerOptions>(options =>
+    options.MaxRequestBodySize = ApiRequestBodyLimits.DefaultMaxBytes);
 
 var cookieSecurePolicy = builder.Environment.IsDevelopment()
     ? CookieSecurePolicy.SameAsRequest

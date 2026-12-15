@@ -103,6 +103,7 @@ dotnet publish -c Release -o .\publish
 IIS 배포 시:
 - ASP.NET Core Hosting Bundle 설치 필요
 - IIS에서 사이트 추가 후 `publish` 폴더를 경로로 지정
+- 기본 요청 본문은 앱에서 16 MiB로 제한하고, `web.config`는 IIS 요청 필터가 로그 업로드 경로의 513 MiB 한도를 먼저 차단하지 않도록 설정합니다. 로그 업로드 경로 자체는 앱에서 기존 파일·요청 한도를 적용합니다.
 
 운영 환경에서는 `dotnet watch` 대신 `dotnet publish`로 배포합니다.
 

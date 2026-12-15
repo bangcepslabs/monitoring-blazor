@@ -1,0 +1,150 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Monitoring.Blazor.Services;
+using Xunit;
+
+namespace Monitoring.Blazor.Tests;
+
+public sealed class MonitoringHealthEndpointTests
+{
+    [Fact]
+    public async Task Ready_Returns503WhenEmailLinksAreEnabledWithoutProductionOrigin()
+    {
+        await using var server = await ReadinessServer.StartAsync(
+            "Production",
+            publicBaseUrl: null,
+            emailLinksEnabled: true);
+
+        using var response = await server.Client.GetAsync("/health/ready");
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("not_ready", body.RootElement.GetProperty("status").GetString());
+        Assert.True(body.RootElement.GetProperty("emailLinksEnabled").GetBoolean());
+        Assert.True(body.RootElement.GetProperty("emailSettingsReadable").GetBoolean());
+        Assert.False(body.RootElement.GetProperty("emailLinkOriginReady").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Ready_Returns200WhenEmailLinksHaveAProductionHttpsOrigin()
+    {
+        await using var server = await ReadinessServer.StartAsync(
+            "Production",
+            "https://monitor.example.com",
+            emailLinksEnabled: true);
+
+        using var response = await server.Client.GetAsync("/health/ready");
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("ready", body.RootElement.GetProperty("status").GetString());
+        Assert.True(body.RootElement.GetProperty("emailLinkOriginReady").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Ready_DoesNotRequireOriginWhenEmailLinksAreDisabled()
+    {
+        await using var server = await ReadinessServer.StartAsync(
+            "Production",
+            publicBaseUrl: null,
+            emailLinksEnabled: false);
+
+        using var response = await server.Client.GetAsync("/health/ready");
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(body.RootElement.GetProperty("emailLinksEnabled").GetBoolean());
+        Assert.False(body.RootElement.GetProperty("emailLinkOriginReady").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Ready_AllowsDevelopmentHostFallbackForEmailLinks()
+    {
+        await using var server = await ReadinessServer.StartAsync(
+            "Development",
+            publicBaseUrl: null,
+            emailLinksEnabled: true);
+
+        using var response = await server.Client.GetAsync("/health/ready");
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(body.RootElement.GetProperty("emailLinksEnabled").GetBoolean());
+        Assert.True(body.RootElement.GetProperty("emailLinkOriginReady").GetBoolean());
+    }
+
+    private sealed class ReadinessServer(WebApplication app, HttpClient client, string dataDirectory) : IAsyncDisposable
+    {
+        public HttpClient Client { get; } = client;
+
+        public static async Task<ReadinessServer> StartAsync(string environmentName, string? publicBaseUrl, bool emailLinksEnabled)
+        {
+            var dataDirectory = Path.Combine(Path.GetTempPath(), $"opseye-health-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(dataDirectory);
+            var appBuilder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                EnvironmentName = environmentName,
+                ContentRootPath = dataDirectory
+            });
+            appBuilder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+            appBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:DataDirectory"] = Path.Combine(dataDirectory, "data"),
+                ["Monitoring:Ingest:ApiKey"] = "test-agent-key",
+                ["Monitoring:PublicBaseUrl"] = publicBaseUrl,
+                ["Monitoring:Email:Enabled"] = "false"
+            });
+            appBuilder.Services.AddDbContextFactory<MonitoringDbContext>(options =>
+                options.UseInMemoryDatabase($"health-{Guid.NewGuid():N}"));
+            appBuilder.Services.AddSingleton<AlertDispatcher>();
+            appBuilder.Services.AddSingleton<AlertSuppressor>();
+            appBuilder.Services.AddSingleton<AlertSettingsRepository>();
+            appBuilder.Services.AddSingleton<AlertEvaluator>();
+            appBuilder.Services.AddSingleton<MonitoringSnapshotQueue>();
+            appBuilder.Services.AddSingleton<MonitorStateService>();
+
+            var emailSettingsRepository = new EmailSettingsRepository(
+                appBuilder.Configuration,
+                new SettingsSecretProtector(new EphemeralDataProtectionProvider()));
+            emailSettingsRepository.Save(new EmailSettings
+            {
+                Enabled = emailLinksEnabled,
+                VerificationEnabled = emailLinksEnabled
+            });
+            appBuilder.Services.AddSingleton(emailSettingsRepository);
+
+            var monitoringHealth = new MonitoringHealthState();
+            monitoringHealth.MarkSuccess("server-monitor");
+            appBuilder.Services.AddSingleton(monitoringHealth);
+            var databaseHealth = new DatabaseInitializationHealthState();
+            databaseHealth.MarkSucceeded();
+            appBuilder.Services.AddSingleton(databaseHealth);
+
+            var app = appBuilder.Build();
+            app.MapMonitoringHealthEndpoints();
+            await app.StartAsync();
+
+            var server = app.Services.GetRequiredService<IServer>();
+            var address = server.Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            return new ReadinessServer(app, new HttpClient { BaseAddress = new Uri(address) }, dataDirectory);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Client.Dispose();
+            await app.DisposeAsync();
+            if (Directory.Exists(dataDirectory))
+            {
+                Directory.Delete(dataDirectory, recursive: true);
+            }
+        }
+    }
+}

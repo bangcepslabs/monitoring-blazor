@@ -336,7 +336,7 @@ public partial class Home
             }
         }
 
-        if (CurrentHost == DashboardView || SelectedHost is null)
+        if (CurrentHost == DashboardView || SelectedHost is null || SelectedDetailTab == DetailTab.SlowQueries)
         {
             IsChartLoading = false;
             if (_chartResourcesInitialized)
@@ -352,12 +352,6 @@ public partial class Home
                 _chartResourcesInitialized = false;
             }
 
-            return;
-        }
-
-        if (SelectedDetailTab == DetailTab.SlowQueries)
-        {
-            IsChartLoading = false;
             return;
         }
 

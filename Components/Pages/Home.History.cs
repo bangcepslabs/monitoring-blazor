@@ -8,42 +8,6 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class Home
 {
-    private async Task PushChartDataAsync(string host)
-    {
-        if (!TryGetChartHistory(host, out var history))
-        {
-            return;
-        }
-
-        if (!_hostsByName.TryGetValue(host, out var hostState))
-        {
-            return;
-        }
-
-        var info = hostState.Info;
-
-        var networkPoints = GetChartPoints(history, ChartKind.Network);
-        var resourcePoints = GetChartPoints(history, ChartKind.Resource);
-
-        NetworkHasData = networkPoints.Count > 0;
-        ResourceHasData = resourcePoints.Count > 0;
-
-        var networkPayloadPoints = networkPoints.Count > 0 ? networkPoints : history.Points.TakeLast(1).ToList();
-        var resourcePayloadPoints = resourcePoints.Count > 0 ? resourcePoints : history.Points.TakeLast(1).ToList();
-        await JS.InvokeVoidAsync("monitorCharts.update", new
-        {
-            cpu = info.Dynamic.CpuInfo.Usage,
-            memory = info.Dynamic.MemoryInfo.Usage,
-            disk = info.Dynamic.DiskInfo.Percent,
-            networkLabels = networkPayloadPoints.Select(x => x.TimeLabel).ToList(),
-            tx = networkPayloadPoints.Select(x => x.Tx).ToList(),
-            rx = networkPayloadPoints.Select(x => x.Rx).ToList(),
-            resourceLabels = resourcePayloadPoints.Select(x => x.TimeLabel).ToList(),
-            cpuSeries = resourcePayloadPoints.Select(x => x.Cpu).ToList(),
-            memorySeries = resourcePayloadPoints.Select(x => x.Memory).ToList()
-        });
-    }
-
     private async Task PushNetworkChartAsync(string host)
     {
         if (!TryGetChartHistory(host, out var history)) return;
@@ -70,19 +34,6 @@ public partial class Home
             cpuSeries = payload.Select(x => x.Cpu).ToList(),
             memorySeries = payload.Select(x => x.Memory).ToList()
         });
-    }
-
-    private async Task PushChartIfReadyAsync(string host)
-    {
-        try
-        {
-            var initialized = await JS.InvokeAsync<bool>("monitorCharts.init");
-            if (initialized)
-            {
-                await PushChartDataAsync(host);
-            }
-        }
-        catch { }
     }
 
     private static double ToGb(long bytes) => bytes / 1024d / 1024d / 1024d;

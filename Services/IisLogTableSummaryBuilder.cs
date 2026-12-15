@@ -11,6 +11,14 @@ internal sealed record IisLogTableSummary(
 
 internal sealed class IisLogTableSummaryBuilder
 {
+    private readonly record struct TopUrlEntry(string Url, long Count, int FirstSeen);
+
+    private static readonly IComparer<TopUrlEntry> TopUrlBestFirstComparer = Comparer<TopUrlEntry>.Create((left, right) =>
+    {
+        var countComparison = right.Count.CompareTo(left.Count);
+        return countComparison != 0 ? countComparison : left.FirstSeen.CompareTo(right.FirstSeen);
+    });
+
     private readonly LogAnalysisDetectionRules _detectionRules;
 
     public IisLogTableSummaryBuilder(LogAnalysisRuntimeSettings settings)
@@ -69,20 +77,17 @@ internal sealed class IisLogTableSummaryBuilder
             .ThenBy(item => item.Key, StringComparer.Ordinal)
             .ToList();
 
-        var topUrls = urlCounts
-            .Select(pair => new { pair.Key, pair.Value.Count, pair.Value.FirstSeen })
-            .OrderByDescending(item => item.Count)
-            .ThenBy(item => item.FirstSeen)
-            .Take(8)
-            .Select(item => new KeyValuePair<string, long>(item.Key, item.Count))
+        var topUrls = LogAnalysisAggregationHelpers.KeepTop(
+            urlCounts.Select(pair => new TopUrlEntry(pair.Key, pair.Value.Count, pair.Value.FirstSeen)),
+            8,
+            TopUrlBestFirstComparer)
+            .Select(item => new KeyValuePair<string, long>(item.Url, item.Count))
             .ToList();
 
-        var topIpAccess = ipCounts
-            .Select(pair => new LogCountItem(pair.Key, pair.Value))
-            .OrderByDescending(item => item.Count)
-            .ThenBy(item => item.Value, StringComparer.OrdinalIgnoreCase)
-            .Take(5)
-            .ToList();
+        var topIpAccess = LogAnalysisAggregationHelpers.KeepTop(
+            ipCounts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
+            5,
+            LogAnalysisAggregationHelpers.LogCountBestFirstComparer);
 
         return new IisLogTableSummary(statusSummary, topUrls, topIpAccess, uniqueIps.Count, uniqueUrls.Count);
     }

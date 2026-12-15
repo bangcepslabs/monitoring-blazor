@@ -67,6 +67,31 @@ public sealed class IisLogTableSummaryBuilderTests
         Assert.Equal(2, summary.UniqueUrlCount);
     }
 
+    [Fact]
+    public void Build_KeepsExistingTopEightAndTopFiveOrderingForManyUniqueValues()
+    {
+        var builder = new IisLogTableSummaryBuilder(new LogAnalysisRuntimeSettings());
+        var rows = Enumerable.Range(0, 20)
+            .Select(index => new ParsedLogRow
+            {
+                Ip = $"198.51.100.{index:D2}",
+                Uri = $"/path-{index:D2}",
+                Status = "200"
+            })
+            .ToList();
+
+        var summary = builder.Build(rows);
+
+        Assert.Equal(
+            Enumerable.Range(0, 8).Select(index => new KeyValuePair<string, long>($"/path-{index:D2}", 1)),
+            summary.TopUrls);
+        Assert.Equal(
+            Enumerable.Range(0, 5).Select(index => new LogCountItem($"198.51.100.{index:D2}", 1)),
+            summary.TopIpAccess);
+        Assert.Equal(20, summary.UniqueUrlCount);
+        Assert.Equal(20, summary.UniqueIpCount);
+    }
+
     private sealed class SinglePassRows(IReadOnlyList<ParsedLogRow> rows) : IReadOnlyCollection<ParsedLogRow>
     {
         private int _enumerationCount;

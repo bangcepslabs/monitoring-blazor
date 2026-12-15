@@ -50,7 +50,11 @@ public sealed class AgentConnectivityWorker(
         {
             try
             {
-                await suppressor.SetPersistedAsync(host.Info.Hostname, "AGENT", DateTime.UtcNow.AddMinutes(30), "Agent connectivity alert cooldown", "agent-offline", ct);
+                var cached = await suppressor.SetPersistedAsync(host.Info.Hostname, "AGENT", DateTime.UtcNow.AddMinutes(30), "Agent connectivity alert cooldown", "agent-offline", ct);
+                if (!cached)
+                {
+                    logger.LogWarning("Agent offline suppression for {Host} was saved but could not be added to the in-memory cache because the cache is full.", host.Info.Hostname);
+                }
                 _persistedOfflineSuppressions.Add(host.Info.Hostname);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

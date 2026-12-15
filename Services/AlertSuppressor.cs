@@ -1,13 +1,18 @@
 using System.Collections.Concurrent;
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Monitoring.Blazor.Models;
 
 namespace Monitoring.Blazor.Services;
 
-public sealed class AlertSuppressor(IDbContextFactory<MonitoringDbContext> dbFactory)
+public sealed class AlertSuppressor(
+    IDbContextFactory<MonitoringDbContext> dbFactory,
+    ILogger<AlertSuppressor>? logger = null)
 {
+    private const int MaxEntries = 50_000;
+    private readonly object _writeLock = new();
     private readonly ConcurrentDictionary<string, SuppressionEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _nextCapacityPruneUtc;
 
     public bool IsSuppressed(string host, string metric, DateTime now, out SuppressionEntry? entry)
     {
@@ -21,32 +26,69 @@ public sealed class AlertSuppressor(IDbContextFactory<MonitoringDbContext> dbFac
                 return true;
             }
 
-            _entries.TryRemove(key, out _);
+            ((ICollection<KeyValuePair<string, SuppressionEntry>>)_entries).Remove(new(key, existing));
         }
 
         return false;
     }
 
-    public void Set(string host, string metric, DateTime untilUtc, string reason, string kind)
+    public bool Set(string host, string metric, DateTime untilUtc, string reason, string kind)
     {
+        if (!HasValidLengths(host, metric, reason, kind))
+        {
+            return false;
+        }
+
         var key = BuildKey(host, metric);
-        _entries[key] = new SuppressionEntry(host, metric, untilUtc, reason, kind);
+        lock (_writeLock)
+        {
+            var now = DateTime.UtcNow;
+            if (!_entries.ContainsKey(key) && _entries.Count >= MaxEntries && now >= _nextCapacityPruneUtc)
+            {
+                PruneExpired(now);
+                _nextCapacityPruneUtc = now.AddMinutes(1);
+            }
+
+            if (!_entries.ContainsKey(key) && _entries.Count >= MaxEntries)
+            {
+                return false;
+            }
+
+            _entries[key] = new SuppressionEntry(host, metric, untilUtc, reason, kind);
+            return true;
+        }
     }
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var now = DateTime.UtcNow;
-        var entries = await db.AlertSuppressions.Where(x => x.UntilUtc > now).AsNoTracking().ToListAsync(ct);
+        var entries = await db.AlertSuppressions
+            .Where(x => x.UntilUtc > now)
+            .OrderByDescending(x => x.UntilUtc)
+            .AsNoTracking()
+            .Take(MaxEntries + 1)
+            .ToListAsync(ct);
+        if (entries.Count > MaxEntries)
+        {
+            logger?.LogWarning("Alert suppression cache reached its {MaxEntries} entry limit; additional persisted entries remain in the database but are not loaded into memory.", MaxEntries);
+            entries.RemoveAt(entries.Count - 1);
+        }
+
         foreach (var entry in entries)
         {
             Set(entry.Hostname, entry.Metric, entry.UntilUtc, entry.Reason, entry.Kind);
         }
     }
 
-    public async Task SetPersistedAsync(string host, string metric, DateTime untilUtc, string reason, string kind, CancellationToken ct = default)
+    public async Task<bool> SetPersistedAsync(string host, string metric, DateTime untilUtc, string reason, string kind, CancellationToken ct = default)
     {
-        Set(host, metric, untilUtc, reason, kind);
+        if (!HasValidLengths(host, metric, reason, kind))
+        {
+            return false;
+        }
+
+        var cached = Set(host, metric, untilUtc, reason, kind);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var existing = await db.AlertSuppressions.SingleOrDefaultAsync(x => x.Hostname == host && x.Metric == metric, ct);
         if (existing is null)
@@ -60,6 +102,7 @@ public sealed class AlertSuppressor(IDbContextFactory<MonitoringDbContext> dbFac
             existing.Kind = kind;
         }
         await db.SaveChangesAsync(ct);
+        return cached;
     }
 
     public async Task<bool> ClearAsync(string host, string metric, CancellationToken ct = default)
@@ -80,6 +123,13 @@ public sealed class AlertSuppressor(IDbContextFactory<MonitoringDbContext> dbFac
     public IReadOnlyCollection<SuppressionEntry> List()
     {
         var now = DateTime.UtcNow;
+        PruneExpired(now);
+
+        return _entries.Values.Where(item => item.UntilUtc > now).ToList();
+    }
+
+    private void PruneExpired(DateTime now)
+    {
         var entries = (ICollection<KeyValuePair<string, SuppressionEntry>>)_entries;
         foreach (var item in _entries)
         {
@@ -88,9 +138,13 @@ public sealed class AlertSuppressor(IDbContextFactory<MonitoringDbContext> dbFac
                 entries.Remove(item);
             }
         }
-
-        return _entries.Values.Where(item => item.UntilUtc > now).ToList();
     }
+
+    private static bool HasValidLengths(string host, string metric, string reason, string kind) =>
+        !string.IsNullOrWhiteSpace(host) && host.Length <= 200 &&
+        !string.IsNullOrWhiteSpace(metric) && metric.Length <= 200 &&
+        reason is not null && reason.Length <= 500 &&
+        kind is not null && kind.Length <= 50;
 
     private static string BuildKey(string host, string metric) =>
         FormattableString.Invariant($"{host.Length}:{host}{metric.Length}:{metric}");

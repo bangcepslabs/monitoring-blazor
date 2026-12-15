@@ -112,9 +112,15 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             }
         };
     });
-builder.Services.AddHttpClient(nameof(SystemInfoCollector));
+builder.Services.AddHttpClient(nameof(SystemInfoCollector), client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 builder.Services.AddSingleton<BoundedIpApiResultCache>();
-builder.Services.AddHttpClient<IpApiService>();
+builder.Services.AddHttpClient<IpApiService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
 builder.Services.AddHttpClient(nameof(OllamaClient), client =>
 {
     client.Timeout = TimeSpan.FromMinutes(5);

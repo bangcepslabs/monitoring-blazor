@@ -147,7 +147,9 @@ public sealed class MemberTwoFactorService(
             {
                 var codeHash = SessionTokenHash.Hash(normalized);
                 var updated = await db.MemberRecoveryCodes
-                    .Where(x => x.MemberId == memberId && x.CodeHash == codeHash && x.UsedUtc == null)
+                    .Where(x => x.MemberId == memberId && x.CodeHash == codeHash && x.UsedUtc == null &&
+                        db.Members.Any(account => account.Id == memberId && account.IsActive && account.TwoFactorEnabled &&
+                            (account.LockoutUntilUtc == null || account.LockoutUntilUtc <= nowUtc)))
                     .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.UsedUtc, nowUtc), ct);
                 verified = updated == 1;
             }

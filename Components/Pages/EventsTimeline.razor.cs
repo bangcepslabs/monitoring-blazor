@@ -98,7 +98,8 @@ public partial class EventsTimeline
 
     private async Task ReloadAsync()
     {
-        _items = await TimelineService.GetRecentEventsAsync(120);
+        var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _items = await TimelineService.GetRecentEventsAsync(120, authenticationState.User.IsInRole("Admin"));
         _currentPage = 1;
         await InvokeAsync(StateHasChanged);
     }

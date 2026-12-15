@@ -4,7 +4,10 @@ namespace Monitoring.Blazor.Services;
 
 public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> dbFactory)
 {
-    public async Task<List<EventTimelineEntry>> GetRecentEventsAsync(int take = 100, CancellationToken ct = default)
+    public async Task<List<EventTimelineEntry>> GetRecentEventsAsync(
+        int take = 100,
+        bool includeSecurityEvents = false,
+        CancellationToken ct = default)
     {
         take = take <= 0 ? 100 : Math.Min(take, 500);
 
@@ -60,9 +63,13 @@ public sealed class EventTimelineService(IDbContextFactory<MonitoringDbContext> 
                 NumericValue = 0d
             });
 
-        var recentRows = await alerts
-            .Concat(loginAttempts)
-            .Concat(audits)
+        var query = alerts;
+        if (includeSecurityEvents)
+        {
+            query = query.Concat(loginAttempts).Concat(audits);
+        }
+
+        var recentRows = await query
             .OrderByDescending(x => x.TimestampUtc)
             .ThenBy(x => x.SourceOrder)
             .Take(take)

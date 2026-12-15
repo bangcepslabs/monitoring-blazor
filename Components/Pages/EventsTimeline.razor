@@ -1,5 +1,7 @@
 @page "/events"
+@using Microsoft.AspNetCore.Components.Authorization
 @using Monitoring.Blazor.Services
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject IJSRuntime JS
 @inject EventTimelineService TimelineService
 

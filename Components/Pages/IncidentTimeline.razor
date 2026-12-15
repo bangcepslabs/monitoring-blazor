@@ -1,6 +1,8 @@
 @page "/incident-timeline"
 @attribute [Authorize]
+@using Microsoft.AspNetCore.Components.Authorization
 @using Monitoring.Blazor.Services
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject EventTimelineService TimelineService
 
 @{

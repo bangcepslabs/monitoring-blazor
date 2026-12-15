@@ -6,10 +6,14 @@ public static class OperationalStatusEndpointExtensions
     {
         app.MapGet("/api/events/timeline", async (
             int? take,
+            HttpContext context,
             EventTimelineService timelineService,
             CancellationToken ct) =>
         {
-            var items = await timelineService.GetRecentEventsAsync(take ?? 100, ct);
+            var items = await timelineService.GetRecentEventsAsync(
+                take ?? 100,
+                includeSecurityEvents: context.User.IsInRole("Admin"),
+                ct: ct);
             return Results.Ok(items);
         });
 

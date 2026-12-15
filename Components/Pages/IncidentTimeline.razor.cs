@@ -70,8 +70,9 @@ public partial class IncidentTimeline
 
     private async Task ReloadAsync()
     {
+        var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         _items.Clear();
-        _items.AddRange(await TimelineService.GetRecentEventsAsync(200));
+        _items.AddRange(await TimelineService.GetRecentEventsAsync(200, authenticationState.User.IsInRole("Admin")));
         _currentPage = 1;
         await InvokeAsync(StateHasChanged);
     }

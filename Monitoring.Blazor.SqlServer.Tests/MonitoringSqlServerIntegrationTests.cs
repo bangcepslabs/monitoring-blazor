@@ -222,7 +222,7 @@ public sealed class MonitoringSqlServerIntegrationTests
             commandCounter.Reset();
 
             var service = new EventTimelineService(new SqlServerTestDbContextFactory(options));
-            var events = await service.GetRecentEventsAsync(take: 3);
+            var events = await service.GetRecentEventsAsync(take: 3, includeSecurityEvents: true);
 
             Assert.Collection(events,
                 item => Assert.Equal("Alert", item.Category),

@@ -34,7 +34,13 @@ public sealed class EventTimelineServiceTests
         commandCounter.Reset();
 
         var service = new EventTimelineService(new TestDbContextFactory(options));
-        var events = await service.GetRecentEventsAsync(take: 3);
+        var userEvents = await service.GetRecentEventsAsync(take: 3);
+        Assert.All(userEvents, item => Assert.Equal("Alert", item.Category));
+        Assert.DoesNotContain("MemberLoginAttempts", commandCounter.LastSelectCommand, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("MemberAuditLogs", commandCounter.LastSelectCommand, StringComparison.OrdinalIgnoreCase);
+
+        commandCounter.Reset();
+        var events = await service.GetRecentEventsAsync(take: 3, includeSecurityEvents: true);
 
         Assert.Collection(events,
             item => Assert.Equal("Alert", item.Category),

@@ -162,7 +162,7 @@
                         else
                         {
                             <tr>
-                                <td colspan="8" class="text-center text-secondary py-4">@Language.T("알림 이벤트가 없습니다.", "No alert events found.")</td>
+                                <td colspan="10" class="text-center text-secondary py-4">@Language.T("알림 이벤트가 없습니다.", "No alert events found.")</td>
                             </tr>
                         }
                     </tbody>
@@ -175,6 +175,7 @@
                 </div>
                 <div class="btn-group" role="group" aria-label="@Language.T("페이지 이동", "Pagination")">
                     <button class="btn btn-outline-secondary btn-sm" @onclick="PreviousPage" disabled="@IsFirstPage">@Language.T("이전", "Previous")</button>
+                    <span class="btn btn-outline-secondary btn-sm" aria-current="page">@Language.T($"페이지 {_currentPage}/{TotalPages}", $"Page {_currentPage} of {TotalPages}")</span>
                     <button class="btn btn-outline-secondary btn-sm" @onclick="NextPage" disabled="@IsLastPage">@Language.T("다음", "Next")</button>
                 </div>
             </div>

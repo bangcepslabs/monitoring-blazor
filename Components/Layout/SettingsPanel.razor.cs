@@ -301,53 +301,33 @@ public partial class SettingsPanel
         try
         {
             SetStatusMessage(null);
-            var settings = await ReadJsonAsync<AlertSettings>("api/alerts/settings");
-            if (settings is not null)
-            {
-                AlertSettings = settings;
-            }
+            var settingsTask = ReadJsonAsync<AlertSettings>("api/alerts/settings");
+            var securitySettingsTask = ReadJsonAsync<SecuritySettings>("api/security/settings");
+            var ollamaSettingsTask = ReadJsonAsync<OllamaRuntimeSettings>("api/runtime/ollama");
+            var logExportSettingsTask = ReadJsonAsync<LogExportRuntimeSettings>("api/runtime/log-export");
+            var logImportSettingsTask = ReadJsonAsync<LogImportRuntimeSettings>("api/runtime/log-import");
+            var logAnalysisSettingsTask = ReadJsonAsync<LogAnalysisRuntimeSettings>("api/runtime/log-analysis-rules");
+            var emailSettingsTask = ReadJsonAsync<EmailSettings>("api/email/settings");
+            var notificationSettingsTask = ReadJsonAsync<NotificationSettings>("api/notification/settings");
 
-            var securitySettings = await ReadJsonAsync<SecuritySettings>("api/security/settings");
-            if (securitySettings is not null)
-            {
-                SecuritySettings = securitySettings;
-            }
+            await Task.WhenAll(
+                settingsTask,
+                securitySettingsTask,
+                ollamaSettingsTask,
+                logExportSettingsTask,
+                logImportSettingsTask,
+                logAnalysisSettingsTask,
+                emailSettingsTask,
+                notificationSettingsTask);
 
-            var ollamaResponse = await ReadJsonAsync<OllamaRuntimeSettings>("api/runtime/ollama");
-            if (ollamaResponse is not null)
-            {
-                OllamaSettings = ollamaResponse;
-            }
-
-            var logExportResponse = await ReadJsonAsync<LogExportRuntimeSettings>("api/runtime/log-export");
-            if (logExportResponse is not null)
-            {
-                LogExportSettings = logExportResponse;
-            }
-
-            var logImportResponse = await ReadJsonAsync<LogImportRuntimeSettings>("api/runtime/log-import");
-            if (logImportResponse is not null)
-            {
-                LogImportSettings = logImportResponse;
-            }
-
-            var logAnalysisResponse = await ReadJsonAsync<LogAnalysisRuntimeSettings>("api/runtime/log-analysis-rules");
-            if (logAnalysisResponse is not null)
-            {
-                LogAnalysisSettings = logAnalysisResponse;
-            }
-
-            var emailResponse = await ReadJsonAsync<EmailSettings>("api/email/settings");
-            if (emailResponse is not null)
-            {
-                EmailSettings = emailResponse;
-            }
-
-            var notificationResponse = await ReadJsonAsync<NotificationSettings>("api/notification/settings");
-            if (notificationResponse is not null)
-            {
-                NotificationSettings = notificationResponse;
-            }
+            AlertSettings = await settingsTask ?? AlertSettings;
+            SecuritySettings = await securitySettingsTask ?? SecuritySettings;
+            OllamaSettings = await ollamaSettingsTask ?? OllamaSettings;
+            LogExportSettings = await logExportSettingsTask ?? LogExportSettings;
+            LogImportSettings = await logImportSettingsTask ?? LogImportSettings;
+            LogAnalysisSettings = await logAnalysisSettingsTask ?? LogAnalysisSettings;
+            EmailSettings = await emailSettingsTask ?? EmailSettings;
+            NotificationSettings = await notificationSettingsTask ?? NotificationSettings;
             SettingsLoaded = true;
         }
         catch (Exception ex)

@@ -318,4 +318,5 @@
 - Docker Compose 앱 포트도 기본 all-interface 공개에서 `127.0.0.1` 바인딩으로 좁혔습니다. `.env`에서 `APP_BIND_ADDRESS`를 명시적으로 바꾸지 않으면 평문 HTTP 앱 포트가 LAN·인터넷에 노출되지 않으며, README에 TLS 프록시·방화벽 요구를 추가했습니다.
 - 신뢰 프록시 IP 설정이 있을 때만 ASP.NET Core forwarded headers를 최대 한 단계 적용하도록 했습니다. TLS 종료 후 request scheme·클라이언트 IP가 HSTS·same-origin 검사·IP rate limit에서 실제 클라이언트 기준으로 동작하며, untrusted peer의 전달 헤더는 무시됩니다. Compose에는 `TRUSTED_PROXY_IPS`를 연결하고 구성이 잘못된 IP면 시작 단계에서 거부합니다. 신뢰/비신뢰 proxy, TLS same-origin, 잘못된 IP 테스트를 포함해 Release 테스트 418/418, 솔루션 빌드 경고·오류 0, SQL Server 테스트 프로젝트 빌드 경고·오류 0을 확인했습니다.
 - Compose에서 SQL Server 비밀번호나 Agent API 키가 누락되면 컨테이너 시작을 시도하기 전에 명시적으로 실패하도록 필수 변수 검사를 추가했습니다. 빈 자격 증명으로 앱이 시작 후 반복 실패하는 구성을 방지합니다.
+- `.env.example`에 포함돼 있던 고정 SQL 비밀번호와 Agent API 키 예시를 비우고, 운영자는 강한 임의 값을 채워야 실행되도록 안내했습니다. 템플릿 복사만으로 공개 가능한 인증 비밀이 활성화되는 기본값을 제거했습니다.
 - 로컬 개발의 두 launch profile이 모든 네트워크 인터페이스(`0.0.0.0`)에 웹앱을 공개하던 설정을 loopback(`127.0.0.1`)으로 좁혔습니다. README의 기본 접속 주소와 일치시키고 같은 네트워크의 다른 장치에서 개발 앱에 접근할 수 있던 노출을 줄였습니다.

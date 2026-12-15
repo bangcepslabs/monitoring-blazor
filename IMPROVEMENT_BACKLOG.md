@@ -202,7 +202,7 @@
 - 대량 IIS 로그 화면의 SQLite 페이지·요약 조회, 집계 그룹 수 조회, 집계 저장에서 불필요한 `Task.Run`을 제거했습니다. 모두 비동기 I/O를 직접 기다리도록 정리했고 전체 Release 테스트 207/207 통과.
 - 대량 로그 작업공간에서 새 필터 입력이 들어오면 이전 디바운스 검색의 취소 토큰을 SQLite 요약·페이지 쿼리까지 전달해 오래된 요청과 결과 갱신을 중단하도록 했습니다. 취소 처리 회귀 테스트와 전체 Release 테스트로 확인했습니다.
 - 완료: 회원 관리·인증 책임을 `MemberAuthService`, `MemberAdministrationService`, `MemberAccountRecoveryService`, `MemberSessionService`, `MemberTwoFactorService`로 나눴습니다. SQL Server 중단·복구 검증과 브라우저 스크린리더·반응형 QA가 현재 남은 환경 점검입니다.
-- 진행: 홈 대시보드 SQL 진단 조회의 요청 취소·선택 호스트 확인·UI 갱신 보조 코드를 `Home.Sql.cs`로 모아 주 화면 코드와 SQL 진단 책임을 분리했습니다. Release 빌드 경고·오류 0개를 확인했습니다.
+- 진행: 홈 대시보드 SQL 진단 조회의 요청 취소·선택 호스트 확인·UI 갱신, SQL 대상 목록 검색·페이지 처리를 `Home.Sql.cs`로 모으고 호스트 필터·페이지와 요약 집계를 각각 `Home.Hosts.cs`, `Home.Overview.cs`로 분리했습니다. Release 빌드 경고·오류 0개를 확인했습니다.
 
 ### P2 — 테스트 도구 패치 업데이트
 

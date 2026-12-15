@@ -7,6 +7,41 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class Home
 {
+    private string SqlHostSearch { get; set; } = string.Empty;
+    private int _sqlHostPage = 1;
+
+    private int CountSqlFilteredHosts()
+    {
+        var search = SqlHostSearch.Trim();
+        return string.IsNullOrEmpty(search)
+            ? _orderedHosts.Count
+            : _orderedHosts.Count(host => MatchesSqlHostSearch(host, search));
+    }
+
+    private List<HostState> GetSqlFilteredHostPage(int page)
+    {
+        var search = SqlHostSearch.Trim();
+        var hosts = string.IsNullOrEmpty(search)
+            ? _orderedHosts
+            : _orderedHosts.Where(host => MatchesSqlHostSearch(host, search));
+        return hosts
+            .Skip((page - 1) * DashboardHostPagination.PageSize)
+            .Take(DashboardHostPagination.PageSize)
+            .ToList();
+    }
+
+    private void ResetSqlHostPage() => _sqlHostPage = 1;
+
+    private void SetSqlHostPage(int page)
+    {
+        var filteredHostCount = CountSqlFilteredHosts();
+        _sqlHostPage = DashboardHostPagination.NormalizePage(page, filteredHostCount);
+    }
+
+    private static bool MatchesSqlHostSearch(HostState host, string search) =>
+        host.Info.Hostname.Contains(search, StringComparison.OrdinalIgnoreCase)
+        || host.Info.Ip.Contains(search, StringComparison.OrdinalIgnoreCase);
+
     private Task LoadSqlTargetSettingsAsync()
     {
         if (SelectedHost is null)

@@ -26,10 +26,6 @@ public partial class Home
     private IJSObjectReference? _accessibleDialogModule;
     private IJSObjectReference? _chartLoaderModule;
     private IReadOnlyList<HostState> Hosts { get; set; } = Array.Empty<HostState>();
-    private List<HostState> _orderedHosts = [];
-    private readonly Dictionary<string, HostState> _hostsByName = new(StringComparer.OrdinalIgnoreCase);
-    private string HostSearch { get; set; } = string.Empty;
-    private string HostFilter { get; set; } = "all";
     private Dictionary<string, HistorySeries> Histories { get; } = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, HistorySeries> ChartHistories { get; } = new(StringComparer.OrdinalIgnoreCase);
     private string CurrentHost { get; set; } = DashboardView;
@@ -67,8 +63,6 @@ public partial class Home
     private bool IsSavingSqlTarget { get; set; }
     private SqlTargetSettings SqlTargetSettings { get; set; } = new();
     private string? SelectedSqlHost { get; set; }
-    private string SqlHostSearch { get; set; } = string.Empty;
-    private int _sqlHostPage = 1;
     private int _currentHistoryWindowMinutes = DefaultHistoryWindowMinutes;
     private string NetworkRangePreset { get; set; } = "realtime";
     private DateTime? NetworkRangeStartLocal { get; set; }
@@ -91,140 +85,6 @@ public partial class Home
     private bool _pendingResourceChartUpdate;
     private bool IsChartLoading { get; set; }
     private ChartPanel SelectedChartPanel { get; set; } = ChartPanel.Network;
-    private DashboardOverviewCounts _dashboardOverviewCounts;
-    private readonly record struct DashboardOverviewCounts(
-        int OnlineHosts,
-        int OfflineHosts,
-        int WarningHosts,
-        int CriticalHosts,
-        int ThresholdAlerts,
-        int RecoveryAlerts,
-        int AnomalyAlerts);
-    private readonly List<string> _staleHistoryHostnames = [];
-
-    private DashboardOverviewCounts GetDashboardOverviewCounts() => _dashboardOverviewCounts;
-
-    private void RefreshDashboardOverviewCounts()
-    {
-        var onlineHosts = 0;
-        var offlineHosts = 0;
-        var warningHosts = 0;
-        var criticalHosts = 0;
-        foreach (var host in Hosts)
-        {
-            if (!host.IsOnline)
-            {
-                offlineHosts++;
-                continue;
-            }
-
-            onlineHosts++;
-            if (IsCritical(host.Info))
-                criticalHosts++;
-            else if (IsWarning(host.Info))
-                warningHosts++;
-        }
-
-        var thresholdAlerts = 0;
-        var recoveryAlerts = 0;
-        var anomalyAlerts = 0;
-        foreach (var alert in RecentAlerts)
-        {
-            switch (alert.Type)
-            {
-                case AlertType.Threshold:
-                    thresholdAlerts++;
-                    break;
-                case AlertType.Recovery:
-                    recoveryAlerts++;
-                    break;
-                case AlertType.Anomaly:
-                    anomalyAlerts++;
-                    break;
-            }
-        }
-
-        _dashboardOverviewCounts = new DashboardOverviewCounts(
-            onlineHosts,
-            offlineHosts,
-            warningHosts,
-            criticalHosts,
-            thresholdAlerts,
-            recoveryAlerts,
-            anomalyAlerts);
-    }
-
-    private HostState? SelectedHost => _hostsByName.GetValueOrDefault(CurrentHost);
-    private IReadOnlyList<HostState> OrderedHosts => _orderedHosts;
-    private int _currentHostPage = 1;
-
-    private int CountFilteredHosts() => _orderedHosts.Count(MatchesHostFilter);
-
-    private List<HostState> GetFilteredHostPage(int page) => _orderedHosts
-        .Where(MatchesHostFilter)
-        .Skip((page - 1) * DashboardHostPagination.PageSize)
-        .Take(DashboardHostPagination.PageSize)
-        .ToList();
-
-    private void ResetHostPage() => _currentHostPage = 1;
-
-    private void SetHostPage(int page)
-    {
-        var filteredHostCount = CountFilteredHosts();
-        _currentHostPage = DashboardHostPagination.NormalizePage(page, filteredHostCount);
-    }
-
-    private int CountSqlFilteredHosts()
-    {
-        var search = SqlHostSearch.Trim();
-        return string.IsNullOrEmpty(search)
-            ? _orderedHosts.Count
-            : _orderedHosts.Count(host => MatchesSqlHostSearch(host, search));
-    }
-
-    private List<HostState> GetSqlFilteredHostPage(int page)
-    {
-        var search = SqlHostSearch.Trim();
-        var hosts = string.IsNullOrEmpty(search)
-            ? _orderedHosts
-            : _orderedHosts.Where(host => MatchesSqlHostSearch(host, search));
-        return hosts
-            .Skip((page - 1) * DashboardHostPagination.PageSize)
-            .Take(DashboardHostPagination.PageSize)
-            .ToList();
-    }
-
-    private void ResetSqlHostPage() => _sqlHostPage = 1;
-
-    private void SetSqlHostPage(int page)
-    {
-        var filteredHostCount = CountSqlFilteredHosts();
-        _sqlHostPage = DashboardHostPagination.NormalizePage(page, filteredHostCount);
-    }
-
-    private static bool MatchesSqlHostSearch(HostState host, string search) =>
-        host.Info.Hostname.Contains(search, StringComparison.OrdinalIgnoreCase)
-        || host.Info.Ip.Contains(search, StringComparison.OrdinalIgnoreCase);
-
-    private bool MatchesHostFilter(HostState host)
-    {
-        var searchMatches = string.IsNullOrWhiteSpace(HostSearch)
-            || host.Info.Hostname.Contains(HostSearch, StringComparison.OrdinalIgnoreCase)
-            || host.Info.Ip.Contains(HostSearch, StringComparison.OrdinalIgnoreCase);
-        if (!searchMatches)
-        {
-            return false;
-        }
-
-        return HostFilter switch
-        {
-            "online" => host.IsOnline,
-            "offline" => !host.IsOnline,
-            "warning" => host.IsOnline && IsWarning(host.Info),
-            "critical" => host.IsOnline && IsCritical(host.Info),
-            _ => true
-        };
-    }
     private TimeOnly? MaintenanceWindowStartValue
     {
         get => TryParseTimeOnly(AlertSettings.MaintenanceWindowStart, out var value) ? value : null;

@@ -83,10 +83,14 @@ public sealed class MemberSessionService(
         session.RevokedUtc = DateTime.UtcNow;
         session.RevokeReason = string.IsNullOrWhiteSpace(reason) ? "revoked" : reason.Trim();
         await db.SaveChangesAsync(ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is not null)
+        var userName = await db.Members
+            .AsNoTracking()
+            .Where(x => x.Id == memberId)
+            .Select(x => x.UserName)
+            .FirstOrDefaultAsync(ct);
+        if (userName is not null)
         {
-            await auditLogService.WriteAsync("session_revoke", member.UserName, true, session.RevokeReason, ct);
+            await auditLogService.WriteAsync("session_revoke", userName, true, session.RevokeReason, ct);
         }
     }
 
@@ -106,10 +110,14 @@ public sealed class MemberSessionService(
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.RevokedUtc, nowUtc)
                 .SetProperty(x => x.RevokeReason, reason), ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is not null)
+        var userName = await db.Members
+            .AsNoTracking()
+            .Where(x => x.Id == memberId)
+            .Select(x => x.UserName)
+            .FirstOrDefaultAsync(ct);
+        if (userName is not null)
         {
-            await auditLogService.WriteAsync("session_revoke_others", member.UserName, true, reason, ct);
+            await auditLogService.WriteAsync("session_revoke_others", userName, true, reason, ct);
         }
     }
 
@@ -122,10 +130,14 @@ public sealed class MemberSessionService(
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.RevokedUtc, nowUtc)
                 .SetProperty(x => x.RevokeReason, reason), ct);
-        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
-        if (member is not null)
+        var userName = await db.Members
+            .AsNoTracking()
+            .Where(x => x.Id == memberId)
+            .Select(x => x.UserName)
+            .FirstOrDefaultAsync(ct);
+        if (userName is not null)
         {
-            await auditLogService.WriteAsync("session_revoke_all", member.UserName, true, reason, ct);
+            await auditLogService.WriteAsync("session_revoke_all", userName, true, reason, ct);
         }
     }
 

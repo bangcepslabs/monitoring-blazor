@@ -6,6 +6,34 @@ namespace Monitoring.Blazor.Tests;
 
 public sealed class SecurityHeadersMiddlewareTests
 {
+    [Theory]
+    [InlineData("/api/alerts/history")]
+    [InlineData("/health/ready")]
+    public async Task InvokeAsync_PreventsCachingApiAndHealthResponses(string path)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = path;
+        var middleware = new SecurityHeadersMiddleware(_ => Task.CompletedTask);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal("no-store, max-age=0", context.Response.Headers.CacheControl);
+        Assert.Equal("no-cache", context.Response.Headers.Pragma);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_LeavesStaticAssetCachingUnchanged()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/_framework/blazor.web.js";
+        var middleware = new SecurityHeadersMiddleware(_ => Task.CompletedTask);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.False(context.Response.Headers.ContainsKey("Cache-Control"));
+        Assert.False(context.Response.Headers.ContainsKey("Pragma"));
+    }
+
     [Fact]
     public async Task InvokeAsync_AddsBrowserSecurityHeadersAndContinuesPipeline()
     {

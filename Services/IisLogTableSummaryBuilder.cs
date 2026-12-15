@@ -84,10 +84,7 @@ internal sealed class IisLogTableSummaryBuilder
             .Select(item => new KeyValuePair<string, long>(item.Url, item.Count))
             .ToList();
 
-        var topIpAccess = LogAnalysisAggregationHelpers.KeepTop(
-            ipCounts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
-            5,
-            LogAnalysisAggregationHelpers.LogCountBestFirstComparer);
+        var topIpAccess = LogAnalysisAggregationHelpers.KeepTopCounts(ipCounts, 5);
 
         return new IisLogTableSummary(statusSummary, topUrls, topIpAccess, uniqueIps.Count, uniqueUrls.Count);
     }

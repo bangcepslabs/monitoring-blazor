@@ -4,7 +4,7 @@ namespace Monitoring.Blazor.Services;
 
 internal sealed class LogAnalysisPayloadBuilder
 {
-    private static readonly IComparer<SuspiciousQueryItem> SuspiciousQueryBestFirstComparer = Comparer<SuspiciousQueryItem>.Create((left, right) =>
+    private static readonly IComparer<SuspiciousQueryAccumulator> SuspiciousQueryBestFirstComparer = Comparer<SuspiciousQueryAccumulator>.Create((left, right) =>
     {
         var countComparison = right.Count.CompareTo(left.Count);
         return countComparison != 0
@@ -177,10 +177,7 @@ internal sealed class LogAnalysisPayloadBuilder
             }
         }
 
-        return LogAnalysisAggregationHelpers.KeepTop(
-            counts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
-            take,
-            LogAnalysisAggregationHelpers.LogCountBestFirstComparer);
+        return LogAnalysisAggregationHelpers.KeepTopCounts(counts, take);
     }
 
     private static List<LogCountItem> GetStatusIpCounts(List<ParsedLogRow> rows, string statusCode, int take)
@@ -194,10 +191,7 @@ internal sealed class LogAnalysisPayloadBuilder
             }
         }
 
-        return LogAnalysisAggregationHelpers.KeepTop(
-            counts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
-            take,
-            LogAnalysisAggregationHelpers.LogCountBestFirstComparer);
+        return LogAnalysisAggregationHelpers.KeepTopCounts(counts, take);
     }
 
     private sealed record ProbeUrlSummaries(
@@ -232,10 +226,8 @@ internal sealed class LogAnalysisPayloadBuilder
             if (LogAnalysisRowRules.ContainsAny(uri, scriptTokens)) LogAnalysisAggregationHelpers.IncrementCount(scriptCounts, uri);
         }
 
-        static List<LogCountItem> ToTopUrls(Dictionary<string, int> counts, int limit) => LogAnalysisAggregationHelpers.KeepTop(
-            counts.Select(pair => new LogCountItem(pair.Key, pair.Value)),
-            limit,
-            LogAnalysisAggregationHelpers.LogCountBestFirstComparer);
+        static List<LogCountItem> ToTopUrls(Dictionary<string, int> counts, int limit)
+            => LogAnalysisAggregationHelpers.KeepTopCounts(counts, limit);
 
         return new ProbeUrlSummaries(
             ToTopUrls(adminCounts, take),
@@ -280,10 +272,9 @@ internal sealed class LogAnalysisPayloadBuilder
             accumulator.Add(match.Reasons);
         }
 
-        return LogAnalysisAggregationHelpers.KeepTop(
-            counts.Values.Select(accumulator => accumulator.ToItem()),
-            take,
-            SuspiciousQueryBestFirstComparer);
+        return LogAnalysisAggregationHelpers.KeepTop(counts.Values, take, SuspiciousQueryBestFirstComparer)
+            .Select(accumulator => accumulator.ToItem())
+            .ToList();
     }
 
     internal static DateOnly? GetLogDate(List<ParsedLogRow> rows)

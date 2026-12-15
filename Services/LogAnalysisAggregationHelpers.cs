@@ -3,12 +3,24 @@ namespace Monitoring.Blazor.Services;
 internal static class LogAnalysisAggregationHelpers
 {
     internal static IComparer<LogCountItem> LogCountBestFirstComparer { get; } = new LogCountBestFirstComparerImpl();
+    private static IComparer<KeyValuePair<string, int>> CountPairBestFirstComparer { get; } = Comparer<KeyValuePair<string, int>>.Create((left, right) =>
+    {
+        var countComparison = right.Value.CompareTo(left.Value);
+        return countComparison != 0
+            ? countComparison
+            : StringComparer.OrdinalIgnoreCase.Compare(left.Key, right.Key);
+    });
 
     internal static void IncrementCount(Dictionary<string, int> counts, string value)
     {
         counts.TryGetValue(value, out var count);
         counts[value] = count + 1;
     }
+
+    internal static List<LogCountItem> KeepTopCounts(IReadOnlyDictionary<string, int> counts, int take)
+        => KeepTop(counts, take, CountPairBestFirstComparer)
+            .Select(pair => new LogCountItem(pair.Key, pair.Value))
+            .ToList();
 
     internal static List<T> KeepTop<T>(IEnumerable<T> candidates, int take, IComparer<T> bestFirstComparer)
     {

@@ -86,18 +86,12 @@ public sealed class MemberSessionService(
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var nowUtc = DateTime.UtcNow;
         var currentSessionHash = SessionTokenHash.Hash(currentSessionToken);
-        var sessions = await db.MemberSessions
+        await db.MemberSessions
             .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc &&
                         x.SessionId != currentSessionHash && x.SessionId != currentSessionToken)
-            .ToListAsync(ct);
-
-        foreach (var session in sessions)
-        {
-            session.RevokedUtc = nowUtc;
-            session.RevokeReason = reason;
-        }
-
-        await db.SaveChangesAsync(ct);
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.RevokedUtc, nowUtc)
+                .SetProperty(x => x.RevokeReason, reason), ct);
         var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
         if (member is not null)
         {
@@ -109,17 +103,11 @@ public sealed class MemberSessionService(
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var nowUtc = DateTime.UtcNow;
-        var sessions = await db.MemberSessions
+        await db.MemberSessions
             .Where(x => x.MemberId == memberId && x.RevokedUtc == null && x.ExpiresUtc > nowUtc)
-            .ToListAsync(ct);
-
-        foreach (var session in sessions)
-        {
-            session.RevokedUtc = nowUtc;
-            session.RevokeReason = reason;
-        }
-
-        await db.SaveChangesAsync(ct);
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.RevokedUtc, nowUtc)
+                .SetProperty(x => x.RevokeReason, reason), ct);
         var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
         if (member is not null)
         {

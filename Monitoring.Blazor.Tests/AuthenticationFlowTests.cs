@@ -190,6 +190,29 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RevokeAllSessionsAsync_UpdatesOnlyActiveUnexpiredSessions()
+    {
+        var member = await _members.RegisterMemberAsync("revoke-all-user", "Revoke All User", "Strong!Password123");
+        await _sessions.CreateSessionAsync(member, rememberMe: false);
+        await _sessions.CreateSessionAsync(member, rememberMe: false);
+        await using (var db = await _dbFactory.CreateDbContextAsync())
+        {
+            var expired = await db.MemberSessions.OrderBy(session => session.Id).LastAsync();
+            expired.ExpiresUtc = DateTime.UtcNow.AddMinutes(-1);
+            await db.SaveChangesAsync();
+        }
+
+        await _sessions.RevokeAllSessionsAsync(member.Id, "test revoke all");
+
+        await using var verificationDb = await _dbFactory.CreateDbContextAsync();
+        var sessions = await verificationDb.MemberSessions.OrderBy(session => session.Id).ToListAsync();
+        Assert.Equal(2, sessions.Count);
+        Assert.NotNull(sessions[0].RevokedUtc);
+        Assert.Equal("test revoke all", sessions[0].RevokeReason);
+        Assert.Null(sessions[1].RevokedUtc);
+    }
+
+    [Fact]
     public async Task GenerateRecoveryCodesAsync_InvalidatesThePreviousUnusedSet()
     {
         var member = await _members.RegisterMemberAsync("recovery-user", "Recovery User", "Strong!Password123");

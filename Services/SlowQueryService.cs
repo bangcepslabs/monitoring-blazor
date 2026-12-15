@@ -79,6 +79,10 @@ ORDER BY r.total_elapsed_time DESC;";
 
             return SlowQueryResult.Ok(rows);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Failed to fetch slow queries for {Host}", hostname);
@@ -264,6 +268,10 @@ ORDER BY r.total_elapsed_time DESC;";
 
             return BlockingQueryResult.Ok(rows);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Failed to fetch blocking queries for {Host}", hostname);
@@ -321,6 +329,10 @@ ORDER BY qs.total_logical_reads DESC;";
             }
 
             return TopIoQueryResult.Ok(rows);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {

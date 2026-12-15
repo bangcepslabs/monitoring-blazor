@@ -103,12 +103,19 @@ public static class AuthenticationEndpointExtensions
                 return Results.Redirect("/two-factor?error=expired");
             }
 
-            var verified = await twoFactor.VerifyCodeAsync(memberId, code, ct) ||
-                           await twoFactor.VerifyRecoveryCodeAsync(memberId, code, ct);
-            if (!verified)
+            var verificationResult = await twoFactor.VerifyLoginCodeAsync(memberId, code, ct);
+            if (verificationResult != TwoFactorLoginVerificationResult.Succeeded)
             {
-                await WriteMemberAuditAsync(dbFactory, pendingUserName ?? "anonymous", pendingUserName, "two_factor", false, "invalid code", ct);
-                return Results.Redirect($"/two-factor?error=invalid{returnUrlQuery(returnUrl)}");
+                await WriteMemberAuditAsync(
+                    dbFactory,
+                    pendingUserName ?? "anonymous",
+                    pendingUserName,
+                    "two_factor",
+                    false,
+                    verificationResult == TwoFactorLoginVerificationResult.Locked ? "account locked" : "invalid code",
+                    ct);
+                var error = verificationResult == TwoFactorLoginVerificationResult.Locked ? "locked" : "invalid";
+                return Results.Redirect($"/two-factor?error={error}{returnUrlQuery(returnUrl)}");
             }
 
             var member = await memberAuth.GetSignInIdentityAsync(memberId, ct);

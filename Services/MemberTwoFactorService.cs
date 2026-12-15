@@ -7,6 +7,13 @@ using QRCoder;
 
 namespace Monitoring.Blazor.Services;
 
+public enum TwoFactorLoginVerificationResult
+{
+    Succeeded,
+    Invalid,
+    Locked
+}
+
 public sealed class MemberTwoFactorService(
     IDbContextFactory<MonitoringDbContext> dbFactory,
     IDataProtectionProvider dataProtectionProvider,
@@ -100,6 +107,84 @@ public sealed class MemberTwoFactorService(
         }
         await auditLogService.WriteAsync("two_factor_verify", member.UserName, success, success ? "2fa ok" : "invalid 2fa code", ct);
         return success;
+    }
+
+    public async Task<TwoFactorLoginVerificationResult> VerifyLoginCodeAsync(
+        long memberId,
+        string code,
+        CancellationToken ct = default)
+    {
+        var nowUtc = DateTime.UtcNow;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
+        var secret = member is null ? null : UnprotectSecret(member.TwoFactorSecret);
+        if (member is null || !member.IsActive || !member.TwoFactorEnabled || string.IsNullOrWhiteSpace(secret))
+        {
+            return TwoFactorLoginVerificationResult.Invalid;
+        }
+
+        if (member.LockoutUntilUtc is not null && member.LockoutUntilUtc > nowUtc)
+        {
+            await auditLogService.WriteAsync("two_factor_verify", member.UserName, false, "2fa account locked", ct);
+            return TwoFactorLoginVerificationResult.Locked;
+        }
+
+        var verified = false;
+        if (TimeBasedOtp.TryVerify(secret, code, nowUtc: null, out var acceptedTimeStep))
+        {
+            var updated = await db.Members
+                .Where(x => x.Id == memberId && x.IsActive && x.TwoFactorEnabled &&
+                    x.LastTwoFactorTimeStep < acceptedTimeStep &&
+                    (x.LockoutUntilUtc == null || x.LockoutUntilUtc <= nowUtc))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastTwoFactorTimeStep, acceptedTimeStep), ct);
+            verified = updated == 1;
+        }
+
+        if (!verified)
+        {
+            var normalized = NormalizeRecoveryCode(code);
+            if (!string.IsNullOrWhiteSpace(normalized))
+            {
+                var codeHash = SessionTokenHash.Hash(normalized);
+                var updated = await db.MemberRecoveryCodes
+                    .Where(x => x.MemberId == memberId && x.CodeHash == codeHash && x.UsedUtc == null)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.UsedUtc, nowUtc), ct);
+                verified = updated == 1;
+            }
+        }
+
+        if (verified)
+        {
+            await auditLogService.WriteAsync("two_factor_verify", member.UserName, true, "2fa ok", ct);
+            return TwoFactorLoginVerificationResult.Succeeded;
+        }
+
+        await db.Members
+            .Where(x => x.Id == memberId && x.IsActive &&
+                (x.LockoutUntilUtc == null || x.LockoutUntilUtc <= nowUtc))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.FailedLoginCount, x => x.FailedLoginCount < int.MaxValue ? x.FailedLoginCount + 1 : int.MaxValue)
+                .SetProperty(x => x.LastFailedLoginUtc, nowUtc)
+                .SetProperty(x => x.LastFailedLoginReason, x => x.FailedLoginCount >= MemberLockoutPolicy.MaxFailedAttempts - 1
+                    ? "two_factor_lockout_threshold_reached"
+                    : "invalid_two_factor")
+                .SetProperty(x => x.LockoutUntilUtc, x => x.FailedLoginCount >= MemberLockoutPolicy.MaxFailedAttempts - 1
+                    ? nowUtc.Add(MemberLockoutPolicy.Duration)
+                    : x.LockoutUntilUtc), ct);
+
+        var failureState = await db.Members
+            .AsNoTracking()
+            .Where(x => x.Id == memberId)
+            .Select(x => new { x.FailedLoginCount, x.LockoutUntilUtc })
+            .SingleAsync(ct);
+        var isLocked = failureState.LockoutUntilUtc is not null && failureState.LockoutUntilUtc > nowUtc;
+        await auditLogService.WriteAsync(
+            "two_factor_verify",
+            member.UserName,
+            false,
+            isLocked ? "2fa lockout threshold reached" : "invalid 2fa code",
+            ct);
+        return isLocked ? TwoFactorLoginVerificationResult.Locked : TwoFactorLoginVerificationResult.Invalid;
     }
 
     public async Task<bool> VerifyRecoveryCodeAsync(long memberId, string code, CancellationToken ct = default)

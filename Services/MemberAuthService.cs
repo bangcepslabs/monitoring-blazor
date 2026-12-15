@@ -24,6 +24,12 @@ public sealed record MemberAccountSummary(
 
 public sealed record MemberSignInIdentity(long Id, string UserName, string DisplayName, string Role, bool TwoFactorEnabled);
 
+internal static class MemberLockoutPolicy
+{
+    internal const int MaxFailedAttempts = 5;
+    internal static readonly TimeSpan Duration = TimeSpan.FromMinutes(15);
+}
+
 public sealed class MemberAuthService(
     IDbContextFactory<MonitoringDbContext> dbFactory,
     IPasswordHasher<MemberEntity> passwordHasher,
@@ -31,8 +37,6 @@ public sealed class MemberAuthService(
     IConfiguration configuration,
     EmailSettingsRepository emailSettingsRepository)
 {
-    private const int MaxFailedLoginAttempts = 5;
-    private static readonly TimeSpan DefaultLockoutDuration = TimeSpan.FromMinutes(15);
     public async Task<bool> HasMembersAsync(CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -74,9 +78,9 @@ public sealed class MemberAuthService(
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(x => x.FailedLoginCount, x => x.FailedLoginCount < int.MaxValue ? x.FailedLoginCount + 1 : int.MaxValue)
                     .SetProperty(x => x.LastFailedLoginUtc, nowUtc)
-                    .SetProperty(x => x.LastFailedLoginReason, x => x.FailedLoginCount >= MaxFailedLoginAttempts - 1 ? "lockout_threshold_reached" : "invalid_password")
+                    .SetProperty(x => x.LastFailedLoginReason, x => x.FailedLoginCount >= MemberLockoutPolicy.MaxFailedAttempts - 1 ? "lockout_threshold_reached" : "invalid_password")
                     .SetProperty(x => x.LastFailedLoginIp, requestIp)
-                    .SetProperty(x => x.LockoutUntilUtc, x => x.FailedLoginCount >= MaxFailedLoginAttempts - 1 ? nowUtc.Add(DefaultLockoutDuration) : x.LockoutUntilUtc), ct);
+                    .SetProperty(x => x.LockoutUntilUtc, x => x.FailedLoginCount >= MemberLockoutPolicy.MaxFailedAttempts - 1 ? nowUtc.Add(MemberLockoutPolicy.Duration) : x.LockoutUntilUtc), ct);
 
             var failureState = await db.Members
                 .AsNoTracking()

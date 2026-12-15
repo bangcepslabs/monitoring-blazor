@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Monitoring.Blazor.Models;
 
@@ -21,12 +22,14 @@ public sealed class JavaLogParserService
     {
         var entries = new List<JavaLogEntry>();
         JavaLogEntry? current = null;
+        StringBuilder? currentMessage = null;
 
         foreach (var raw in lines)
         {
-            ProcessLine(raw, sourceFile, entries, ref current);
+            ProcessLine(raw, sourceFile, entries, ref current, ref currentMessage);
         }
 
+        FinalizeCurrentMessage(current, currentMessage);
         return entries;
     }
 
@@ -34,16 +37,23 @@ public sealed class JavaLogParserService
     {
         var entries = new List<JavaLogEntry>();
         JavaLogEntry? current = null;
+        StringBuilder? currentMessage = null;
 
         while (await reader.ReadLineAsync() is { } raw)
         {
-            ProcessLine(raw, sourceFile, entries, ref current);
+            ProcessLine(raw, sourceFile, entries, ref current, ref currentMessage);
         }
 
+        FinalizeCurrentMessage(current, currentMessage);
         return entries;
     }
 
-    private static void ProcessLine(string raw, string sourceFile, List<JavaLogEntry> entries, ref JavaLogEntry? current)
+    private static void ProcessLine(
+        string raw,
+        string sourceFile,
+        List<JavaLogEntry> entries,
+        ref JavaLogEntry? current,
+        ref StringBuilder? currentMessage)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -53,24 +63,45 @@ public sealed class JavaLogParserService
         var line = raw.TrimEnd();
         if (LooksLikeContinuation(line) && current is not null)
         {
-            current.Message = string.IsNullOrWhiteSpace(current.Message)
-                ? line.Trim()
-                : $"{current.Message}{Environment.NewLine}{line.Trim()}";
+            AppendContinuation(current, ref currentMessage, line.Trim(), Environment.NewLine);
             return;
         }
 
         if (TryParseLine(line, sourceFile, out var entry))
         {
+            FinalizeCurrentMessage(current, currentMessage);
             current = entry;
+            currentMessage = new StringBuilder(entry.Message);
             entries.Add(entry);
             return;
         }
 
         if (current is not null)
         {
-            current.Message = string.IsNullOrWhiteSpace(current.Message)
-                ? line.Trim()
-                : $"{current.Message} {line.Trim()}";
+            AppendContinuation(current, ref currentMessage, line.Trim(), " ");
+        }
+    }
+
+    private static void AppendContinuation(
+        JavaLogEntry current,
+        ref StringBuilder? currentMessage,
+        string text,
+        string separator)
+    {
+        currentMessage ??= new StringBuilder(current.Message);
+        if (currentMessage.Length > 0)
+        {
+            currentMessage.Append(separator);
+        }
+
+        currentMessage.Append(text);
+    }
+
+    private static void FinalizeCurrentMessage(JavaLogEntry? current, StringBuilder? currentMessage)
+    {
+        if (current is not null && currentMessage is not null)
+        {
+            current.Message = currentMessage.ToString();
         }
     }
 

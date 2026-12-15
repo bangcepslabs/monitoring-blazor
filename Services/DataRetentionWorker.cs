@@ -12,7 +12,7 @@ public sealed class DataRetentionWorker(
     {
         await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
         var intervalMinutes = Math.Max(5, configuration.GetValue("Monitoring:Retention:CleanupIntervalMinutes", 60));
-        var timer = new PeriodicTimer(TimeSpan.FromMinutes(intervalMinutes));
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(intervalMinutes));
 
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {

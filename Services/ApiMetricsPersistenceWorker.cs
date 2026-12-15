@@ -13,7 +13,7 @@ public sealed class ApiMetricsPersistenceWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
-        var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             try

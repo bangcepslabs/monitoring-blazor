@@ -10,7 +10,7 @@ public sealed class ServerMonitorWorker(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
 
         while (!stoppingToken.IsCancellationRequested)
         {

@@ -8,11 +8,11 @@ internal static class IisLogWorkspaceQueryBuilder
     internal static string AddNonStaticAssetPredicate(SqliteCommand command)
     {
         var pathExpression = GetNormalizedUriPathSql();
-        var predicates = new List<string>(LogAnalysisPresentationService.StaticAssetExtensions.Count);
-        for (var index = 0; index < LogAnalysisPresentationService.StaticAssetExtensions.Count; index++)
+        var predicates = new List<string>(LogTrafficPathSummaryService.StaticAssetExtensions.Count);
+        for (var index = 0; index < LogTrafficPathSummaryService.StaticAssetExtensions.Count; index++)
         {
             var parameterName = $"$staticAsset{index}";
-            command.Parameters.AddWithValue(parameterName, $"%{LogAnalysisPresentationService.StaticAssetExtensions[index]}");
+            command.Parameters.AddWithValue(parameterName, $"%{LogTrafficPathSummaryService.StaticAssetExtensions[index]}");
             predicates.Add($"lower({pathExpression}) NOT LIKE lower({parameterName})");
         }
 

@@ -224,6 +224,7 @@
 
 ## 최근 반영
 
+- `LogAnalysisPresentationService`에서 정적 자산 분류와 트래픽 경로 집계를 `LogTrafficPathSummaryService`로 분리했습니다. 보고서 파싱 경로는 이전 public API의 forwarding 메서드로 호환성을 유지하고, 내부 호출자는 새 책임별 서비스에 연결했습니다. Release 빌드 경고·오류 0개를 확인했습니다.
 - `LogParser.razor.cs`의 최초 렌더 브라우저 모듈 초기화, 분석 설정·이력 로드, 보조 차트 렌더링과 JS 자원 정리를 `LogParser.ClientUi.cs`로 옮겼습니다. 동작은 유지하고 브라우저 UI 수명주기를 분리했으며 Release 빌드 경고·오류 0개를 확인했습니다.
 - CSP의 일반 인라인 스크립트 허용을 제거했습니다. 요청별 nonce를 헤더와 Blazor import map에 연결해 fingerprinted module mapping을 유지하면서 inline script 실행을 제한합니다. Release 빌드 경고·오류 0개를 확인했으며, 브라우저에서 nonce 적용과 Blazor 재연결 동작을 확인하는 단계는 남아 있습니다.
 - Docker 앱 이미지를 비루트 UID 1654로 실행하고 Linux bind mount의 데이터 디렉터리 권한을 README에 안내했습니다. `.dockerignore`에서 격리 브라우저 프로필과 publish에 포함되지 않는 Bootstrap JS·CSS·source map을 제외했습니다. Docker build를 완료하고 이미지에서 실행 UID, 필요한 Bootstrap 최소 CSS 포함, Bootstrap JS 제외를 확인했습니다.

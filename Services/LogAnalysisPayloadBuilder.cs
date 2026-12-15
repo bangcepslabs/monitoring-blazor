@@ -43,7 +43,7 @@ internal sealed class LogAnalysisPayloadBuilder
         foreach (var row in rows)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (LogAnalysisPresentationService.IsStaticAssetPath(row.Uri))
+            if (LogTrafficPathSummaryService.IsStaticAssetPath(row.Uri))
             {
                 staticAssetCount++;
                 continue;

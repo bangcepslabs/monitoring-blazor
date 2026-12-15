@@ -60,7 +60,7 @@ internal sealed class IisLogTableSummaryBuilder
             if (!string.IsNullOrWhiteSpace(row.Ip))
             {
                 uniqueIps.Add(row.Ip);
-                if (!LogAnalysisPresentationService.IsStaticAssetPath(row.Uri)
+                if (!LogTrafficPathSummaryService.IsStaticAssetPath(row.Uri)
                     && !_detectionRules.IsExcludedAnalysisIp(row.Ip))
                 {
                     var normalizedIp = row.Ip.Trim();

@@ -47,13 +47,13 @@ public partial class LogParser
             var filtered = workspaceMode ? new List<ParsedLogRow>() : GetFilteredRows();
             var fullCount = workspaceSummary?.TotalRows ?? filtered.Count;
             var applicationRequestCount = workspaceSummary?.ApplicationRequestCount
-                ?? filtered.LongCount(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri));
+                ?? filtered.LongCount(row => !LogTrafficPathSummaryService.IsStaticAssetPath(row.Uri));
             ct.ThrowIfCancellationRequested();
             var analysisRows = workspaceMode && !hasCustomQuestion
                 ? await LogWorkspaceStore.GetAnalysisSampleAsync(WorkspaceId!, AppliedWorkspaceCriteria, IisLogPreviewService.MaxPreviewRows, ct, WorkspaceOwnerId)
                 : hasCustomQuestion
                     ? filtered
-                    : filtered.Where(row => !LogAnalysisPresentationService.IsStaticAssetPath(row.Uri)).ToList();
+                    : filtered.Where(row => !LogTrafficPathSummaryService.IsStaticAssetPath(row.Uri)).ToList();
             var uriEvidence = Array.Empty<LogQuestionUriEvidence>();
             if (hasCustomQuestion)
             {
@@ -75,11 +75,11 @@ public partial class LogParser
                 }
                 else
                 {
-                    AnalysisTrafficPaths = await Task.Run(() => LogAnalysisPresentationService.SummarizePaths(analysisRows, cancellationToken: ct), ct);
+                    AnalysisTrafficPaths = await Task.Run(() => LogTrafficPathSummaryService.SummarizePaths(analysisRows, cancellationToken: ct), ct);
                     AnalysisScopeRowCount = applicationRequestCount;
                 }
                 var staticAssetRequestCount = workspaceSummary?.StaticAssetRequests
-                    ?? filtered.LongCount(row => LogAnalysisPresentationService.IsStaticAssetPath(row.Uri));
+                    ?? filtered.LongCount(row => LogTrafficPathSummaryService.IsStaticAssetPath(row.Uri));
                 defaultAnalysisPayload = await Task.Run(() => analysisPayloadBuilder.Build(analysisRows, ct, staticAssetRequestCount), ct);
                 var payloadJson = JsonSerializer.Serialize(new
                 {
@@ -121,7 +121,7 @@ public partial class LogParser
             }
             var status5xxCount = workspaceSummary is not null
                 ? workspaceSummary.ApplicationStatusCounts.Where(item => item.Key.StartsWith("5", StringComparison.Ordinal)).Sum(item => item.Value)
-                : analysisRows.LongCount(x => !LogAnalysisPresentationService.IsStaticAssetPath(x.Uri) && x.Status.StartsWith("5", StringComparison.Ordinal));
+                : analysisRows.LongCount(x => !LogTrafficPathSummaryService.IsStaticAssetPath(x.Uri) && x.Status.StartsWith("5", StringComparison.Ordinal));
             var totalRows = applicationRequestCount;
             var ratio = totalRows == 0 ? 0 : status5xxCount / (double)totalRows;
             var logDate = LogAnalysisPayloadBuilder.GetLogDate(analysisRows, ct);

@@ -17,7 +17,7 @@ public sealed class OllamaAnalysisStore(
             Directory.CreateDirectory(folder);
 
             var timestamp = entry.TimestampUtc == default ? DateTime.UtcNow : entry.TimestampUtc;
-            var datedFile = $"iis-analysis-{timestamp:yyyyMMdd-HHmmss}.json";
+            var datedFile = $"iis-analysis-{timestamp:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.json";
             var latestPath = Path.Combine(folder, LatestFileName);
             var datedPath = Path.Combine(folder, datedFile);
 
@@ -52,8 +52,7 @@ public sealed class OllamaAnalysisStore(
                 return null;
             }
 
-            var latestFile = new DirectoryInfo(folder)
-                .EnumerateFiles("iis-analysis-*.json", SearchOption.TopDirectoryOnly)
+            var latestFile = EnumerateHistoryFiles(folder)
                 .OrderByDescending(x => x.LastWriteTimeUtc)
                 .FirstOrDefault(file =>
                 {
@@ -94,8 +93,7 @@ public sealed class OllamaAnalysisStore(
                 return [];
             }
 
-            return new DirectoryInfo(folder)
-                .EnumerateFiles("iis-analysis-*.json", SearchOption.TopDirectoryOnly)
+            return EnumerateHistoryFiles(folder)
                 .OrderByDescending(x => x.LastWriteTimeUtc)
                 .Select(file =>
                 {
@@ -141,6 +139,11 @@ public sealed class OllamaAnalysisStore(
 
         return trimmed.Equals("Ollama is disabled in configuration.", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static IEnumerable<FileInfo> EnumerateHistoryFiles(string folder) =>
+        new DirectoryInfo(folder)
+            .EnumerateFiles("iis-analysis-*.json", SearchOption.TopDirectoryOnly)
+            .Where(file => !string.Equals(file.Name, LatestFileName, StringComparison.OrdinalIgnoreCase));
 
     private string ResolveFolder()
     {

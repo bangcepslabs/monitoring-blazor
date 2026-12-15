@@ -133,9 +133,13 @@
                             @foreach (var alert in PagedAlerts)
                             {
                                 var ratio = alert.Threshold <= 0 ? 0 : alert.Value / alert.Threshold * 100d;
+                                var timestamp = alert.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+                                var selectionLabel = Language.T(
+                                    $"알림 선택: {alert.Hostname}, {Language.Label(alert.Metric)}, {timestamp}",
+                                    $"Select alert for {alert.Hostname}, {Language.Label(alert.Metric)}, {timestamp}");
                                 <tr>
-                                    <td><input class="form-check-input" type="checkbox" checked="@IsSelected(alert)" @onchange="e => ToggleSelected(alert, e)" aria-label="@Language.T("알림 선택", "Select alert")" /></td>
-                                    <td>@alert.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                    <td><input class="form-check-input" type="checkbox" checked="@IsSelected(alert)" @onchange="e => ToggleSelected(alert, e)" aria-label="@selectionLabel" /></td>
+                                    <td>@timestamp</td>
                                     <td>@alert.Hostname</td>
                                     <td><span class="badge text-bg-primary">@Language.Label(alert.Metric)</span></td>
                                     <td><span class="badge @(GetAlertTypeBadge(alert.Type))">@GetAlertTypeLabel(alert.Type)</span></td>

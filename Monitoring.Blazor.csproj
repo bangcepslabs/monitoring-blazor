@@ -10,16 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.9.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Reference Include="QRCoder">
-      <HintPath>lib\QRCoder.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
   </ItemGroup>
 
   <ItemGroup>

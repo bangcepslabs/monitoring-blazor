@@ -113,7 +113,7 @@ public sealed class SystemInfoCollector(
     private CpuInfo ReadFallbackProcessCpuInfo()
     {
         var now = DateTime.UtcNow;
-        var proc = System.Diagnostics.Process.GetCurrentProcess();
+        using var proc = System.Diagnostics.Process.GetCurrentProcess();
         var currentCpu = proc.TotalProcessorTime;
         var usage = 0d;
         if (_lastProcessCpu is { } previousCpu)

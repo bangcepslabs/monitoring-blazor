@@ -24,7 +24,8 @@ public sealed class SystemInfoCollector(
         cancellationToken.ThrowIfCancellationRequested();
 
         var hostName = Dns.GetHostName();
-        var ip = Dns.GetHostAddresses(hostName).FirstOrDefault(x => x.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)?.ToString() ?? "unknown";
+        var addresses = await Dns.GetHostAddressesAsync(hostName, cancellationToken);
+        var ip = addresses.FirstOrDefault(x => x.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)?.ToString() ?? "unknown";
         var os = RuntimeInformation.OSDescription;
 
         int? status = null;

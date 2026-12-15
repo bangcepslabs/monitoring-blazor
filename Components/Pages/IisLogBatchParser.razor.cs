@@ -285,9 +285,10 @@ public partial class IisLogBatchParser
         CancellationToken cancellationToken)
     {
         var stableSorts = Sorts.Select(sort => new LogRowSort(sort.Column, sort.Ascending)).ToList();
-        var summary = await WorkspaceStore.GetSummaryAsync(workspaceId, criteria, cancellationToken, WorkspaceOwnerId);
-        var rows = await WorkspaceStore.GetPageAsync(workspaceId, criteria, stableSorts, page, PageSize, cancellationToken, WorkspaceOwnerId);
-        return (summary, rows);
+        var summaryTask = WorkspaceStore.GetSummaryAsync(workspaceId, criteria, cancellationToken, WorkspaceOwnerId);
+        var rowsTask = WorkspaceStore.GetPageAsync(workspaceId, criteria, stableSorts, page, PageSize, cancellationToken, WorkspaceOwnerId);
+        await Task.WhenAll(summaryTask, rowsTask);
+        return (await summaryTask, await rowsTask);
     }
 
     private void ApplyQueryData((IisLogWorkspaceSummary Summary, List<ParsedLogRow> Rows) data)

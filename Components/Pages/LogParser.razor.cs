@@ -273,8 +273,9 @@ public partial class LogParser
                 await JS.InvokeVoidAsync("logParserColumns.init", "#log-entries-grid", "logParser.columns");
                 await InvokeAsync(StateHasChanged);
             }
-            catch
+            catch (Exception exception)
             {
+                Logger.LogWarning("Log parser browser initialization failed ({ErrorType}).", exception.GetType().Name);
                 UseOllama = true;
             }
         }
@@ -325,8 +326,9 @@ public partial class LogParser
             _analysisPayloadBuilder = null;
             _tableSummaryBuilder = null;
         }
-        catch
+        catch (Exception exception)
         {
+            Logger.LogWarning("Loading log analysis runtime settings failed ({ErrorType}).", exception.GetType().Name);
             LogAnalysisSettings = new LogAnalysisRuntimeSettings();
             _analysisPayloadBuilder = null;
             _tableSummaryBuilder = null;
@@ -340,8 +342,9 @@ public partial class LogParser
             var items = await GetJsonFromBrowserAsync<List<OllamaAnalysisEntry>>("api/ollama/history?take=8");
             RecentAnalysisEntries = items ?? [];
         }
-        catch
+        catch (Exception exception)
         {
+            Logger.LogWarning("Loading recent log analysis history failed ({ErrorType}).", exception.GetType().Name);
             RecentAnalysisEntries = [];
         }
     }

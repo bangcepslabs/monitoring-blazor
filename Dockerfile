@@ -16,5 +16,6 @@ ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
 COPY --from=build /app/publish .
+COPY appsettings.Docker.json ./appsettings.json
 
 ENTRYPOINT ["dotnet", "Monitoring.Blazor.dll"]

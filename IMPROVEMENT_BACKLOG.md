@@ -319,4 +319,7 @@
 - 신뢰 프록시 IP 설정이 있을 때만 ASP.NET Core forwarded headers를 최대 한 단계 적용하도록 했습니다. TLS 종료 후 request scheme·클라이언트 IP가 HSTS·same-origin 검사·IP rate limit에서 실제 클라이언트 기준으로 동작하며, untrusted peer의 전달 헤더는 무시됩니다. Compose에는 `TRUSTED_PROXY_IPS`를 연결하고 구성이 잘못된 IP면 시작 단계에서 거부합니다. 신뢰/비신뢰 proxy, TLS same-origin, 잘못된 IP 테스트를 포함해 Release 테스트 418/418, 솔루션 빌드 경고·오류 0, SQL Server 테스트 프로젝트 빌드 경고·오류 0을 확인했습니다.
 - Compose에서 SQL Server 비밀번호나 Agent API 키가 누락되면 컨테이너 시작을 시도하기 전에 명시적으로 실패하도록 필수 변수 검사를 추가했습니다. 빈 자격 증명으로 앱이 시작 후 반복 실패하는 구성을 방지합니다.
 - `.env.example`에 포함돼 있던 고정 SQL 비밀번호와 Agent API 키 예시를 비우고, 운영자는 강한 임의 값을 채워야 실행되도록 안내했습니다. 템플릿 복사만으로 공개 가능한 인증 비밀이 활성화되는 기본값을 제거했습니다.
+- Docker 앱 컨테이너의 root filesystem을 읽기 전용으로 설정하고 `/tmp`만 임시 쓰기 공간으로 제공했습니다. 앱 컨테이너에서 Linux capabilities를 모두 빼고 privilege escalation을 차단합니다. 애플리케이션 데이터는 기존 `/data` 볼륨에 계속 기록합니다.
+- `.dockerignore`를 추가해 로컬 `.env`·비공개/개발 설정·`docker-data`·테스트·빌드 산출물과 저장소 이력을 Docker 빌드 컨텍스트에서 제외했습니다. 로컬 `alert-settings.json`도 이미지에서 제외하고, 설정 저장소가 `Monitoring:DataDirectory` 아래 `/data` 볼륨에 저장하도록 경로를 통일했습니다.
+- 현재 로컬 `appsettings.json`에는 비밀이 아닌 기본값 외에 실제 Dooray API 토큰도 들어 있어 파일 전체를 Docker context에서 제외했습니다. 이미지에는 저장소의 깨끗한 기본 설정에서 비밀번호·토큰·Webhook·SQL target 값을 비운 `appsettings.Docker.json`만 `appsettings.json` 이름으로 복사하도록 바꿨습니다. 사용자 로컬 설정은 이미지에 들어가지 않습니다.
 - 로컬 개발의 두 launch profile이 모든 네트워크 인터페이스(`0.0.0.0`)에 웹앱을 공개하던 설정을 loopback(`127.0.0.1`)으로 좁혔습니다. README의 기본 접속 주소와 일치시키고 같은 네트워크의 다른 장치에서 개발 앱에 접근할 수 있던 노출을 줄였습니다.

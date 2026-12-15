@@ -11,9 +11,11 @@ public sealed class AlertSettingsRepository
 
     public long Revision => Interlocked.Read(ref _revision);
 
-    public AlertSettingsRepository(IHostEnvironment env)
+    public AlertSettingsRepository(IHostEnvironment env, IConfiguration? configuration = null)
     {
-        _path = Path.Combine(env.ContentRootPath, "alert-settings.json");
+        var configured = configuration?.GetValue<string>("Monitoring:DataDirectory");
+        var directory = string.IsNullOrWhiteSpace(configured) ? env.ContentRootPath : configured;
+        _path = Path.Combine(directory, "alert-settings.json");
     }
 
     public AlertSettings Load(AlertSettings fallback)
@@ -37,6 +39,12 @@ public sealed class AlertSettingsRepository
         {
             var normalized = AlertSettingsPolicy.Normalize(settings);
             var json = JsonSerializer.Serialize(normalized, _options);
+            var directory = Path.GetDirectoryName(_path);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
             File.WriteAllText(_path, json);
             Interlocked.Increment(ref _revision);
         }

@@ -20,6 +20,10 @@ public sealed class DataRetentionWorker(
             {
                 await CleanupAsync(stoppingToken);
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Retention cleanup failed.");

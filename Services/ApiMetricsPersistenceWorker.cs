@@ -21,6 +21,10 @@ public sealed class ApiMetricsPersistenceWorker(
                 await PersistAsync(stoppingToken);
                 healthState.MarkSuccess("api-metrics-persistence");
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 healthState.MarkFailure("api-metrics-persistence", ex);

@@ -35,6 +35,10 @@ public sealed class MonitoringSnapshotWorker(
                 await db.SaveChangesAsync(stoppingToken);
                 healthState.MarkSuccess("snapshot-persistence");
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 queue.RecordPersistenceFailure(batch.Count);

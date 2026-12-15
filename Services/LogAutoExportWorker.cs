@@ -15,6 +15,10 @@ public sealed class LogAutoExportWorker(
             {
                 await exportService.RunOnceAsync(stoppingToken);
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Log auto export failed.");

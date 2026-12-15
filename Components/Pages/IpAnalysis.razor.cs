@@ -1,7 +1,4 @@
-using System.Globalization;
-using System.IO.Compression;
 using System.Net;
-using System.Text;
 using Microsoft.JSInterop;
 using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
@@ -268,7 +265,7 @@ public partial class IpAnalysis
             return;
         }
 
-        var bytes = BuildBatchExcel(BatchResults);
+        var bytes = IpAnalysisExcelExporter.Build(BatchResults);
         await JSRuntime.InvokeVoidAsync(
             "exporter.downloadBinary",
             $"ip-analysis-{DateTime.UtcNow:yyyyMMdd-HHmmss}.xlsx",
@@ -322,148 +319,6 @@ public partial class IpAnalysis
 
     private static bool HasLooseBatchSeparators(string? input)
         => !string.IsNullOrWhiteSpace(input) && (input.Contains(',') || input.Contains(';') || input.Contains('\t'));
-
-    private static byte[] BuildBatchExcel(IReadOnlyList<IpApiResult> rows)
-    {
-        using var memoryStream = new MemoryStream();
-        using (var zip = new ZipArchive(memoryStream, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            WriteZipEntry(zip, "[Content_Types].xml", BuildContentTypesXml());
-            WriteZipEntry(zip, "_rels/.rels", BuildRootRelsXml());
-            WriteZipEntry(zip, "xl/workbook.xml", BuildWorkbookXml());
-            WriteZipEntry(zip, "xl/_rels/workbook.xml.rels", BuildWorkbookRelsXml());
-            WriteZipEntry(zip, "xl/styles.xml", BuildStylesXml());
-            WriteZipEntry(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(rows));
-        }
-
-        return memoryStream.ToArray();
-    }
-
-    private static void WriteZipEntry(ZipArchive zip, string path, string content)
-    {
-        var entry = zip.CreateEntry(path, CompressionLevel.Fastest);
-        using var stream = entry.Open();
-        using var writer = new StreamWriter(stream, new UTF8Encoding(false));
-        writer.Write(content);
-    }
-
-    private static string BuildContentTypesXml() => """
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-</Types>
-""";
-
-    private static string BuildRootRelsXml() => """
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>
-""";
-
-    private static string BuildWorkbookXml() => """
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets>
-    <sheet name="IP Analysis" sheetId="1" r:id="rId1"/>
-  </sheets>
-</workbook>
-""";
-
-    private static string BuildWorkbookRelsXml() => """
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>
-""";
-
-    private static string BuildStylesXml() => """
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="1"><font><sz val="11"/><color rgb="FF000000"/><name val="Calibri"/></font></fonts>
-  <fills count="1"><fill><patternFill patternType="none"/></fill></fills>
-  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
-  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>
-</styleSheet>
-""";
-
-    private static string BuildWorksheetXml(IReadOnlyList<IpApiResult> rows)
-    {
-        static string Col(int index)
-        {
-            var dividend = index;
-            var columnName = string.Empty;
-            while (dividend > 0)
-            {
-                var modulo = (dividend - 1) % 26;
-                columnName = Convert.ToChar('A' + modulo) + columnName;
-                dividend = (dividend - modulo) / 26;
-            }
-
-            return columnName;
-        }
-
-        static string Escape(string? value)
-            => System.Security.SecurityElement.Escape(value ?? string.Empty) ?? string.Empty;
-
-        void AppendCell(StringBuilder builder, int column, int row, string? value)
-        {
-            builder.Append("<c r=\"").Append(Col(column)).Append(row).Append("\" t=\"inlineStr\"><is><t>")
-                .Append(Escape(value))
-                .AppendLine("</t></is></c>");
-        }
-
-        var headers = new[]
-        {
-            "IP", "Status", "Country", "CountryCode", "Region", "RegionName", "City", "Zip",
-            "Lat", "Lon", "Timezone", "ISP", "Org", "AS"
-        };
-
-        var sb = new StringBuilder();
-        sb.AppendLine("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
-        sb.AppendLine("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""");
-        sb.AppendLine("<sheetData>");
-        sb.AppendLine("<row r=\"1\">");
-        for (var i = 0; i < headers.Length; i++)
-        {
-            sb.Append("<c r=\"").Append(Col(i + 1)).Append("1\" t=\"inlineStr\"><is><t>")
-                .Append(Escape(headers[i]))
-                .AppendLine("</t></is></c>");
-        }
-        sb.AppendLine("</row>");
-
-        for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
-        {
-            var row = rows[rowIndex];
-            var excelRow = rowIndex + 2;
-            sb.Append("<row r=\"").Append(excelRow).AppendLine("\">");
-            AppendCell(sb, 1, excelRow, row.Ip);
-            AppendCell(sb, 2, excelRow, row.Status);
-            AppendCell(sb, 3, excelRow, row.Country);
-            AppendCell(sb, 4, excelRow, row.CountryCode);
-            AppendCell(sb, 5, excelRow, row.Region);
-            AppendCell(sb, 6, excelRow, row.RegionName);
-            AppendCell(sb, 7, excelRow, row.City);
-            AppendCell(sb, 8, excelRow, row.Zip);
-            AppendCell(sb, 9, excelRow, row.Lat == 0 ? string.Empty : row.Lat.ToString("0.000000", CultureInfo.InvariantCulture));
-            AppendCell(sb, 10, excelRow, row.Lon == 0 ? string.Empty : row.Lon.ToString("0.000000", CultureInfo.InvariantCulture));
-            AppendCell(sb, 11, excelRow, row.Timezone);
-            AppendCell(sb, 12, excelRow, row.Isp);
-            AppendCell(sb, 13, excelRow, row.Org);
-            AppendCell(sb, 14, excelRow, row.As);
-            sb.AppendLine("</row>");
-        }
-
-        sb.AppendLine("</sheetData>");
-        sb.AppendLine("</worksheet>");
-        return sb.ToString();
-    }
 
     private static bool TryValidateIp(string input, out string errorMessage)
     {

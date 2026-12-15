@@ -9,6 +9,7 @@ public partial class JavaLogParser
     private readonly List<IBrowserFile> SelectedFiles = [];
     private readonly List<JavaLogEntry> ParsedRows = [];
     private string? StatusMessage { get; set; }
+    private bool StatusMessageIsError { get; set; }
     private string LevelFilter { get; set; } = string.Empty;
     private string SearchText { get; set; } = string.Empty;
     private bool IsParsing { get; set; }
@@ -18,25 +19,26 @@ public partial class JavaLogParser
         SelectedFiles.Clear();
         if (JavaLogUploadPolicy.ValidateFileCount(args.FileCount) == JavaLogUploadFailure.TooManyFiles)
         {
-            StatusMessage = Language.T(
+            SetStatusMessage(Language.T(
                 $"한 번에 최대 {JavaLogUploadPolicy.MaxFiles}개 파일까지 선택할 수 있습니다.",
-                $"Select no more than {JavaLogUploadPolicy.MaxFiles} files at a time.");
+                $"Select no more than {JavaLogUploadPolicy.MaxFiles} files at a time."), isError: true);
             return;
         }
 
         var files = args.GetMultipleFiles(JavaLogUploadPolicy.MaxFiles);
         if (JavaLogUploadPolicy.ValidateTotalBytes(files.Select(file => file.Size).ToList()) == JavaLogUploadFailure.TotalSizeExceeded)
         {
-            StatusMessage = Language.T(
+            SetStatusMessage(Language.T(
                 $"선택한 파일의 전체 크기는 {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)} 이하여야 합니다.",
-                $"The selected files must total no more than {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)}.");
+                $"The selected files must total no more than {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)}."), isError: true);
             return;
         }
 
         SelectedFiles.AddRange(files);
-        StatusMessage = SelectedFiles.Count == 0
+        SetStatusMessage(SelectedFiles.Count == 0
             ? Language.T("Java 로그 파일을 하나 이상 선택하세요.", "Select one or more Java log files.")
-            : Language.T($"파일 {SelectedFiles.Count}개를 선택했습니다.", $"{SelectedFiles.Count} file{(SelectedFiles.Count == 1 ? "" : "s")} selected.");
+            : Language.T($"파일 {SelectedFiles.Count}개를 선택했습니다.", $"{SelectedFiles.Count} file{(SelectedFiles.Count == 1 ? "" : "s")} selected."),
+            isError: SelectedFiles.Count == 0);
     }
 
     private static string FormatBytes(long bytes)
@@ -46,11 +48,12 @@ public partial class JavaLogParser
     {
         if (!SelectedFiles.Any())
         {
-            StatusMessage = Language.T("먼저 Java 로그 파일을 하나 이상 선택하세요.", "Select one or more Java log files first.");
+            SetStatusMessage(Language.T("먼저 Java 로그 파일을 하나 이상 선택하세요.", "Select one or more Java log files first."), isError: true);
             return;
         }
 
         IsParsing = true;
+        SetStatusMessage(Language.T("Java 로그를 파싱하고 있습니다.", "Parsing Java logs."));
         ParsedRows.Clear();
         var byteBudget = new JavaLogUploadByteBudget(JavaLogUploadPolicy.MaxTotalBytes);
         try
@@ -63,22 +66,22 @@ public partial class JavaLogParser
                 ParsedRows.AddRange(await JavaParser.ParseAsync(reader, file.Name));
             }
 
-            StatusMessage = Language.T(
+            SetStatusMessage(Language.T(
                 $"{SelectedFiles.Count}개 파일에서 {ParsedRows.Count:N0}개 로그 행을 파싱했습니다.",
-                $"Parsed {ParsedRows.Count:N0} log lines from {SelectedFiles.Count} file{(SelectedFiles.Count == 1 ? "" : "s")}.");
+                $"Parsed {ParsedRows.Count:N0} log lines from {SelectedFiles.Count} file{(SelectedFiles.Count == 1 ? "" : "s")}."));
         }
         catch (JavaLogUploadSizeExceededException)
         {
             ParsedRows.Clear();
-            StatusMessage = Language.T(
+            SetStatusMessage(Language.T(
                 $"선택한 파일의 전체 크기는 {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)} 이하여야 합니다.",
-                $"The selected files must total no more than {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)}.");
+                $"The selected files must total no more than {FormatBytes(JavaLogUploadPolicy.MaxTotalBytes)}."), isError: true);
         }
         catch (Exception ex)
         {
             ParsedRows.Clear();
             Logger.LogWarning("Java log read failed ({ErrorType}).", ex.GetType().Name);
-            StatusMessage = PageOperationFeedback.For(PageOperation.JavaLogRead, Language);
+            SetStatusMessage(PageOperationFeedback.For(PageOperation.JavaLogRead, Language), isError: true);
         }
         finally
         {
@@ -90,10 +93,16 @@ public partial class JavaLogParser
     {
         SelectedFiles.Clear();
         ParsedRows.Clear();
-        StatusMessage = null;
+        SetStatusMessage(null);
         LevelFilter = string.Empty;
         SearchText = string.Empty;
         return Task.CompletedTask;
+    }
+
+    private void SetStatusMessage(string? message, bool isError = false)
+    {
+        StatusMessage = message;
+        StatusMessageIsError = isError;
     }
 
     private static string GetLevelBadgeClass(string? level)

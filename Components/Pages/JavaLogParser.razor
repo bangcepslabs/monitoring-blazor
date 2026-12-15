@@ -45,7 +45,10 @@
 
             @if (!string.IsNullOrWhiteSpace(StatusMessage))
             {
-                <div class="alert alert-info mt-3 mb-0" role="alert">
+                <div class="alert @(StatusMessageIsError ? "alert-warning" : "alert-info") mt-3 mb-0"
+                     role="@(StatusMessageIsError ? "alert" : "status")"
+                     aria-live="@(StatusMessageIsError ? "assertive" : "polite")"
+                     aria-atomic="true">
                     @StatusMessage
                 </div>
             }

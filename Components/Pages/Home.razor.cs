@@ -19,7 +19,7 @@ public partial class Home
     private readonly TimeSpan _offlineThreshold = TimeSpan.FromSeconds(15);
     private PeriodicTimer? _refreshTimer;
     private CancellationTokenSource? _timerCts;
-    private List<HostState> Hosts { get; set; } = [];
+    private IReadOnlyList<HostState> Hosts { get; set; } = Array.Empty<HostState>();
     private List<HostState> _orderedHosts = [];
     private readonly Dictionary<string, HostState> _hostsByName = new(StringComparer.OrdinalIgnoreCase);
     private string HostSearch { get; set; } = string.Empty;
@@ -389,7 +389,7 @@ public partial class Home
 
     private void RefreshSnapshot()
     {
-        Hosts = MonitorState.GetSnapshot(_offlineThreshold).ToList();
+        Hosts = MonitorState.GetSnapshot(_offlineThreshold);
         _hostsByName.Clear();
         foreach (var host in Hosts)
         {

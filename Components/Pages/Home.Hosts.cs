@@ -7,10 +7,13 @@ public partial class Home
 {
     private List<HostState> _orderedHosts = [];
     private readonly Dictionary<string, HostState> _hostsByName = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HostOrderKey> _hostOrderingKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _staleHistoryHostnames = [];
     private string HostSearch { get; set; } = string.Empty;
     private string HostFilter { get; set; } = "all";
     private int _currentHostPage = 1;
+
+    private readonly record struct HostOrderKey(string Group, int Severity);
 
     private HostState? SelectedHost => _hostsByName.GetValueOrDefault(CurrentHost);
     private IReadOnlyList<HostState> OrderedHosts => _orderedHosts;
@@ -29,6 +32,49 @@ public partial class Home
     {
         var filteredHostCount = CountFilteredHosts();
         _currentHostPage = DashboardHostPagination.NormalizePage(page, filteredHostCount);
+    }
+
+    private void RefreshOrderedHosts()
+    {
+        var orderingChanged = _hostOrderingKeys.Count != Hosts.Count;
+        if (!orderingChanged)
+        {
+            foreach (var host in Hosts)
+            {
+                var key = new HostOrderKey(GetServerGroup(host.Info.Hostname), GetHostSeverity(host));
+                if (!_hostOrderingKeys.TryGetValue(host.Info.Hostname, out var previous)
+                    || previous.Severity != key.Severity
+                    || !string.Equals(previous.Group, key.Group, StringComparison.OrdinalIgnoreCase))
+                {
+                    orderingChanged = true;
+                    break;
+                }
+            }
+        }
+
+        if (orderingChanged)
+        {
+            _orderedHosts = Hosts
+                .OrderBy(host => GetServerGroup(host.Info.Hostname), StringComparer.OrdinalIgnoreCase)
+                .ThenByDescending(GetHostSeverity)
+                .ThenBy(host => host.Info.Hostname, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            _hostOrderingKeys.Clear();
+            foreach (var host in Hosts)
+            {
+                _hostOrderingKeys[host.Info.Hostname] = new HostOrderKey(
+                    GetServerGroup(host.Info.Hostname),
+                    GetHostSeverity(host));
+            }
+
+            return;
+        }
+
+        for (var index = 0; index < _orderedHosts.Count; index++)
+        {
+            _orderedHosts[index] = _hostsByName[_orderedHosts[index].Info.Hostname];
+        }
     }
 
     private bool MatchesHostFilter(HostState host)

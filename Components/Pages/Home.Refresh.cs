@@ -161,11 +161,7 @@ public partial class Home
         DashboardHistoryCachePruner.PruneInactiveHosts(ChartHistories, _hostsByName, _staleHistoryHostnames);
         LastRefreshLocal = DateTime.Now;
         ServerCatalog = ServerCatalogRepository.LoadSnapshot();
-        _orderedHosts = Hosts
-            .OrderBy(x => GetServerGroup(x.Info.Hostname), StringComparer.OrdinalIgnoreCase)
-            .ThenByDescending(GetHostSeverity)
-            .ThenBy(x => x.Info.Hostname, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        RefreshOrderedHosts();
         RefreshDashboardOverviewCounts();
         if (_hostsByName.TryGetValue(CurrentHost, out var selectedHost))
         {

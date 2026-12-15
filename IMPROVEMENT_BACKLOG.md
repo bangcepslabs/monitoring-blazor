@@ -203,6 +203,7 @@
 - 대량 로그 작업공간에서 새 필터 입력이 들어오면 이전 디바운스 검색의 취소 토큰을 SQLite 요약·페이지 쿼리까지 전달해 오래된 요청과 결과 갱신을 중단하도록 했습니다. 취소 처리 회귀 테스트와 전체 Release 테스트로 확인했습니다.
 - 완료: 회원 관리·인증 책임을 `MemberAuthService`, `MemberAdministrationService`, `MemberAccountRecoveryService`, `MemberSessionService`, `MemberTwoFactorService`로 나눴습니다. SQL Server 중단·복구 검증과 브라우저 스크린리더·반응형 QA가 현재 남은 환경 점검입니다.
 - 진행: 홈 대시보드 SQL 진단 조회의 요청 취소·선택 호스트 확인·UI 갱신과 SQL 대상 목록 검색·페이지 처리를 `Home.Sql.cs`로, 호스트 필터·페이지를 `Home.Hosts.cs`로, 요약 집계를 `Home.Overview.cs`로 모았습니다. 초기화·5초 갱신 루프·스냅샷 갱신·취소 처리도 `Home.Refresh.cs`로 분리했습니다. Release 빌드 경고·오류 0개를 확인했습니다.
+- 진행: 홈 화면의 5초 스냅샷 갱신 때마다 실행되던 호스트 정렬을 그룹·위험도·호스트 집합이 실제로 달라질 때만 수행하도록 바꿨습니다. 기준이 그대로면 현재 정렬을 보존하고 최신 스냅샷 객체만 교체해 매 주기 전체 정렬과 새 목록 할당을 피합니다. Release 빌드 경고·오류 0개를 확인했습니다.
 
 ### P2 — 테스트 도구 패치 업데이트
 

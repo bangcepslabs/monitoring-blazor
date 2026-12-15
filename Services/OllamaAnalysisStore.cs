@@ -21,11 +21,14 @@ public sealed class OllamaAnalysisStore(
                 Directory.CreateDirectory(folder);
 
                 var timestamp = entry.TimestampUtc == default ? DateTime.UtcNow : entry.TimestampUtc;
+                var entryToSave = entry.TimestampUtc == default
+                    ? entry with { TimestampUtc = timestamp }
+                    : entry;
                 var datedFile = $"iis-analysis-{timestamp:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.json";
                 var latestPath = Path.Combine(folder, LatestFileName);
                 var datedPath = Path.Combine(folder, datedFile);
 
-                var json = JsonSerializer.Serialize(entry, new JsonSerializerOptions { WriteIndented = true });
+                var json = JsonSerializer.Serialize(entryToSave, new JsonSerializerOptions { WriteIndented = true });
                 await WriteAtomicallyAsync(datedPath, json, ct);
                 if (ShouldReplaceLatest(latestPath, timestamp))
                 {

@@ -9,7 +9,7 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class Account
 {
-    private MemberEntity? _currentMember;
+    private MemberAccountSummary? _currentMember;
     private string _currentDisplayName = string.Empty;
     private string _currentPassword = string.Empty;
     private string _newPassword = string.Empty;
@@ -50,7 +50,7 @@ public partial class Account
 
         if (long.TryParse(memberIdValue, out var memberId))
         {
-            _currentMember = await MemberAuthService.GetMemberByIdAsync(memberId);
+            _currentMember = await MemberAuthService.GetAccountSummaryAsync(memberId);
             _currentDisplayName = _currentMember?.DisplayName ?? string.Empty;
             _currentSessionId = authState.User.FindFirstValue("sid");
             await LoadSecurityStateAsync();
@@ -76,7 +76,7 @@ public partial class Account
         try
         {
             await MemberAdministrationService.UpdateDisplayNameAsync(_currentMember.Id, _currentDisplayName);
-            _currentMember.DisplayName = _currentDisplayName.Trim();
+            _currentMember = _currentMember with { DisplayName = _currentDisplayName.Trim() };
             SetSuccess(Language.T("프로필을 수정했습니다.", "Your profile has been updated."));
         }
         catch (Exception ex)
@@ -317,7 +317,7 @@ public partial class Account
             return;
         }
 
-        _currentMember = await MemberAuthService.GetMemberByIdAsync(_currentMember.Id);
+        _currentMember = await MemberAuthService.GetAccountSummaryAsync(_currentMember.Id);
         _currentDisplayName = _currentMember?.DisplayName ?? string.Empty;
         await LoadSecurityStateAsync();
     }

@@ -110,6 +110,32 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetAccountSummaryAsync_ReturnsOnlyFieldsUsedByTheAccountScreen()
+    {
+        var member = await _members.RegisterMemberAsync("account-summary", "Account Summary", "Strong!Password123");
+        await using (var db = await _dbFactory.CreateDbContextAsync())
+        {
+            var storedMember = await db.Members.SingleAsync(item => item.Id == member.Id);
+            storedMember.TwoFactorSecret = "private-totp-secret";
+            await db.SaveChangesAsync();
+        }
+
+        var summary = Assert.IsType<MemberAccountSummary>(await _auth.GetAccountSummaryAsync(member.Id));
+        var returnedProperties = summary
+            .GetType()
+            .GetProperties()
+            .Select(property => property.Name)
+            .ToArray();
+
+        Assert.Equal(member.Id, summary.Id);
+        Assert.Equal(member.UserName, summary.UserName);
+        Assert.Equal(member.DisplayName, summary.DisplayName);
+        Assert.DoesNotContain(nameof(MemberEntity.PasswordHash), returnedProperties);
+        Assert.DoesNotContain(nameof(MemberEntity.TwoFactorSecret), returnedProperties);
+        Assert.DoesNotContain(nameof(MemberEntity.LastTwoFactorTimeStep), returnedProperties);
+    }
+
+    [Fact]
     public async Task GetMembersAsync_FiltersAndPagesWithDatabaseQuery()
     {
         await _members.RegisterMemberAsync("page-a", "Page Alpha", "Strong!Password123");

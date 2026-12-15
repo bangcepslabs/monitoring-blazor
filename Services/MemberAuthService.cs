@@ -12,6 +12,16 @@ public sealed record LoginResult(
     string? ErrorMessage,
     bool IsLocked);
 
+public sealed record MemberAccountSummary(
+    long Id,
+    string UserName,
+    string DisplayName,
+    string Role,
+    DateTime CreatedUtc,
+    DateTime? LastLoginUtc,
+    bool TwoFactorEnabled,
+    DateTime? TwoFactorEnabledUtc);
+
 public sealed class MemberAuthService(
     IDbContextFactory<MonitoringDbContext> dbFactory,
     IPasswordHasher<MemberEntity> passwordHasher,
@@ -137,6 +147,24 @@ public sealed class MemberAuthService(
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
+    }
+
+    public async Task<MemberAccountSummary?> GetAccountSummaryAsync(long memberId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Members
+            .AsNoTracking()
+            .Where(member => member.Id == memberId)
+            .Select(member => new MemberAccountSummary(
+                member.Id,
+                member.UserName,
+                member.DisplayName,
+                member.Role,
+                member.CreatedUtc,
+                member.LastLoginUtc,
+                member.TwoFactorEnabled,
+                member.TwoFactorEnabledUtc))
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task UpdateLastLoginUtcAsync(long memberId, DateTime utcNow, CancellationToken ct = default)

@@ -163,6 +163,10 @@ public static class AuthenticationEndpointExtensions
             {
                 // Do not distinguish unknown accounts or recently throttled requests in the public response.
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception exception)
             {
                 loggerFactory.CreateLogger("PasswordResetRequest").LogWarning(
@@ -374,6 +378,10 @@ public static class AuthenticationEndpointExtensions
                 await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "bootstrap_register", true, "role=Admin", ct);
                 return Results.Redirect($"/login?success={(emailSettings.VerificationEnabled ? "verification_sent" : "registered")}{returnUrlQuery(returnUrl)}");
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 if (ex.Message.Contains("exists", StringComparison.OrdinalIgnoreCase))
@@ -418,6 +426,10 @@ public static class AuthenticationEndpointExtensions
 
             await WriteMemberAuditAsync(dbFactory, "system", MemberAuthService.NormalizeUserName(userName), "register", true, "role=User", ct);
             return Results.Redirect($"/login?success={(emailSettings.VerificationEnabled ? "verification_sent" : "registered")}{returnUrlQuery(returnUrl)}");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {

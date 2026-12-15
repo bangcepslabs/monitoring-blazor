@@ -15,8 +15,8 @@
     <div class="main-shell">
         <header class="top-row" role="banner">
             <div class="top-left">
-                <button type="button" class="sidebar-toggle" aria-label="@Language.T("사이드바 전환", "Toggle sidebar")" aria-expanded="@(!SidebarCollapsed)" @onclick="ToggleSidebarAsync">
-                    <i class="bi @(SidebarCollapsed ? "bi-layout-sidebar-inset" : "bi-layout-sidebar-inset-reverse")"></i>
+                <button type="button" class="sidebar-toggle" aria-label="@Language.T("사이드바 전환", "Toggle sidebar")" aria-expanded="@(!SidebarCollapsed)" aria-controls="sidebar" @onclick="ToggleSidebarAsync">
+                    <i class="bi @(SidebarCollapsed ? "bi-layout-sidebar-inset" : "bi-layout-sidebar-inset-reverse")" aria-hidden="true"></i>
                 </button>
                 <div class="top-title-wrap">
                     <div class="top-kicker" aria-hidden="true">OpsEye</div>

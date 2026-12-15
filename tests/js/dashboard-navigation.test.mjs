@@ -30,3 +30,9 @@ test('Blazor error dismissal uses a keyboard-operable native button', () => {
   assert.match(layout, /<button type="button" class="dismiss" aria-label=/);
   assert.doesNotMatch(layout, /<span class="dismiss"/);
 });
+
+test('sidebar toggle exposes the state of its persistent sidebar target', () => {
+  assert.match(layout, /id="sidebar"/);
+  assert.match(layout, /class="sidebar-toggle"[^>]*aria-expanded="@\(!SidebarCollapsed\)" aria-controls="sidebar"/);
+  assert.match(layout, /bi-layout-sidebar-inset[^>]*aria-hidden="true"/);
+});

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -19,6 +20,63 @@ namespace Monitoring.Blazor.SqlServer.Tests;
 
 public sealed class MonitoringSqlServerIntegrationTests
 {
+    [Fact]
+    public async Task ApiMetricsPersistence_AccumulatesConcurrentWritersForSameHourlyBucket()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeApiMetricRace_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            var barrier = new ApiMetricReadBarrier();
+            var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .AddInterceptors(barrier)
+                .Options;
+            var factory = new SqlServerTestDbContextFactory(options);
+            await using (var db = new MonitoringDbContext(options))
+            {
+                await MonitoringSchemaMigrator.MigrateAsync(db);
+            }
+
+            var firstMetrics = new ApiMetricsState();
+            var secondMetrics = new ApiMetricsState();
+            for (var index = 0; index < 3; index++) firstMetrics.Record("/api/race", 200, 20);
+            for (var index = 0; index < 4; index++) secondMetrics.Record("/api/race", 500, 30);
+            var firstWorker = new ApiMetricsPersistenceWorker(
+                firstMetrics, factory, new MonitoringHealthState(), NullLogger<ApiMetricsPersistenceWorker>.Instance);
+            var secondWorker = new ApiMetricsPersistenceWorker(
+                secondMetrics, factory, new MonitoringHealthState(), NullLogger<ApiMetricsPersistenceWorker>.Instance);
+            var persist = typeof(ApiMetricsPersistenceWorker).GetMethod(
+                "PersistAsync",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(persist);
+
+            await Task.WhenAll(
+                (Task)persist!.Invoke(firstWorker, [CancellationToken.None])!,
+                (Task)persist.Invoke(secondWorker, [CancellationToken.None])!);
+
+            barrier.Disable();
+            barrier.AssertBothReadsArrivedIfReadsWereUsed();
+            await using var verificationDb = new MonitoringDbContext(options);
+            var bucket = await verificationDb.ApiMetricBuckets.SingleAsync();
+            Assert.Equal(7, bucket.Requests);
+            Assert.Equal(4, bucket.Errors);
+            Assert.Equal(180, bucket.TotalMs);
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
     [Fact]
     public async Task EventTimelineQuery_ExecutesCombinedSqlServerQuery()
     {
@@ -841,5 +899,43 @@ public sealed class MonitoringSqlServerIntegrationTests
 
             return ValueTask.FromResult(result);
         }
+    }
+
+    private sealed class ApiMetricReadBarrier : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _bothReadsReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrivals;
+        private int _enabled = 1;
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Volatile.Read(ref _enabled) != 0 &&
+                command.CommandText.Contains("ApiMetricBuckets", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Interlocked.Increment(ref _arrivals) == 2)
+                {
+                    _bothReadsReached.TrySetResult();
+                }
+
+                if (Volatile.Read(ref _arrivals) <= 2)
+                {
+                    await _bothReadsReached.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+                }
+            }
+
+            return result;
+        }
+
+        public void AssertBothReadsArrivedIfReadsWereUsed()
+        {
+            Assert.True(Volatile.Read(ref _arrivals) is 0 or 2);
+        }
+
+        public void Disable() => Interlocked.Exchange(ref _enabled, 0);
     }
 }

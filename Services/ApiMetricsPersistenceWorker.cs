@@ -40,20 +40,55 @@ public sealed class ApiMetricsPersistenceWorker(
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync(ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             foreach (var metric in snapshot)
             {
-                var row = await db.ApiMetricBuckets.SingleOrDefaultAsync(x => x.BucketStartUtc == bucket && x.Path == metric.Path, ct);
-                if (row is null)
-                    db.ApiMetricBuckets.Add(new ApiMetricBucketEntity { BucketStartUtc = bucket, Path = metric.Path, Requests = metric.Requests, Errors = metric.Errors, TotalMs = (long)Math.Round(metric.AverageMs * metric.Requests) });
+                var totalMs = (long)Math.Round(metric.AverageMs * metric.Requests);
+                if (db.Database.IsSqlServer())
+                {
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        MERGE [dbo].[ApiMetricBuckets] WITH (HOLDLOCK) AS target
+                        USING (VALUES ({bucket}, {metric.Path}, {metric.Requests}, {metric.Errors}, {totalMs}))
+                            AS source ([BucketStartUtc], [Path], [Requests], [Errors], [TotalMs])
+                        ON target.[BucketStartUtc] = source.[BucketStartUtc]
+                            AND target.[Path] = source.[Path]
+                        WHEN MATCHED THEN
+                            UPDATE SET
+                                [Requests] = target.[Requests] + source.[Requests],
+                                [Errors] = target.[Errors] + source.[Errors],
+                                [TotalMs] = target.[TotalMs] + source.[TotalMs]
+                        WHEN NOT MATCHED BY TARGET THEN
+                            INSERT ([BucketStartUtc], [Path], [Requests], [Errors], [TotalMs])
+                            VALUES (source.[BucketStartUtc], source.[Path], source.[Requests], source.[Errors], source.[TotalMs]);
+                        """, ct);
+                }
                 else
                 {
-                    row.Requests += metric.Requests;
-                    row.Errors += metric.Errors;
-                    row.TotalMs += (long)Math.Round(metric.AverageMs * metric.Requests);
+                    var row = await db.ApiMetricBuckets.SingleOrDefaultAsync(
+                        x => x.BucketStartUtc == bucket && x.Path == metric.Path,
+                        ct);
+                    if (row is null)
+                    {
+                        db.ApiMetricBuckets.Add(new ApiMetricBucketEntity
+                        {
+                            BucketStartUtc = bucket,
+                            Path = metric.Path,
+                            Requests = metric.Requests,
+                            Errors = metric.Errors,
+                            TotalMs = totalMs
+                        });
+                    }
+                    else
+                    {
+                        row.Requests += metric.Requests;
+                        row.Errors += metric.Errors;
+                        row.TotalMs += totalMs;
+                    }
                 }
             }
 
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
         catch
         {

@@ -224,6 +224,7 @@
 
 ## 최근 반영
 
+- Docker 앱 이미지를 비루트 UID 1654로 실행하고 Linux bind mount의 데이터 디렉터리 권한을 README에 안내했습니다. `.dockerignore`에서 격리 브라우저 프로필과 publish에 포함되지 않는 Bootstrap JS·CSS·source map을 제외했습니다. Docker build를 완료하고 이미지에서 실행 UID, 필요한 Bootstrap 최소 CSS 포함, Bootstrap JS 제외를 확인했습니다.
 - 알림 억제 상태는 DB 저장이 완료된 뒤에 메모리 캐시에 반영하도록 순서를 바꿨습니다. DB 저장 실패 때 현재 프로세스에서만 알림이 숨겨지는 상태 불일치를 방지합니다.
 - Added the compiled assembly MVID as `buildId` to administrator-only `/health/ready` diagnostics so operators can compare the running binary with build artifacts. Public responses still expose only `status`. Release build completed with 0 warnings and 0 errors.
 - 홈 대시보드는 호스트 정렬을 스냅샷·그룹 갱신 때 한 번 계산해 툴바와 카드 목록에서 재사용하고, 선택 호스트 조회는 case-insensitive 이름 인덱스로 처리합니다. 이 인덱스를 이력 캐시 pruning에도 공유하고, 호스트·알림 요약 카드 수치는 데이터가 갱신될 때만 다시 집계합니다.

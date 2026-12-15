@@ -18,4 +18,6 @@ EXPOSE 8080
 COPY --from=build /app/publish .
 COPY appsettings.Docker.json ./appsettings.json
 
+USER $APP_UID
+
 ENTRYPOINT ["dotnet", "Monitoring.Blazor.dll"]

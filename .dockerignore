@@ -11,6 +11,7 @@
 **/*.p12
 **/*.pem
 **/*.key
+**/.qa-browser-*/
 tests/
 Monitoring.Blazor.Tests/
 Monitoring.Blazor.SqlServer.Tests/
@@ -30,3 +31,7 @@ alert-settings.json
 run-codex.ps1
 IMPROVEMENT_BACKLOG.md
 IMPROVEMENT_ROADMAP.md
+wwwroot/lib/bootstrap/dist/**/*.map
+wwwroot/lib/bootstrap/dist/js/
+wwwroot/lib/bootstrap/dist/css/*.css
+!wwwroot/lib/bootstrap/dist/css/bootstrap.min.css

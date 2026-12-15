@@ -140,6 +140,7 @@ docker compose up --build
 필요하면 `OLLAMA_*`, `SMTP_*`, `EMAIL_*`만 추가로 켭니다.
 이메일 인증·비밀번호 재설정을 사용할 때는 `.env`의 `PUBLIC_BASE_URL`에 실제 HTTPS 공개 origin(예: `https://monitor.example.com`)을 설정하세요. 값이 비어 있거나 잘못되면 Production은 요청 Host를 대신 사용하지 않고 링크 발송을 거부합니다. 이메일 기능을 켜기 전에 주소가 외부에서 접근 가능한 앱 origin인지 확인하세요.
 앱 설정은 `docker-data/app`에 저장되어 컨테이너를 다시 올려도 유지됩니다.
+앱 컨테이너는 .NET 이미지의 비루트 `app` 사용자(UID 1654)로 실행됩니다. Linux 호스트에서 bind mount를 쓸 때는 시작 전에 `docker-data/app`을 UID/GID 1654가 쓸 수 있게 준비하세요. 예: `sudo install -d -o 1654 -g 1654 docker-data/app`. 기존 root 소유 데이터를 옮기는 경우에만 해당 경로의 소유권을 앱 사용자로 변경해야 합니다.
 
 루트 저장소에서 받는 경우에는 submodule도 함께 초기화합니다.
 

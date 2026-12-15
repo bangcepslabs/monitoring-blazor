@@ -14,6 +14,14 @@ public sealed record LogTrafficPath(string Path, long Requests, long UniqueIps, 
 
 public static class LogAnalysisPresentationService
 {
+    private static readonly IComparer<LogTrafficPath> TrafficPathBestFirstComparer = Comparer<LogTrafficPath>.Create((left, right) =>
+    {
+        var requestComparison = right.Requests.CompareTo(left.Requests);
+        return requestComparison != 0
+            ? requestComparison
+            : StringComparer.OrdinalIgnoreCase.Compare(left.Path, right.Path);
+    });
+
     private static readonly string[] StaticAssetExtensionValues =
     [
         ".css", ".js", ".mjs", ".map", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp",
@@ -167,12 +175,10 @@ public static class LogAnalysisPresentationService
             accumulator.Add(row);
         }
 
-        return paths.Values
-        .Select(path => path.ToSummary())
-        .OrderByDescending(path => path.Requests)
-        .ThenBy(path => path.Path, StringComparer.OrdinalIgnoreCase)
-        .Take(Math.Max(1, take))
-        .ToList();
+        return LogAnalysisAggregationHelpers.KeepTop(
+            paths.Values.Select(path => path.ToSummary()),
+            Math.Max(1, take),
+            TrafficPathBestFirstComparer);
     }
 
     private sealed class TrafficPathAccumulator(string path)

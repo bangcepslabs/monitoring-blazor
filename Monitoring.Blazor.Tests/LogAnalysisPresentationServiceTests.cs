@@ -174,4 +174,23 @@ public sealed class LogAnalysisPresentationServiceTests
             yield return new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/second", Ip = "192.0.2.2", Status = "200" };
         }
     }
+
+    [Fact]
+    public void SummarizePaths_SelectsBoundedTopResultsInExistingOrder()
+    {
+        var rows = new[]
+        {
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/z", Ip = "192.0.2.1", Status = "200" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/a", Ip = "192.0.2.2", Status = "200" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/middle", Ip = "192.0.2.3", Status = "200" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/z", Ip = "192.0.2.1", Status = "200" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/a", Ip = "192.0.2.2", Status = "200" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/last", Ip = "192.0.2.4", Status = "200" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/z", Ip = "192.0.2.1", Status = "200" },
+            new Monitoring.Blazor.Models.ParsedLogRow { Uri = "/a", Ip = "192.0.2.2", Status = "200" }
+        };
+
+        Assert.Equal(["/a", "/z"], LogAnalysisPresentationService.SummarizePaths(rows, take: 2).Select(path => path.Path));
+        Assert.Equal("/a", Assert.Single(LogAnalysisPresentationService.SummarizePaths(rows, take: 0)).Path);
+    }
 }

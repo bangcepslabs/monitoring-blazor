@@ -28,6 +28,8 @@ public partial class Home
     private Dictionary<string, HistorySeries> ChartHistories { get; } = new(StringComparer.OrdinalIgnoreCase);
     private string CurrentHost { get; set; } = DashboardView;
     private DetailTab SelectedDetailTab { get; set; } = DetailTab.Overview;
+    private ElementReference _overviewTabRef;
+    private ElementReference _slowQueriesTabRef;
     private bool AutoRefresh { get; set; } = true;
     private bool IsDashboardLoading { get; set; }
     private string? DashboardError { get; set; }
@@ -690,16 +692,44 @@ public partial class Home
         return (startLocal, endLocal);
     }
 
-    private void SetDetailTab(DetailTab tab)
+    private async Task HandleDetailTabKeyDown(KeyboardEventArgs args)
+    {
+        var nextTab = args.Key switch
+        {
+            "ArrowRight" => SelectedDetailTab == DetailTab.Overview ? DetailTab.SlowQueries : DetailTab.Overview,
+            "ArrowLeft" => SelectedDetailTab == DetailTab.SlowQueries ? DetailTab.Overview : DetailTab.SlowQueries,
+            "Home" => DetailTab.Overview,
+            "End" => DetailTab.SlowQueries,
+            _ => (DetailTab?)null
+        };
+
+        if (nextTab is null)
+        {
+            return;
+        }
+
+        await SetDetailTab(nextTab.Value);
+        if (nextTab == DetailTab.Overview)
+        {
+            await _overviewTabRef.FocusAsync();
+        }
+        else
+        {
+            await _slowQueriesTabRef.FocusAsync();
+        }
+    }
+
+    private Task SetDetailTab(DetailTab tab)
     {
         SelectedDetailTab = tab;
-        _ = InvokeAsync(StateHasChanged);
         if (tab == DetailTab.SlowQueries)
         {
             _ = LoadSlowQueries();
             _ = LoadBlockingQueries();
             _ = LoadTopIoQueries();
         }
+
+        return InvokeAsync(StateHasChanged);
     }
 
     private async Task LoadAlertSettings()

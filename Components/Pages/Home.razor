@@ -438,17 +438,33 @@ else if (SelectedHost is not null)
     var info = SelectedHost.Info;
     var history = Histories.GetValueOrDefault(info.Hostname);
 
-    <ul class="nav nav-tabs mb-3">
-        <li class="nav-item">
-            <button class="nav-link @(SelectedDetailTab == DetailTab.Overview ? "active" : "")" @onclick="() => SetDetailTab(DetailTab.Overview)">@Language.T("개요", "Overview")</button>
+    <ul class="nav nav-tabs mb-3" role="tablist" aria-label="@Language.T("호스트 상세 보기", "Host detail views")">
+        <li class="nav-item" role="presentation">
+            <button @ref="_overviewTabRef"
+                    id="host-overview-tab"
+                    type="button"
+                    role="tab"
+                    aria-selected="@(SelectedDetailTab == DetailTab.Overview)"
+                    aria-controls="host-overview-panel"
+                    tabindex="@(SelectedDetailTab == DetailTab.Overview ? "0" : "-1")"
+                    @onkeydown="HandleDetailTabKeyDown"
+                    class="nav-link @(SelectedDetailTab == DetailTab.Overview ? "active" : "")"
+                    @onclick="() => SetDetailTab(DetailTab.Overview)">@Language.T("개요", "Overview")</button>
         </li>
-        <li class="nav-item">
-            <button class="nav-link @(SelectedDetailTab == DetailTab.SlowQueries ? "active" : "")" @onclick="() => SetDetailTab(DetailTab.SlowQueries)">@Language.T("느린 쿼리", "Slow queries")</button>
+        <li class="nav-item" role="presentation">
+            <button @ref="_slowQueriesTabRef"
+                    id="host-slow-queries-tab"
+                    type="button"
+                    role="tab"
+                    aria-selected="@(SelectedDetailTab == DetailTab.SlowQueries)"
+                    aria-controls="host-slow-queries-panel"
+                    tabindex="@(SelectedDetailTab == DetailTab.SlowQueries ? "0" : "-1")"
+                    @onkeydown="HandleDetailTabKeyDown"
+                    class="nav-link @(SelectedDetailTab == DetailTab.SlowQueries ? "active" : "")"
+                    @onclick="() => SetDetailTab(DetailTab.SlowQueries)">@Language.T("느린 쿼리", "Slow queries")</button>
         </li>
     </ul>
-
-    @if (SelectedDetailTab == DetailTab.SlowQueries)
-    {
+    <div id="host-slow-queries-panel" role="tabpanel" aria-labelledby="host-slow-queries-tab" tabindex="0" hidden="@(SelectedDetailTab != DetailTab.SlowQueries)">
         <SqlQueryDiagnostics HostName="@info.Hostname"
                              SlowQueries="SlowQueries"
                              BlockingQueries="BlockingQueries"
@@ -462,9 +478,8 @@ else if (SelectedHost is not null)
                              LoadSlowQueries="LoadSlowQueries"
                              LoadBlockingQueries="LoadBlockingQueries"
                              LoadTopIoQueries="LoadTopIoQueries" />
-    }
-    else
-    {
+    </div>
+    <div id="host-overview-panel" role="tabpanel" aria-labelledby="host-overview-tab" tabindex="0" hidden="@(SelectedDetailTab != DetailTab.Overview)">
         <div class="card mb-3">
             <div class="card-header"><strong>@info.Hostname</strong> @Language.T("서버 상태", "Server status")</div>
             <div class="card-body">
@@ -634,7 +649,8 @@ else if (SelectedHost is not null)
                 </div>
             </div>
         </div>
-    }
+    </div>
+
 }
 else
 {

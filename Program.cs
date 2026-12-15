@@ -76,6 +76,14 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
             AutoReplenishment = true
         }));
+    options.AddPolicy("ollama", _ => RateLimitPartition.GetConcurrencyLimiter(
+        "ollama",
+        _ => new ConcurrencyLimiterOptions
+        {
+            PermitLimit = 2,
+            QueueLimit = 4,
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+        }));
 });
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>

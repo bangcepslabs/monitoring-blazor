@@ -37,7 +37,8 @@ public static class OllamaAnalysisEndpointExtensions
                 await store.SaveAsync(entry, ct);
             }
             return Results.Ok(new { response });
-        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.DefaultMaxBytes));
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.DefaultMaxBytes))
+            .RequireRateLimiting("ollama");
 
         app.MapPost("/api/ollama/analyze-async", async (HttpRequest request, OllamaAnalysisQueue queue, CancellationToken ct) =>
         {
@@ -105,7 +106,8 @@ public static class OllamaAnalysisEndpointExtensions
                     await stream.FlushAsync(ct);
                 }
             }, "text/plain; charset=utf-8");
-        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.DefaultMaxBytes));
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.DefaultMaxBytes))
+            .RequireRateLimiting("ollama");
 
         app.MapGet("/api/ollama/latest", (OllamaAnalysisStore store) =>
         {

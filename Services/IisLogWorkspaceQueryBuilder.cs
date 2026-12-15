@@ -5,6 +5,23 @@ namespace Monitoring.Blazor.Services;
 
 internal static class IisLogWorkspaceQueryBuilder
 {
+    internal static string AddNonStaticAssetPredicate(SqliteCommand command)
+    {
+        var pathExpression = GetNormalizedUriPathSql();
+        var predicates = new List<string>(LogAnalysisPresentationService.StaticAssetExtensions.Count);
+        for (var index = 0; index < LogAnalysisPresentationService.StaticAssetExtensions.Count; index++)
+        {
+            var parameterName = $"$staticAsset{index}";
+            command.Parameters.AddWithValue(parameterName, $"%{LogAnalysisPresentationService.StaticAssetExtensions[index]}");
+            predicates.Add($"lower({pathExpression}) NOT LIKE lower({parameterName})");
+        }
+
+        return string.Join(" AND ", predicates);
+    }
+
+    internal static string GetNormalizedUriPathSql() =>
+        "CASE WHEN instr(Uri, '?') > 0 AND (instr(Uri, '#') = 0 OR instr(Uri, '?') < instr(Uri, '#')) THEN substr(Uri, 1, instr(Uri, '?') - 1) WHEN instr(Uri, '#') > 0 THEN substr(Uri, 1, instr(Uri, '#') - 1) ELSE Uri END";
+
     internal static (string Where, List<SqliteParameter> Parameters) BuildWhere(IisLogFilterCriteria criteria)
     {
         var clauses = new List<string>();

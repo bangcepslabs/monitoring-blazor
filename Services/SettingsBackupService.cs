@@ -34,21 +34,25 @@ public sealed class SettingsBackupService(
 
     public void Restore(SettingsBackupPayload payload)
     {
+        if (!SettingsBackupPayloadValidator.HasAllSections(payload))
+        {
+            throw new ArgumentException("The backup payload is missing one or more required sections.", nameof(payload));
+        }
+
         var currentEmail = emailSettingsRepository.Load(configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings());
         var currentNotifications = notificationSettingsRepository.Load(configuration.GetSection("Monitoring:Notifications").Get<NotificationSettings>() ?? new NotificationSettings());
         var currentSqlTargets = sqlTargetSettingsRepository.LoadAll();
 
-        alertSettingsRepository.Save(payload.Alerts ?? new AlertSettings());
-        emailSettingsRepository.Save(SettingsBackupSecretPolicy.PreserveLocalSecrets(payload.Email ?? new EmailSettings(), currentEmail));
-        notificationSettingsRepository.Save(SettingsBackupSecretPolicy.PreserveLocalSecrets(payload.Notifications ?? new NotificationSettings(), currentNotifications));
-        runtimeSettingsRepository.SaveLogAnalysis(payload.LogAnalysis ?? new LogAnalysisRuntimeSettings());
-        securitySettingsRepository.Save(payload.Security ?? new SecuritySettings());
+        alertSettingsRepository.Save(payload.Alerts);
+        emailSettingsRepository.Save(SettingsBackupSecretPolicy.PreserveLocalSecrets(payload.Email, currentEmail));
+        notificationSettingsRepository.Save(SettingsBackupSecretPolicy.PreserveLocalSecrets(payload.Notifications, currentNotifications));
+        runtimeSettingsRepository.SaveLogAnalysis(payload.LogAnalysis);
+        securitySettingsRepository.Save(payload.Security);
 
         sqlTargetSettingsRepository.ReplaceAll(SettingsBackupSecretPolicy.PreserveLocalSecrets(
-            payload.SqlTargets ?? new Dictionary<string, SqlTargetSettings>(StringComparer.OrdinalIgnoreCase),
+            payload.SqlTargets,
             currentSqlTargets));
 
-        serverCatalogRepository.ReplaceAll(
-            payload.ServerCatalog ?? new Dictionary<string, ServerMetadata>(StringComparer.OrdinalIgnoreCase));
+        serverCatalogRepository.ReplaceAll(payload.ServerCatalog);
     }
 }

@@ -27,7 +27,7 @@ public static class SettingsBackupEndpointExtensions
             AuditLogService auditLogService) =>
         {
             var payload = await request.ReadJsonOrNullAsync<SettingsBackupPayload>();
-            if (payload is null)
+            if (payload is null || !SettingsBackupPayloadValidator.HasAllSections(payload))
             {
                 return Results.BadRequest("Invalid backup payload.");
             }

@@ -322,4 +322,5 @@
 - Docker 앱 컨테이너의 root filesystem을 읽기 전용으로 설정하고 `/tmp`만 임시 쓰기 공간으로 제공했습니다. 앱 컨테이너에서 Linux capabilities를 모두 빼고 privilege escalation을 차단합니다. 애플리케이션 데이터는 기존 `/data` 볼륨에 계속 기록합니다.
 - `.dockerignore`를 추가해 로컬 `.env`·비공개/개발 설정·`docker-data`·테스트·빌드 산출물과 저장소 이력을 Docker 빌드 컨텍스트에서 제외했습니다. 로컬 `alert-settings.json`도 이미지에서 제외하고, 설정 저장소가 `Monitoring:DataDirectory` 아래 `/data` 볼륨에 저장하도록 경로를 통일했습니다.
 - 현재 로컬 `appsettings.json`에는 비밀이 아닌 기본값 외에 실제 Dooray API 토큰도 들어 있어 파일 전체를 Docker context에서 제외했습니다. 이미지에는 저장소의 깨끗한 기본 설정에서 비밀번호·토큰·Webhook·SQL target 값을 비운 `appsettings.Docker.json`만 `appsettings.json` 이름으로 복사하도록 바꿨습니다. 사용자 로컬 설정은 이미지에 들어가지 않습니다.
+- Production 환경에서 로드되는 `appsettings.Production.json`도 Docker context에서 제외했습니다. Docker 전용 기본 설정과 Compose 환경변수만 런타임 설정에 사용해 호스트별 SQL target·향후 추가될 비밀값이 이미지에 묻어들지 않도록 했습니다.
 - 로컬 개발의 두 launch profile이 모든 네트워크 인터페이스(`0.0.0.0`)에 웹앱을 공개하던 설정을 loopback(`127.0.0.1`)으로 좁혔습니다. README의 기본 접속 주소와 일치시키고 같은 네트워크의 다른 장치에서 개발 앱에 접근할 수 있던 노출을 줄였습니다.

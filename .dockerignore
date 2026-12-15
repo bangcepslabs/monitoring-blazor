@@ -21,6 +21,7 @@ docker-compose*.yml
 .env.*
 !.env.example
 appsettings.Development.json
+appsettings.Production.json
 appsettings.json
 appsettings.local.json
 appsettings.private.json

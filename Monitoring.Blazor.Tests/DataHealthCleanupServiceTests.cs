@@ -31,7 +31,7 @@ public sealed class DataHealthCleanupServiceTests
                 new LogIpDailyStatEntity { ServerName = "recent", Ip = "192.0.2.2", LogDate = DateOnly.FromDateTime(now.AddDays(-364)) });
             db.AlertSuppressions.AddRange(
                 new AlertSuppressionEntity { Hostname = "expired", Metric = "cpu", UntilUtc = now.AddSeconds(-1) },
-                new AlertSuppressionEntity { Hostname = "active", Metric = "cpu", UntilUtc = now.AddSeconds(1) });
+                new AlertSuppressionEntity { Hostname = "active", Metric = "cpu", UntilUtc = now.AddDays(1) });
             await db.SaveChangesAsync();
         }
 

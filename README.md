@@ -44,7 +44,7 @@ Health endpoints:
 
 필수 설정:
 - `ConnectionStrings:MonitoringDb` — 배포에서는 `ConnectionStrings__MonitoringDb` 환경 변수나 플랫폼 Secret으로 주입합니다.
-- `Monitoring:PublicBaseUrl` — 이메일 확인·비밀번호 재설정 링크에 사용할 고정 공개 origin입니다. 예: `https://ops.example.com` 또는 환경 변수 `Monitoring__PublicBaseUrl`. Development에서는 생략 시 요청 origin을 사용하지만, 그 외 환경에서는 반드시 설정해야 합니다. 운영 설정이 누락되면 요청 Host를 사용하지 않고 이메일 링크 생성을 거절합니다. origin만 입력하고 경로, query, fragment는 넣지 않습니다.
+- `Monitoring:PublicBaseUrl` — 이메일 확인·비밀번호 재설정 링크에 사용할 고정 공개 origin입니다. 예: `https://ops.example.com` 또는 환경 변수 `Monitoring__PublicBaseUrl`. Development에서는 생략 시 요청 origin을 사용하고 HTTP도 허용하지만, 그 외 환경에서는 HTTPS origin을 반드시 설정해야 합니다. 운영 설정이 누락되거나 HTTP이면 요청 Host로 fallback하지 않고 이메일 링크 생성을 거절합니다. origin만 입력하고 경로, query, fragment는 넣지 않습니다.
 - `Monitoring:TargetAddress` — 호스트 상태 확인용 GET 대상입니다. Development에서는 외부 요청을 기본 생략하며, 꼭 필요하면 `Monitoring__AllowExternalTargetProbeInDevelopment=true`로 허용합니다. Production 등 다른 환경의 주기 확인은 유지됩니다.
 
 Production 설정 파일에는 연결 문자열을 두지 않습니다. 값이 주입되지 않으면 앱은 DB 기능 없이 실행되며 `/health/ready`가 HTTP 503을 반환합니다.

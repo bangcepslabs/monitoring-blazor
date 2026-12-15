@@ -42,14 +42,14 @@ internal static class PublicUrlBuilder
         }
 
         if (!Uri.TryCreate(configuredValue, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || (uri.Scheme != Uri.UriSchemeHttps && !(environment.IsDevelopment() && uri.Scheme == Uri.UriSchemeHttp))
             || string.IsNullOrWhiteSpace(uri.Host)
             || !string.IsNullOrEmpty(uri.UserInfo)
             || uri.AbsolutePath != "/"
             || !string.IsNullOrEmpty(uri.Query)
             || !string.IsNullOrEmpty(uri.Fragment))
         {
-            throw new InvalidOperationException("Monitoring:PublicBaseUrl must be an absolute HTTP(S) origin without a path, query, or fragment.");
+            throw new InvalidOperationException("Monitoring:PublicBaseUrl must be an absolute HTTPS origin outside Development (HTTP is allowed only in Development), without a path, query, or fragment.");
         }
 
         return uri.GetLeftPart(UriPartial.Authority).TrimEnd('/');

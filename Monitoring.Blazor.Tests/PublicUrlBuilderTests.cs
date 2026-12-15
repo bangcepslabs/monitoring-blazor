@@ -59,6 +59,41 @@ public sealed class PublicUrlBuilderTests
         Assert.Contains("Monitoring:PublicBaseUrl", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void BuildAbsoluteUrl_RejectsHttpPublicOriginOutsideDevelopment()
+    {
+        var context = new DefaultHttpContext();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:PublicBaseUrl"] = "http://ops.example.com"
+            })
+            .Build();
+        var environment = CreateEnvironment(Environments.Production);
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration, environment));
+
+        Assert.Contains("HTTPS origin", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildAbsoluteUrl_AllowsHttpPublicOriginInDevelopment()
+    {
+        var context = new DefaultHttpContext();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:PublicBaseUrl"] = "http://localhost:5099"
+            })
+            .Build();
+        var environment = CreateEnvironment(Environments.Development);
+
+        var url = PublicUrlBuilder.BuildAbsoluteUrl(context, "/verify-email", configuration, environment);
+
+        Assert.Equal("http://localhost:5099/verify-email", url);
+    }
+
     [Theory]
     [InlineData(" ")]
     [InlineData("\t")]

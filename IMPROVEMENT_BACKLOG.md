@@ -71,6 +71,7 @@
 
 - 이메일 확인과 비밀번호 재설정 URL을 요청의 `Host` 헤더로 만들던 경로가 있었으며, 기본 `AllowedHosts`는 `*`입니다. 악의적인 Host 헤더가 이메일 링크에 반영될 수 있습니다.
 - 진행: `Monitoring:PublicBaseUrl`이 설정되면 이메일 확인과 비밀번호 재설정 링크 생성에 모두 우선 사용합니다. 잘못된 scheme·자격 증명·경로·query·fragment·공백은 거절하며, Development 외 환경에서 설정이 빠지면 요청 Host로 fallback하지 않습니다. 이메일 확인 URL은 회원 생성 전에 검증합니다. 회귀 테스트 11개로 고정 origin 우선·개발 fallback·운영 fail-closed·잘못된 설정 거절과 운영에서 origin이 없을 때 재설정 요청·outbox가 저장되지 않는 동작을 확인했습니다.
+- 진행: Development 외 환경에서는 `Monitoring:PublicBaseUrl`에 HTTPS만 허용해 비밀번호 재설정·이메일 확인 토큰이 HTTP 링크로 발송되지 않도록 했습니다. Development의 localhost HTTP 사용은 유지하고 운영 HTTP 거절·개발 HTTP 허용 회귀 테스트를 추가했습니다.
 - 남음: 배포 환경에 `Monitoring__PublicBaseUrl`의 실제 공개 origin을 설정하고 이메일 흐름을 운영 구성에서 확인해야 합니다.
 
 ### P1 — 개발 환경의 외부 상태 확인 요청

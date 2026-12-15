@@ -58,6 +58,26 @@
     gap: 1rem;
 }
 
+.settings-fields {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.settings-loading {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    color: var(--text-secondary);
+    background: var(--bg-elevated);
+}
+
 .settings-tabs {
     display: flex;
     flex-wrap: wrap;

@@ -13,6 +13,7 @@ public partial class SettingsPanel
     private bool IsOpen { get; set; }
     private bool IsSaving { get; set; }
     private bool SettingsLoaded { get; set; }
+    private bool IsLoadingSettings { get; set; }
     private bool IsCheckingOllama { get; set; }
     private bool OllamaConnectionSucceeded { get; set; }
     private string? OllamaConnectionMessage { get; set; }
@@ -292,11 +293,22 @@ public partial class SettingsPanel
 
     private async Task ReloadAsync()
     {
+        if (IsLoadingSettings || IsSaving)
+        {
+            return;
+        }
+
         await LoadAsync();
     }
 
     private async Task LoadAsync()
     {
+        if (IsLoadingSettings)
+        {
+            return;
+        }
+
+        IsLoadingSettings = true;
         SettingsLoaded = false;
         try
         {
@@ -334,8 +346,11 @@ public partial class SettingsPanel
         {
             SetStatusFailure(ex, SettingsPanelOperation.LoadSettings);
         }
-
-        await InvokeAsync(StateHasChanged);
+        finally
+        {
+            IsLoadingSettings = false;
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     private async Task SaveAsync()

@@ -14,13 +14,21 @@
                 <h2 id="settings-title">@Language.T("설정", "Settings")</h2>
             </div>
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="ReloadAsync" disabled="@IsSaving">@Language.T("다시 불러오기", "Reload")</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="ReloadAsync" disabled="@(IsSaving || IsLoadingSettings)">@Language.T("다시 불러오기", "Reload")</button>
                 <button type="button" class="btn btn-primary btn-sm" @onclick="SaveAsync" disabled="@(IsSaving || !SettingsLoaded)">@Language.T("저장", "Save")</button>
                 <button type="button" class="settings-close" aria-label="@Language.T("뒤로", "Back")" @onclick="CloseAsync">X</button>
             </div>
         </div>
 
         <div class="settings-body">
+            @if (IsLoadingSettings)
+            {
+                <div class="settings-loading" role="status" aria-live="polite">
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    @Language.T("설정을 불러오는 중입니다.", "Loading settings…")
+                </div>
+            }
+            <fieldset class="settings-fields" disabled="@(!SettingsLoaded || IsSaving)">
             <div class="settings-tabs" role="group" aria-label="@Language.T("설정 항목", "Settings categories")">
                 <button type="button" class="@BasicTabButtonClass" aria-pressed="@(ActiveSettingsTab == "basic")" @onclick="ShowBasicTab">@Language.T("기본", "Basic")</button>
                 <button type="button" class="@CollectionTabButtonClass" aria-pressed="@(ActiveSettingsTab == "collection")" @onclick="ShowCollectionTab">@Language.T("로그 파이프라인", "Log Pipeline")</button>
@@ -409,6 +417,7 @@
                 </div>
             }
 
+            </fieldset>
             @if (!string.IsNullOrWhiteSpace(StatusMessage))
             {
                 <div class="alert @(StatusMessageIsError ? "alert-danger" : "alert-secondary") mb-0" role="@(StatusMessageIsError ? "alert" : "status")" aria-live="@(StatusMessageIsError ? "assertive" : "polite")" aria-atomic="true">@Language.Localize(StatusMessage)</div>
@@ -416,7 +425,7 @@
         </div>
 
         <div class="settings-footer">
-            <button class="btn btn-outline-secondary" @onclick="ReloadAsync" disabled="@IsSaving">@Language.T("다시 불러오기", "Reload")</button>
+            <button class="btn btn-outline-secondary" @onclick="ReloadAsync" disabled="@(IsSaving || IsLoadingSettings)">@Language.T("다시 불러오기", "Reload")</button>
             <button class="btn btn-primary" @onclick="SaveAsync" disabled="@(IsSaving || !SettingsLoaded)">@Language.T("저장", "Save")</button>
         </div>
     </section>

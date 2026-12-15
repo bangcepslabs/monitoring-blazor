@@ -35,6 +35,10 @@ public sealed class SettingsBackupArchiveService(
                 new FileInfo(path).Length,
                 "settings");
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Failed to create settings backup archive.");

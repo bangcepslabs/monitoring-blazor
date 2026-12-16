@@ -102,6 +102,28 @@ public sealed class LogAutoServiceLoggingTests
         Assert.True(File.Exists(Path.Combine(fixture.OutputFolder, "log-export-state.json")));
     }
 
+    [Fact]
+    public async Task ExportLogs_ConcurrentRunsExportAndAnalyzeOnlyOnce()
+    {
+        var handler = new WaitingHttpMessageHandler();
+        await using var fixture = await ExportFixture.CreateAsync(handler, autoAnalyze: true);
+
+        var firstRun = fixture.Service.RunOnceAsync(CancellationToken.None);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var concurrentRun = fixture.Service.RunOnceAsync(CancellationToken.None);
+
+        await Task.Delay(TimeSpan.FromMilliseconds(100));
+        var secondRunWaited = !concurrentRun.IsCompleted && handler.RequestCount == 1;
+        handler.ReleaseFirstRequest();
+
+        var results = await Task.WhenAll(firstRun, concurrentRun);
+
+        Assert.True(secondRunWaited);
+        Assert.Contains(results, result => result.StartsWith("Already exported for", StringComparison.Ordinal));
+        Assert.Contains(results, result => result.StartsWith("Exported", StringComparison.Ordinal));
+        Assert.Equal(1, handler.RequestCount);
+    }
+
     private sealed class ImportFixture(string rootPath, string logFolder, LogAutoImportService service, RecordingLogger<LogAutoImportService> logger) : IAsyncDisposable
     {
         public string RootPath { get; } = rootPath;
@@ -259,7 +281,11 @@ public sealed class LogAutoServiceLoggingTests
     {
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool RequestCancelled { get; private set; }
+        public int RequestCount => Volatile.Read(ref _requestCount);
         private int _requestCount;
+        private readonly TaskCompletionSource _releaseFirstRequest = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void ReleaseFirstRequest() => _releaseFirstRequest.TrySetResult();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -268,7 +294,7 @@ public sealed class LogAutoServiceLoggingTests
                 Started.TrySetResult();
                 try
                 {
-                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                    await _releaseFirstRequest.Task.WaitAsync(cancellationToken);
                 }
                 catch (OperationCanceledException)
                 {

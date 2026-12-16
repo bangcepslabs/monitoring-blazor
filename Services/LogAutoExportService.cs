@@ -11,8 +11,22 @@ public sealed class LogAutoExportService(
     OllamaAnalysisStore analysisStore)
 {
     private const string StateFileName = "log-export-state.json";
+    private readonly SemaphoreSlim _runGate = new(1, 1);
 
     public async Task<string> RunOnceAsync(CancellationToken ct)
+    {
+        await _runGate.WaitAsync(ct);
+        try
+        {
+            return await RunOnceCoreAsync(ct);
+        }
+        finally
+        {
+            _runGate.Release();
+        }
+    }
+
+    private async Task<string> RunOnceCoreAsync(CancellationToken ct)
     {
         var options = LoadLogExportSettings();
         if (!options.Enabled)

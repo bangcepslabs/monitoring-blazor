@@ -71,20 +71,22 @@ public sealed class AlertPersistenceService(
                 if (attempt == MaxAttempts)
                 {
                     logger.LogError(
-                        exception,
-                        "Alert {AlertId} persistence failed after {AttemptCount} attempts.",
+                        "Alert {AlertId} persistence failed after {AttemptCount} attempts ({ErrorType}, SQL error {SqlErrorNumber}).",
                         message.PersistenceId,
-                        MaxAttempts);
+                        MaxAttempts,
+                        exception.GetType().Name,
+                        SqlErrorDiagnostics.FindErrorNumber(exception));
                     healthState.MarkFailure("alert-persistence", exception);
                     return false;
                 }
 
                 logger.LogWarning(
-                    exception,
-                    "Alert {AlertId} persistence attempt {Attempt} of {MaxAttempts} failed; retrying.",
+                    "Alert {AlertId} persistence attempt {Attempt} of {MaxAttempts} failed ({ErrorType}, SQL error {SqlErrorNumber}); retrying.",
                     message.PersistenceId,
                     attempt,
-                    MaxAttempts);
+                    MaxAttempts,
+                    exception.GetType().Name,
+                    SqlErrorDiagnostics.FindErrorNumber(exception));
                 await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), ct);
             }
         }

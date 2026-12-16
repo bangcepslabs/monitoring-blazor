@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
@@ -74,13 +75,22 @@ public sealed class AlertPersistenceServiceTests
     {
         var factory = new TestDbContextFactory($"alert-fail-{Guid.NewGuid():N}", failuresBeforeSuccess: int.MaxValue);
         var health = new MonitoringHealthState();
-        var service = new AlertPersistenceService(factory, NullLogger<AlertPersistenceService>.Instance, health);
+        var logger = new RecordingLogger();
+        var service = new AlertPersistenceService(factory, logger, health);
 
         var persisted = await service.PersistAsync(CreateMessage(), CancellationToken.None);
 
         Assert.False(persisted);
         Assert.Equal(AlertPersistenceService.MaxAttempts, factory.CreateAttempts);
         Assert.NotNull(health.Get("alert-persistence").LastFailureUtc);
+        Assert.Equal(AlertPersistenceService.MaxAttempts, logger.Events.Count);
+        Assert.All(logger.Events, entry =>
+        {
+            Assert.Null(entry.Exception);
+            Assert.Contains(nameof(InvalidOperationException), entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("Synthetic database unavailability", entry.Message, StringComparison.Ordinal);
+        });
+        Assert.Contains("persistence failed", logger.Events[^1].Message, StringComparison.Ordinal);
     }
 
     private static AlertMessage CreateMessage() => new(
@@ -110,6 +120,25 @@ public sealed class AlertPersistenceServiceTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(CreateDbContext());
+        }
+    }
+
+    private sealed class RecordingLogger : ILogger<AlertPersistenceService>
+    {
+        public List<(string Message, Exception? Exception)> Events { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Events.Add((formatter(state, exception), exception));
         }
     }
 }

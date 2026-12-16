@@ -505,3 +505,5 @@
 - 관리자 변경 보고서는 DB 조회 실패가 초기 로드·새로고침·페이지 이동에서 처리되지 않아 페이지 예외로 이어지고, 필터 실패는 로그만 남겨 빈 결과와 구분되지 않았습니다. 조회 실패를 안전한 안내 배너와 예외 종류 로그로 처리하고 결과가 유효하지 않을 때 오래된 행을 지웁니다. 전체 Release 테스트 453/453, 솔루션 빌드 경고 0·오류 0, C# 서식 검사와 `git diff --check`를 통과했습니다.
 
 - Admin audit log DB query failures now render a safe inline alert, clear stale rows, and keep the page usable when browser-stored filters cannot be read. Release tests/build, format check, and diff check passed.
+
+- Admin user-list query failures now stay within the page, clear stale rows and counts, and show the existing generic safe feedback. This covers initial load, search, sort, pagination, and refresh failures without exposing database details.

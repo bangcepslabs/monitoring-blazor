@@ -62,6 +62,13 @@ public partial class AdminUsers : IDisposable
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
         }
+        catch (Exception exception)
+        {
+            _members.Clear();
+            _totalMemberCount = 0;
+            _currentMemberPage = 1;
+            SetExceptionError(exception, "member list query");
+        }
         finally
         {
             if (ReferenceEquals(_memberSearchCancellation, cancellation))

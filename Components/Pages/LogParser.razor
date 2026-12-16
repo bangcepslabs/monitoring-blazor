@@ -72,7 +72,7 @@
         </div>
         @if (!string.IsNullOrWhiteSpace(UploadMessage))
         {
-            <div class="alert alert-warning py-2 mb-3" role="alert">@Language.Localize(UploadMessage)</div>
+            <div class="alert alert-warning py-2 mb-3" role="alert" aria-atomic="true">@Language.Localize(UploadMessage)</div>
         }
         @if (SelectedFiles.Count > 0)
         {
@@ -80,7 +80,7 @@
         }
         @if (IsWorkspaceMode)
         {
-            <div class="alert alert-info py-2 mb-3" role="status">
+            <div class="alert alert-info py-2 mb-3" role="status" aria-live="polite" aria-atomic="true">
                 @Language.T(
                     $"전체 {TotalParsedRows:N0}행을 서버 임시 작업공간에 보관했습니다(24시간 후 자동 삭제). 표·필터·페이지·요약·CSV 내보내기와 AI 집계 분석은 전체 데이터 기준입니다.",
                     $"All {TotalParsedRows:N0} rows are stored in a temporary server-side workspace and deleted automatically after 24 hours. The table, filters, pagination, summaries, CSV export, and AI aggregate analysis use the full dataset.")

@@ -107,7 +107,10 @@ public sealed class ApiMetricsState
         var counter = pair.Value;
         var requests = Interlocked.Read(ref counter.Requests);
         return new ApiMetricSnapshot(pair.Key, requests, Interlocked.Read(ref counter.Errors), requests == 0 ? 0 : (double)Interlocked.Read(ref counter.TotalMs) / requests);
-    }).OrderByDescending(x => x.Requests).ToList();
+    })
+        .OrderByDescending(x => x.Requests)
+        .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
+        .ToList();
 
     private static string NormalizePath(string? path)
     {

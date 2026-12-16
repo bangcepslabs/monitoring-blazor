@@ -39,6 +39,20 @@ public sealed class ApiMetricsStateTests
     }
 
     [Fact]
+    public void GetSnapshot_OrdersEqualRequestCountsByPath()
+    {
+        var metrics = new ApiMetricsState();
+
+        metrics.Record("/api/zeta", 200, 1);
+        metrics.Record("/api/Alpha", 200, 1);
+        metrics.Record("/api/beta", 200, 1);
+
+        Assert.Equal(
+            ["/api/Alpha", "/api/beta", "/api/zeta"],
+            metrics.GetSnapshot().Select(snapshot => snapshot.Path));
+    }
+
+    [Fact]
     public void Record_LimitsUniquePathsAndPreservesAllRequestCounts()
     {
         var metrics = new ApiMetricsState();

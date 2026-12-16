@@ -4,7 +4,10 @@ import test from 'node:test';
 
 const markup = await readFile(new URL('../../Components/Pages/Home.razor', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../../Components/Pages/Home.razor.css', import.meta.url), 'utf8');
-const codeBehind = await readFile(new URL('../../Components/Pages/Home.razor.cs', import.meta.url), 'utf8');
+const codeBehind = (await Promise.all([
+  readFile(new URL('../../Components/Pages/Home.razor.cs', import.meta.url), 'utf8'),
+  readFile(new URL('../../Components/Pages/Home.ClientUi.cs', import.meta.url), 'utf8')
+])).join('\n');
 
 test('alert rules panel uses a persistent native dialog controlled by its trigger', () => {
   assert.match(markup, /<dialog[^>]*class="alert-modal"[^>]*aria-labelledby="alert-rules-title"[^>]*@ref="_alertDialog"/);

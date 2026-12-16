@@ -9,7 +9,8 @@ test('settings panel announces success and failure feedback with the correct urg
   assert.match(markup, /role="@\(StatusMessageIsError \? "alert" : "status"\)"/);
   assert.match(markup, /aria-live="@\(StatusMessageIsError \? "assertive" : "polite"\)"/);
   assert.match(markup, /StatusMessageIsError \? "alert-danger" : "alert-secondary"/);
-  assert.match(codeBehind, /SetStatusMessage\(Language\.T\("설정을 저장했습니다\.", "Settings saved\."\)\)/);
+  assert.match(codeBehind, /var statusMessage = failedSettings\.Count == 0\s+\? Language\.T\("[^"]*", "Settings saved\."\)/);
+  assert.match(codeBehind, /SetStatusMessage\(statusMessage, isError: failedSettings\.Count > 0\)/);
   assert.match(codeBehind, /SetStatusFailure\(ex, SettingsPanelOperation\.SaveSettings\)/);
   assert.match(codeBehind, /private void SetStatusMessage\(string\? message, bool isError = false\)/);
   assert.match(codeBehind, /private void SetStatusFailure\(Exception exception, SettingsPanelOperation operation\)/);

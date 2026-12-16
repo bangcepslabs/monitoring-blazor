@@ -36,6 +36,7 @@ test('Blazor error dismissal uses a keyboard-operable native button', () => {
 
 test('sidebar toggle exposes the state of its persistent sidebar target', () => {
   assert.match(layout, /id="sidebar"/);
-  assert.match(layout, /class="sidebar-toggle"[^>]*aria-expanded="@\(!SidebarCollapsed\)" aria-controls="sidebar"/);
+  assert.match(layout, /class="sidebar-toggle desktop-sidebar-toggle"[^>]*aria-expanded="@\(!SidebarCollapsed\)" aria-controls="sidebar"/);
+  assert.match(layout, /class="sidebar-toggle mobile-sidebar-toggle"[^>]*aria-expanded="@MobileSidebarOpen" aria-controls="sidebar"/);
   assert.match(layout, /bi-layout-sidebar-inset[^>]*aria-hidden="true"/);
 });

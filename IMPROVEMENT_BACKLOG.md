@@ -519,3 +519,5 @@
 - Data Health now clears table sizes, API metrics, and stale-host values after a failed storage query so stale measurements are not presented as current.
 
 - Added a regression test that seeds stale Data Health state, forces the storage query to fail, and verifies the page clears every stale metric while showing an error and ending its loading state.
+
+- Added an administrator user-query regression test using a failing database factory. It verifies the real LoadMembersAsync boundary clears stale rows, resets counts, and returns only generic feedback; this also caught and corrected a misplaced initial error handler.

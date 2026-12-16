@@ -123,6 +123,7 @@
 - 진행: IP별 조회 결과를 공유 `IMemoryCache`에 무제한 보관하던 경로를 10,000개 상한 LRU 캐시로 교체했습니다. 만료 정책은 유지하며 오래 사용하지 않은 항목부터 교체합니다. provider 응답 본문은 스트리밍 중 16 KiB에서 제한하고 문자열 필드는 최대 256자로 정리해 각 캐시 항목 크기도 제한합니다. 용량 초과 교체, 만료 제거, 초과 응답 거절, 필드 상한 회귀 테스트를 추가했습니다.
 - 남음: 현재 무료 endpoint는 비상업 용도만 허용하고 HTTP만 제공한다는 점을 공식 문서에서 확인했습니다. 운영 환경이 업무·상업용인지와 IP를 외부 provider로 보내도 되는지 사용자 결정이 필요합니다. 선택지는 유료 HTTPS provider, 라이선스가 확인된 로컬 GeoIP DB, 외부 조회 비활성화입니다.
 - 공식 문서 재확인(2026-12-15): [ip-api 이용 약관](https://ip-api.com/docs/legal)은 무료 API를 비상업 용도·비상업 환경으로 제한하고, [JSON API 문서](https://ip-api.com/docs/api:json)는 무료 endpoint가 HTTP만 제공하며 HTTPS는 Pro에서 가능하다고 명시합니다. 현재 `IpApiService`는 실제 조회 IP를 HTTP URL 경로로 전송합니다.
+- 공식 문서 재확인(2026-12-16): 무료 API가 여전히 비상업 용도로 제한되고 HTTPS가 제공되지 않으며 분당 45회 제한과 `X-Rl`/`X-Ttl` 준수를 요구합니다. provider는 API 호출자의 네트워크 IP를 메모리에 최대 1분 보관하고, 요청에 포함된 다른 정보는 응답 후 폐기한다고 명시합니다. 현 앱은 조회 대상 IP를 HTTP URL에 포함하므로 운영 환경의 용도와 제3자 전송 허용 여부를 정하기 전에는 provider 선택을 바꾸지 않습니다.
 - 근거: [ip-api JSON endpoint limits and HTTPS](https://ip-api.com/docs/api:json), [ip-api terms of service](https://ip-api.com/docs/legal)
 
 ### P1 — 이메일 링크의 신뢰할 수 있는 공개 origin

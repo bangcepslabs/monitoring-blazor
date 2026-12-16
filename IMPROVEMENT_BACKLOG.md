@@ -260,6 +260,7 @@
 - 2026-12-11 재검사에서도 취약 패키지는 없었습니다. NuGet이 제시한 운영 패키지 업데이트는 EF Core 11.0.1뿐이며 프로젝트 대상은 .NET 10이므로 적용하지 않았습니다.
 - 2026-12-12 재검사에서 운영 앱·일반 테스트·SQL Server 테스트 프로젝트 모두 취약 패키지 0건을 확인했습니다. outdated 검사에서는 EF Core, SQL Server·SQLite provider, SQLite 테스트 provider의 최신 버전이 11.0.1로 표시됐으며, 현재 프로젝트가 `net10.0`이므로 major 버전은 올리지 않았습니다.
 - 2026-12-15 재검사에서도 앱·일반 테스트·SQL Server 테스트 프로젝트의 취약 패키지는 0건입니다. 전체 outdated 결과는 .NET 11용 EF Core 및 SQL Server·SQLite provider 업데이트 등이지만, 앱·AppHost·테스트 프로젝트의 `--highest-patch` 검사는 업데이트가 없다고 확인해 .NET 10과 호환되는 패치 업데이트는 남아 있지 않습니다. 주요 버전 업데이트는 `net10.0`과 호환되지 않아 적용하지 않았습니다.
+- 2026-12-16 재검사에서 솔루션 내 앱·테스트·AppHost의 취약 패키지는 0건이고, `--highest-patch` 기준 적용 가능한 패치 업데이트도 없음을 확인했습니다. NuGet의 11.0.1 표시는 .NET 10 프로젝트에 적용하지 않았습니다.
 - 테스트 도구 `Microsoft.NET.Test.Sdk` 18.13.0과 `xunit.runner.visualstudio` 4.0.2를 적용했습니다. 일반 Release 테스트 230/230, SQL Server 통합 테스트 3/3 통과를 확인했습니다.
 - 2026-12-16 재검사에서 운영 앱·일반 테스트·AppHost·SQL Server 테스트 프로젝트의 취약 패키지는 모두 0건이고, 각 프로젝트의 .NET 10 호환 최고 패치 검사에서도 업데이트가 없음을 확인했습니다.
 
@@ -269,6 +270,7 @@
 
 ## 최근 반영
 
+- CI에서 checkout, setup-node, setup-dotnet, upload-artifact를 검증된 공식 릴리스의 전체 commit SHA로 고정하고, 체크아웃 뒤 저장소 쓰기 단계가 없는 두 job은 checkout token 자격 증명을 남기지 않도록 했습니다. YAML 파싱, action 참조 7개의 40자리 SHA 및 `git diff --check`를 확인했습니다. GitHub Actions 원격 실행은 아직 확인하지 않았습니다.
 - `SystemInfoCollector`의 CPU·메모리·네트워크 수집 및 운영체제별 처리를 각각 partial 파일로 분리했습니다. 핵심 메서드 본문은 추출 전과 byte 단위로 일치하며, Release 빌드 경고·오류 0개와 전체 .NET 테스트 466/466을 통과했습니다.
 - `Home.razor.cs`의 호스트·차트 이동, 대화상자, 차트 기간 선택 코드를 각각 partial 파일로 분리하고 SQL 접근 패널 바인딩은 `Home.Sql.cs`로 옮겼습니다. 동작은 유지했으며 Release 빌드(경고·오류 0), .NET 테스트 466/466, JavaScript 테스트 50/50을 통과했습니다.
 - `IisLogWorkspaceStore`에서 필터 기반 증거·트래픽 요약, 행 집계 batch 조회와 CSV 스트리밍 내보내기를 `IisLogWorkspaceStore.Queries.cs` partial로 분리했습니다. 쿼리·한도·취소 동작은 유지했으며 Release 빌드 경고·오류 0개를 확인했습니다.

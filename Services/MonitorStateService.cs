@@ -97,11 +97,11 @@ public sealed class MonitorStateService
     {
         var now = _utcNow();
         bool expiredHostsRemoved;
-        HostState[] hosts;
+        HostState[] snapshot;
         lock (_gate)
         {
             expiredHostsRemoved = RemoveExpiredHostsIfDue(now);
-            hosts = _hosts.Values.ToArray();
+            snapshot = _hosts.Values.ToArray();
         }
 
         if (expiredHostsRemoved)
@@ -109,17 +109,24 @@ public sealed class MonitorStateService
             Changed?.Invoke();
         }
 
-        var snapshot = hosts
-            .Select(item => new HostState
+        for (var index = 0; index < snapshot.Length; index++)
+        {
+            var host = snapshot[index];
+            snapshot[index] = new HostState
             {
-                Info = item.Info,
-                LastUpdatedUtc = item.LastUpdatedUtc,
-                IsOnline = (now - item.LastUpdatedUtc) < offlineThreshold
-            });
+                Info = host.Info,
+                LastUpdatedUtc = host.LastUpdatedUtc,
+                IsOnline = (now - host.LastUpdatedUtc) < offlineThreshold
+            };
+        }
 
-        return sortByHostname
-            ? snapshot.OrderBy(x => x.Info.Hostname, StringComparer.OrdinalIgnoreCase).ToList()
-            : snapshot.ToList();
+        if (sortByHostname)
+        {
+            Array.Sort(snapshot, static (left, right) =>
+                StringComparer.OrdinalIgnoreCase.Compare(left.Info.Hostname, right.Info.Hostname));
+        }
+
+        return snapshot;
     }
 
     private static bool IsPersistable(MonitoringInfo info)

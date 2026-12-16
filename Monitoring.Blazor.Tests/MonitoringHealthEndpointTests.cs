@@ -63,6 +63,22 @@ public sealed class MonitoringHealthEndpointTests
     }
 
     [Fact]
+    public async Task Ready_Returns503WhenSnapshotSpoolIsUnavailable()
+    {
+        await using var server = await ReadinessServer.StartAsync(
+            "Production",
+            "https://monitor.example.com",
+            emailLinksEnabled: false,
+            snapshotQueueFailed: true);
+
+        using var response = await server.Client.GetAsync("/health/ready");
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        AssertMinimalPublicReadiness(body.RootElement, "not_ready");
+    }
+
+    [Fact]
     public async Task Ready_DoesNotRequireOriginWhenEmailLinksAreDisabled()
     {
         await using var server = await ReadinessServer.StartAsync(
@@ -130,6 +146,23 @@ public sealed class MonitoringHealthEndpointTests
         Assert.False(body.RootElement.GetProperty("workers").GetProperty("snapshotPersistenceReady").GetBoolean());
     }
 
+    [Fact]
+    public async Task Ready_ReportsSnapshotSpoolFailureToAdministrator()
+    {
+        await using var server = await ReadinessServer.StartAsync(
+            "Production",
+            "https://monitor.example.com",
+            emailLinksEnabled: false,
+            administrator: true,
+            snapshotQueueFailed: true);
+
+        using var response = await server.Client.GetAsync("/health/ready");
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.False(body.RootElement.GetProperty("workers").GetProperty("snapshotQueueReady").GetBoolean());
+    }
+
     private static void AssertMinimalPublicReadiness(JsonElement body, string expectedStatus)
     {
         Assert.Equal(expectedStatus, body.GetProperty("status").GetString());
@@ -145,7 +178,8 @@ public sealed class MonitoringHealthEndpointTests
             string? publicBaseUrl,
             bool emailLinksEnabled,
             bool administrator = false,
-            bool snapshotPersistenceFailed = false)
+            bool snapshotPersistenceFailed = false,
+            bool snapshotQueueFailed = false)
         {
             var dataDirectory = Path.Combine(Path.GetTempPath(), $"opseye-health-{Guid.NewGuid():N}");
             Directory.CreateDirectory(dataDirectory);
@@ -168,7 +202,14 @@ public sealed class MonitoringHealthEndpointTests
             appBuilder.Services.AddSingleton<AlertSuppressor>();
             appBuilder.Services.AddSingleton<AlertSettingsRepository>();
             appBuilder.Services.AddSingleton<AlertEvaluator>();
-            appBuilder.Services.AddSingleton<MonitoringSnapshotQueue>();
+            var snapshotQueue = snapshotQueueFailed
+                ? MonitoringSnapshotQueueTestFactory.CreateFailing()
+                : MonitoringSnapshotQueueTestFactory.Create();
+            if (snapshotQueueFailed)
+            {
+                await snapshotQueue.EnqueueAsync(new Monitoring.Blazor.Models.MonitoringInfo { Hostname = "health-test" }, DateTime.UtcNow);
+            }
+            appBuilder.Services.AddSingleton(snapshotQueue);
             appBuilder.Services.AddSingleton<MonitorStateService>();
 
             var emailSettingsRepository = new EmailSettingsRepository(

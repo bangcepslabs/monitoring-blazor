@@ -60,6 +60,8 @@ internal sealed class InMemoryMonitoringSnapshotQueueStore : IMonitoringSnapshot
 
 internal sealed class FailingMonitoringSnapshotQueueStore : IMonitoringSnapshotQueueStore
 {
+    public bool ShouldFailWrites { get; set; } = true;
+
     public Task<MonitoringSnapshotQueueState> InitializeAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new MonitoringSnapshotQueueState(0, 0));
 
@@ -67,7 +69,9 @@ internal sealed class FailingMonitoringSnapshotQueueStore : IMonitoringSnapshotQ
         MonitoringSnapshotQueueItem item,
         int capacity,
         CancellationToken cancellationToken) =>
-        Task.FromException<MonitoringSnapshotQueueEnqueueResult>(new IOException("spool unavailable"));
+        ShouldFailWrites
+            ? Task.FromException<MonitoringSnapshotQueueEnqueueResult>(new IOException("spool unavailable"))
+            : Task.FromResult(new MonitoringSnapshotQueueEnqueueResult(1, 0));
 
     public Task<IReadOnlyList<MonitoringSnapshotQueueItem>> ReadBatchAsync(int maxCount, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<MonitoringSnapshotQueueItem>>([]);
@@ -81,4 +85,10 @@ internal static class MonitoringSnapshotQueueTestFactory
     public static MonitoringSnapshotQueue Create() => new(new InMemoryMonitoringSnapshotQueueStore());
 
     public static MonitoringSnapshotQueue CreateFailing() => new(new FailingMonitoringSnapshotQueueStore());
+
+    public static MonitoringSnapshotQueue CreateRecoverable(out FailingMonitoringSnapshotQueueStore store)
+    {
+        store = new FailingMonitoringSnapshotQueueStore();
+        return new MonitoringSnapshotQueue(store);
+    }
 }

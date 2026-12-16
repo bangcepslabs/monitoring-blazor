@@ -24,6 +24,7 @@ public sealed class MonitoringSnapshotQueue
     private readonly SemaphoreSlim _mutationGate = new(1, 1);
     private bool _initialized;
     private int _pendingCount;
+    private int _storageFailure;
     private long _droppedCount;
     private long _persistenceFailureCount;
 
@@ -55,6 +56,7 @@ public sealed class MonitoringSnapshotQueue
             var result = await _store.EnqueueAsync(item, BufferCapacity, cancellationToken);
             Interlocked.Exchange(ref _pendingCount, result.PendingCount);
             Interlocked.Add(ref _droppedCount, result.DroppedCount);
+            Interlocked.Exchange(ref _storageFailure, 0);
             _available.Writer.TryWrite(true);
             return true;
         }
@@ -65,6 +67,7 @@ public sealed class MonitoringSnapshotQueue
         catch (Exception exception)
         {
             Interlocked.Increment(ref _persistenceFailureCount);
+            Interlocked.Exchange(ref _storageFailure, 1);
             _logger.LogWarning("Could not queue a monitoring snapshot ({ErrorType}).", exception.GetType().Name);
             return false;
         }
@@ -130,6 +133,8 @@ public sealed class MonitoringSnapshotQueue
     public long DroppedCount => Interlocked.Read(ref _droppedCount);
 
     public long PersistenceFailureCount => Interlocked.Read(ref _persistenceFailureCount);
+
+    public bool IsReady => Volatile.Read(ref _storageFailure) == 0;
 
     public void RecordPersistenceFailure(int snapshotCount)
     {

@@ -112,6 +112,20 @@ public sealed class MonitoringSnapshotQueueTests
         }
     }
 
+    [Fact]
+    public async Task QueueReadiness_FailsOnSpoolWriteErrorAndRecoversAfterSuccessfulWrite()
+    {
+        var queue = MonitoringSnapshotQueueTestFactory.CreateRecoverable(out var store);
+        var info = new MonitoringInfo { Hostname = "node-1" };
+
+        Assert.False(await queue.EnqueueAsync(info, DateTime.UtcNow));
+        Assert.False(queue.IsReady);
+
+        store.ShouldFailWrites = false;
+        Assert.True(await queue.EnqueueAsync(info, DateTime.UtcNow));
+        Assert.True(queue.IsReady);
+    }
+
     private static MonitoringSnapshotQueueItem CreateItem(string hostname) => new(
         new MonitoringInfo { Hostname = hostname },
         DateTime.UtcNow,

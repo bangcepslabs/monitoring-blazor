@@ -18,6 +18,7 @@ public static class MonitoringHealthEndpointExtensions
             HttpContext context,
             IDbContextFactory<MonitoringDbContext> dbFactory,
             MonitorStateService monitorState,
+            MonitoringSnapshotQueue snapshotQueue,
             MonitoringHealthState healthState,
             DatabaseInitializationHealthState databaseInitializationHealth,
             IConfiguration configuration,
@@ -33,6 +34,7 @@ public static class MonitoringHealthEndpointExtensions
                 var hostCount = monitorState.GetSnapshot(TimeSpan.FromSeconds(15)).Count;
                 var serverMonitorReady = healthState.IsReady("server-monitor", TimeSpan.FromMinutes(1));
                 var snapshotPersistenceReady = !healthState.Get("snapshot-persistence").HasUnresolvedFailure;
+                var snapshotQueueReady = snapshotQueue.IsReady;
                 var agentKeyConfigured = !string.IsNullOrWhiteSpace(configuration["Monitoring:Ingest:ApiKey"]);
                 var emailFallbackSettings = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
                 var fallbackEmailLinksEnabled = emailFallbackSettings.Enabled &&
@@ -55,7 +57,7 @@ public static class MonitoringHealthEndpointExtensions
                 var emailLinksReady = emailSettingsReadable
                     ? !emailLinksEnabled || emailLinkOriginReady
                     : !fallbackEmailLinksEnabled;
-                var ready = databaseReady && databaseInitialized && serverMonitorReady && snapshotPersistenceReady && agentKeyConfigured && emailLinksReady;
+                var ready = databaseReady && databaseInitialized && serverMonitorReady && snapshotPersistenceReady && snapshotQueueReady && agentKeyConfigured && emailLinksReady;
                 if (!ready)
                 {
                     if (context.User.IsInRole("Admin") != true)
@@ -77,7 +79,7 @@ public static class MonitoringHealthEndpointExtensions
                         emailSettingsReadable,
                         emailLinkOriginReady,
                         hosts = hostCount,
-                        workers = new { serverMonitorReady, snapshotPersistenceReady }
+                        workers = new { serverMonitorReady, snapshotPersistenceReady, snapshotQueueReady }
                     }, statusCode: StatusCodes.Status503ServiceUnavailable);
                 }
 
@@ -100,7 +102,7 @@ public static class MonitoringHealthEndpointExtensions
                     emailSettingsReadable,
                     emailLinkOriginReady,
                     hosts = hostCount,
-                    workers = new { serverMonitorReady, snapshotPersistenceReady }
+                    workers = new { serverMonitorReady, snapshotPersistenceReady, snapshotQueueReady }
                 });
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

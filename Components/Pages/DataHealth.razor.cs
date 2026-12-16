@@ -67,6 +67,10 @@ public partial class DataHealth
         catch (Exception exception)
         {
             Logger.LogWarning("Data health metrics query failed ({ErrorType}).", exception.GetType().Name);
+            Tables = [];
+            ApiMetrics = [];
+            StaleHosts = [];
+            StaleHostCount = 0;
             LoadError = Language.T("저장 공간 정보를 불러오지 못했습니다.", "Could not load storage metrics.");
         }
         finally

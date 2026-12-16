@@ -515,3 +515,5 @@
 - Alert acknowledge, bulk acknowledge, and undo actions now show a safe inline failure message instead of allowing a database or audit operation error to escape the page; failures log only operation and exception type.
 
 - Registration now catches failures while checking bootstrap availability, logs only the exception type, and disables form submission until the database result is known so it never guesses whether to create the first administrator.
+
+- Data Health now clears table sizes, API metrics, and stale-host values after a failed storage query so stale measurements are not presented as current.

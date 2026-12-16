@@ -13,7 +13,7 @@
             <h1 class="h3 mb-1">@Language.T("연결 서비스 상태", "Dependency status")</h1>
             <p class="text-secondary mb-0">@Language.T("이 대시보드가 의존하는 서비스의 상태를 확인합니다.", "Check the services this dashboard depends on.")</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2" role="group" aria-label="@Language.T("페이지 작업", "Page actions")">
             <button class="btn btn-outline-secondary" @onclick="ReloadAsync" disabled="@_isLoading">
                 @if (_isLoading)
                 {

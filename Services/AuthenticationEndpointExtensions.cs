@@ -9,7 +9,7 @@ using Monitoring.Blazor.Models;
 
 namespace Monitoring.Blazor.Services;
 
-public static class AuthenticationEndpointExtensions
+public static partial class AuthenticationEndpointExtensions
 {
     private const string PendingTwoFactorMemberIdKey = "pending_2fa_member_id";
     private const string PendingTwoFactorRememberMeKey = "pending_2fa_remember_me";
@@ -20,12 +20,7 @@ public static class AuthenticationEndpointExtensions
 
     public static WebApplication MapAuthenticationEndpoints(this WebApplication app)
     {
-        app.MapPost("/auth/bootstrap", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
-        {
-            var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, environment, ct, bootstrapOnly: true);
-            return result;
-        }).WithMetadata(new RequireAntiforgeryTokenAttribute()).AllowAnonymous().RequireRateLimiting("auth")
-          .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
+        MapRegistrationEndpoints(app);
 
         app.MapPost("/auth/login", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberSessionService memberSessions, IDbContextFactory<MonitoringDbContext> dbFactory, SecuritySettingsRepository securitySettingsRepository, IConfiguration configuration, CancellationToken ct) =>
         {
@@ -131,13 +126,6 @@ public static class AuthenticationEndpointExtensions
             await WriteMemberAuditAsync(dbFactory, member.UserName, member.UserName, "two_factor", true, "verified", ct);
             return Results.Redirect(string.IsNullOrWhiteSpace(pendingReturnUrl) ? returnUrl : pendingReturnUrl);
         }).WithMetadata(new RequireAntiforgeryTokenAttribute()).AllowAnonymous().RequireRateLimiting("two-factor")
-          .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
-
-        app.MapPost("/auth/register", async (HttpRequest request, HttpContext context, MemberAuthService memberAuth, MemberAdministrationService memberAdministration, MemberAccountRecoveryService accountRecovery, IDbContextFactory<MonitoringDbContext> dbFactory, EmailSenderService emailSender, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
-        {
-            var result = await ProcessRegisterAsync(request, context, memberAuth, memberAdministration, accountRecovery, dbFactory, emailSender, configuration, environment, ct, bootstrapOnly: false);
-            return result;
-        }).WithMetadata(new RequireAntiforgeryTokenAttribute()).AllowAnonymous().RequireRateLimiting("auth")
           .WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.AuthenticationMaxBytes));
 
         app.MapPost("/auth/password-reset-request", async (

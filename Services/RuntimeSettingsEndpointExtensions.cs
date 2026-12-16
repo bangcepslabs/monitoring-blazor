@@ -145,6 +145,12 @@ public static class RuntimeSettingsEndpointExtensions
                 return Results.BadRequest("Invalid settings");
             }
 
+            var validationError = LogAnalysisSettingsLimits.GetValidationError(settings);
+            if (validationError is not null)
+            {
+                return Results.BadRequest(validationError);
+            }
+
             var before = repo.LoadLogAnalysis(new LogAnalysisRuntimeSettings());
             repo.SaveLogAnalysis(settings);
             await auditLogService.WriteChangeAsync(

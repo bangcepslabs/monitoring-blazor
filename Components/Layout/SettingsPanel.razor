@@ -231,30 +231,31 @@
                 <div class="settings-section" id="analysis-rules">
                     <div class="settings-section-title">@Language.T("로그 분석 규칙", "Log Analysis Rules")</div>
                     <div class="settings-section-help">@Language.T("IIS 로그 분석에 사용할 제외 IP 패턴과 탐지 토큰을 관리합니다. 한 줄에 하나씩 입력하세요.", "Manage excluded IP patterns and custom detection tokens used by the IIS log analyzer. Enter one item per line.")</div>
+                    <div class="form-text mb-2">@Language.T($"목록당 {LogAnalysisSettingsLimits.MaxTokensPerCategory}개, 항목당 {LogAnalysisSettingsLimits.MaxTokenLength}자까지 입력할 수 있습니다.", $"Up to {LogAnalysisSettingsLimits.MaxTokensPerCategory} entries per list and {LogAnalysisSettingsLimits.MaxTokenLength} characters per entry.")</div>
                     <div class="row g-2">
                         <div class="col-12 col-lg-6">
                             <label class="form-label" for="settings-excluded-ip-patterns">@Language.T("제외할 IP 패턴", "Excluded IP patterns")</label>
-                            <textarea id="settings-excluded-ip-patterns" class="form-control font-monospace" rows="5" @bind="ExcludedIpPatternsText" placeholder="121.131.195.*"></textarea>
+                            <textarea id="settings-excluded-ip-patterns" class="form-control font-monospace" rows="5" maxlength="@LogAnalysisSettingsLimits.MaxTextCharacters" @bind="ExcludedIpPatternsText" placeholder="121.131.195.*"></textarea>
                         </div>
                         <div class="col-12 col-lg-6">
                             <label class="form-label" for="settings-priority-url-tokens">@Language.T("우선 분석 URL 키워드", "Priority URL tokens")</label>
-                            <textarea id="settings-priority-url-tokens" class="form-control font-monospace" rows="5" @bind="PriorityUrlTokensText" placeholder="@("board\nsearch\ndownload")"></textarea>
+                            <textarea id="settings-priority-url-tokens" class="form-control font-monospace" rows="5" maxlength="@LogAnalysisSettingsLimits.MaxTextCharacters" @bind="PriorityUrlTokensText" placeholder="@("board\nsearch\ndownload")"></textarea>
                         </div>
                         <div class="col-12 col-lg-6">
                                     <label class="form-label" for="settings-admin-probe-tokens">@Language.T("관리자 경로 탐지 키워드", "Admin path probe tokens")</label>
-                            <textarea id="settings-admin-probe-tokens" class="form-control font-monospace" rows="6" @bind="AdminProbeTokensText" placeholder="@("admin\nmanager\nlogin")"></textarea>
+                            <textarea id="settings-admin-probe-tokens" class="form-control font-monospace" rows="6" maxlength="@LogAnalysisSettingsLimits.MaxTextCharacters" @bind="AdminProbeTokensText" placeholder="@("admin\nmanager\nlogin")"></textarea>
                         </div>
                         <div class="col-12 col-lg-6">
                                     <label class="form-label" for="settings-backup-probe-tokens">@Language.T("백업 파일 탐지 키워드", "Backup-file probe tokens")</label>
-                            <textarea id="settings-backup-probe-tokens" class="form-control font-monospace" rows="6" @bind="BackupProbeTokensText" placeholder="@("backup\nbak\nzip")"></textarea>
+                            <textarea id="settings-backup-probe-tokens" class="form-control font-monospace" rows="6" maxlength="@LogAnalysisSettingsLimits.MaxTextCharacters" @bind="BackupProbeTokensText" placeholder="@("backup\nbak\nzip")"></textarea>
                         </div>
                         <div class="col-12 col-lg-6">
                                     <label class="form-label" for="settings-config-probe-tokens">@Language.T("설정 파일 탐지 키워드", "Configuration-file probe tokens")</label>
-                            <textarea id="settings-config-probe-tokens" class="form-control font-monospace" rows="6" @bind="ConfigProbeTokensText" placeholder="@("web.config\nappsettings.json\n.env")"></textarea>
+                            <textarea id="settings-config-probe-tokens" class="form-control font-monospace" rows="6" maxlength="@LogAnalysisSettingsLimits.MaxTextCharacters" @bind="ConfigProbeTokensText" placeholder="@("web.config\nappsettings.json\n.env")"></textarea>
                         </div>
                         <div class="col-12 col-lg-6">
                                     <label class="form-label" for="settings-script-probe-tokens">@Language.T("스크립트 / 공격 탐지 키워드", "Script / exploit probe tokens")</label>
-                            <textarea id="settings-script-probe-tokens" class="form-control font-monospace" rows="6" @bind="ScriptProbeTokensText" placeholder="@("powershell\ncmd=\nphpmyadmin")"></textarea>
+                            <textarea id="settings-script-probe-tokens" class="form-control font-monospace" rows="6" maxlength="@LogAnalysisSettingsLimits.MaxTextCharacters" @bind="ScriptProbeTokensText" placeholder="@("powershell\ncmd=\nphpmyadmin")"></textarea>
                         </div>
                     </div>
                 </div>

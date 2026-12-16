@@ -39,6 +39,12 @@ public sealed class SettingsBackupService(
             throw new ArgumentException("The backup payload is missing one or more required sections.", nameof(payload));
         }
 
+        var logAnalysisValidationError = LogAnalysisSettingsLimits.GetValidationError(payload.LogAnalysis);
+        if (logAnalysisValidationError is not null)
+        {
+            throw new ArgumentException(logAnalysisValidationError, nameof(payload));
+        }
+
         var currentEmail = emailSettingsRepository.Load(configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings());
         var currentNotifications = notificationSettingsRepository.Load(configuration.GetSection("Monitoring:Notifications").Get<NotificationSettings>() ?? new NotificationSettings());
         var currentSqlTargets = sqlTargetSettingsRepository.LoadAll();

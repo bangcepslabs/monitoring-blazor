@@ -11,6 +11,8 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class LogParser
 {
+    private readonly LogAnalysisCandidateIpCache _analysisCandidateIpCache = new();
+
     private async Task<BrowserApiResponse> PostJsonFromBrowserAsync<T>(string endpoint, T payload, CancellationToken cancellationToken)
         => await JS.InvokeAsync<BrowserApiResponse>("monitorSettings.postJson", cancellationToken, endpoint, payload, _analysisRequestId);
 
@@ -323,14 +325,14 @@ public partial class LogParser
         IsFiltersCollapsed = !IsFiltersCollapsed;
     }
 
-    private List<string> GetBlockCandidateIps()
+    private IReadOnlyList<string> GetBlockCandidateIps()
     {
-        return LogAnalysisPresentationService.ParseBlockCandidateIps(AnalyzeMessage);
+        return _analysisCandidateIpCache.GetBlockCandidates(AnalyzeMessage);
     }
 
-    private List<string> GetRateLimitCandidateIps()
+    private IReadOnlyList<string> GetRateLimitCandidateIps()
     {
-        return LogAnalysisPresentationService.ParseRateLimitCandidateIps(AnalyzeMessage);
+        return _analysisCandidateIpCache.GetRateLimitCandidates(AnalyzeMessage);
     }
 
     private static string Csv(string? value)

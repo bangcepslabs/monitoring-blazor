@@ -125,6 +125,28 @@ public sealed class LogAnalysisPresentationServiceTests
     }
 
     [Fact]
+    public void CandidateIpCache_ReusesResultsForSameReportAndRefreshesForNewReport()
+    {
+        var cache = new LogAnalysisCandidateIpCache();
+        var firstReport = new string("[Recommended actions]\nConsider blocking: 192.0.2.20(Block)\nConsider rate limiting: 192.0.2.21(RateLimit)".ToCharArray());
+
+        var firstBlockCandidates = cache.GetBlockCandidates(firstReport);
+        var firstRateLimitCandidates = cache.GetRateLimitCandidates(firstReport);
+
+        Assert.Same(firstBlockCandidates, cache.GetBlockCandidates(firstReport));
+        Assert.Same(firstRateLimitCandidates, cache.GetRateLimitCandidates(firstReport));
+        Assert.Equal(["192.0.2.20"], firstBlockCandidates);
+        Assert.Equal(["192.0.2.21"], firstRateLimitCandidates);
+
+        var updatedReport = new string("[Recommended actions]\nConsider blocking: 192.0.2.22(Block)".ToCharArray());
+        var updatedBlockCandidates = cache.GetBlockCandidates(updatedReport);
+
+        Assert.NotSame(firstBlockCandidates, updatedBlockCandidates);
+        Assert.Equal(["192.0.2.22"], updatedBlockCandidates);
+        Assert.Empty(cache.GetRateLimitCandidates(updatedReport));
+    }
+
+    [Fact]
     public void SummarizePaths_GroupsQueryVariants()
     {
         var rows = new[]

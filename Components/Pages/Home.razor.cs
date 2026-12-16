@@ -234,7 +234,7 @@ public partial class Home
     {
         SelectedSqlHost = host;
         SqlTargetSettings = SlowQueryService.GetSqlTargetSettings(host);
-        SqlTargetStatusMessage = $"Loaded SQL access for {host}.";
+        SqlTargetStatusMessage = Language.T($"{host}의 SQL 접근 설정을 불러왔습니다.", $"Loaded SQL access for {host}.");
         ShowSqlAccessPanel = true;
         await InvokeAsync(StateHasChanged);
     }

@@ -34,7 +34,7 @@ public partial class Home
         catch (Exception exception)
         {
             Logger.LogWarning("Dashboard initialization failed ({ErrorType}).", exception.GetType().Name);
-            DashboardError = "Dashboard data could not be loaded.";
+            DashboardError = Language.T("대시보드 데이터를 불러오지 못했습니다.", "Dashboard data could not be loaded.");
         }
         finally
         {

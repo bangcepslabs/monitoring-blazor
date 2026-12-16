@@ -46,12 +46,12 @@ public partial class Home
     {
         if (SelectedHost is null)
         {
-            SqlTargetStatusMessage = "Select a host first.";
+            SqlTargetStatusMessage = Language.T("먼저 호스트를 선택하세요.", "Select a host first.");
             return Task.CompletedTask;
         }
 
         SqlTargetSettings = SlowQueryService.GetSqlTargetSettings(SelectedHost.Info.Hostname);
-        SqlTargetStatusMessage = $"Loaded SQL access for {SelectedHost.Info.Hostname}.";
+        SqlTargetStatusMessage = Language.T($"{SelectedHost.Info.Hostname}의 SQL 접근 설정을 불러왔습니다.", $"Loaded SQL access for {SelectedHost.Info.Hostname}.");
         return InvokeAsync(StateHasChanged);
     }
 
@@ -59,27 +59,40 @@ public partial class Home
     {
         if (SelectedHost is null)
         {
-            SqlTargetStatusMessage = "Select a host first.";
+            SqlTargetStatusMessage = Language.T("먼저 호스트를 선택하세요.", "Select a host first.");
             return;
         }
 
         if (string.IsNullOrWhiteSpace(SqlTargetSettings.Server))
         {
-            SqlTargetStatusMessage = "SQL Server host is required.";
+            SqlTargetStatusMessage = Language.T("SQL Server 호스트를 입력하세요.", "SQL Server host is required.");
             return;
         }
 
         IsSavingSqlTarget = true;
         try
         {
-            SlowQueryService.SaveSqlTargetSettings(SelectedHost.Info.Hostname, SqlTargetSettings);
-            SqlTargetStatusMessage = $"Saved SQL access for {SelectedHost.Info.Hostname}.";
-            await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("SQL 접근 설정을 저장했습니다.", "SQL access settings saved."), "success");
-        }
-        catch
-        {
-            SqlTargetStatusMessage = "SQL access settings could not be saved.";
-            await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("SQL 접근 설정 저장에 실패했습니다.", "SQL access settings could not be saved."), "danger");
+            try
+            {
+                SlowQueryService.SaveSqlTargetSettings(SelectedHost.Info.Hostname, SqlTargetSettings);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning("SQL access settings save failed ({ErrorType}).", exception.GetType().Name);
+                SqlTargetStatusMessage = Language.T("SQL 접근 설정을 저장하지 못했습니다.", "SQL access settings could not be saved.");
+                await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("SQL 접근 설정 저장에 실패했습니다.", "SQL access settings could not be saved."), "danger");
+                return;
+            }
+
+            SqlTargetStatusMessage = Language.T($"{SelectedHost.Info.Hostname}의 SQL 접근 설정을 저장했습니다.", $"Saved SQL access for {SelectedHost.Info.Hostname}.");
+            try
+            {
+                await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("SQL 접근 설정을 저장했습니다.", "SQL access settings saved."), "success");
+            }
+            catch (JSException)
+            {
+                // The settings are already persisted; the browser toast is supplementary feedback.
+            }
         }
         finally
         {
@@ -92,13 +105,15 @@ public partial class Home
     {
         if (SelectedHost is null)
         {
-            SqlTargetStatusMessage = "Select a host first.";
+            SqlTargetStatusMessage = Language.T("먼저 호스트를 선택하세요.", "Select a host first.");
             return;
         }
 
         SlowQueryService.RemoveSqlTargetSettings(SelectedHost.Info.Hostname);
         SqlTargetSettings = SlowQueryService.GetSqlTargetSettings(SelectedHost.Info.Hostname);
-        SqlTargetStatusMessage = $"Reset SQL access for {SelectedHost.Info.Hostname} to the default configuration.";
+        SqlTargetStatusMessage = Language.T(
+            $"{SelectedHost.Info.Hostname}의 SQL 접근 설정을 기본값으로 초기화했습니다.",
+            $"Reset SQL access for {SelectedHost.Info.Hostname} to the default configuration.");
         await InvokeAsync(StateHasChanged);
     }
 

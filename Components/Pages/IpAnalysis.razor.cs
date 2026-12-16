@@ -101,7 +101,7 @@ public partial class IpAnalysis
             }
             else
             {
-                ErrorMessage = "IP 정보를 가져오지 못했습니다. 다시 시도해 주세요.";
+                ErrorMessage = Language.T("IP 정보를 가져오지 못했습니다. 다시 시도해 주세요.", "Could not retrieve IP information. Please try again.");
             }
         }
         catch (Exception ex)

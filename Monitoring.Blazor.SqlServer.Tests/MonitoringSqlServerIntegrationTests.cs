@@ -802,26 +802,20 @@ public sealed class MonitoringSqlServerIntegrationTests
         await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
         try
         {
-            await using (var connection = new SqlConnection(databaseConnectionString))
-            {
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = """
-                    CREATE TABLE [dbo].[Members] (
-                        [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Members] PRIMARY KEY
-                    );
-                    CREATE TABLE [dbo].[OpsEyeSchemaMigrations] (
-                        [Version] int NOT NULL CONSTRAINT [PK_OpsEyeSchemaMigrations] PRIMARY KEY,
-                        [Name] nvarchar(200) NOT NULL,
-                        [AppliedUtc] datetime2 NOT NULL
-                    );
-                    INSERT INTO [dbo].[OpsEyeSchemaMigrations] ([Version], [Name], [AppliedUtc])
-                    VALUES (1, N'legacy-schema-baseline', SYSUTCDATETIME()),
-                           (2, N'password-reset-email-outbox', SYSUTCDATETIME()),
-                           (3, N'two-factor-totp-replay-protection', SYSUTCDATETIME());
-                    """;
-                await command.ExecuteNonQueryAsync();
-            }
+            await PrepareDatabaseAtMigrationVersionAsync(databaseConnectionString, 3);
+            await ExecuteDatabaseCommandAsync(databaseConnectionString, """
+                DECLARE @constraintName sysname;
+                SELECT @constraintName = [name]
+                FROM sys.default_constraints
+                WHERE parent_object_id = OBJECT_ID(N'[dbo].[Members]')
+                  AND parent_column_id = COLUMNPROPERTY(OBJECT_ID(N'[dbo].[Members]'), N'LastTwoFactorTimeStep', 'ColumnId');
+                IF @constraintName IS NOT NULL
+                BEGIN
+                    DECLARE @dropConstraintSql nvarchar(max) = N'ALTER TABLE [dbo].[Members] DROP CONSTRAINT ' + QUOTENAME(@constraintName);
+                    EXEC(@dropConstraintSql);
+                END;
+                ALTER TABLE [dbo].[Members] DROP COLUMN [LastTwoFactorTimeStep];
+                """);
 
             var options = new DbContextOptionsBuilder<MonitoringDbContext>()
                 .UseSqlServer(databaseConnectionString)
@@ -874,28 +868,9 @@ public sealed class MonitoringSqlServerIntegrationTests
         await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
         try
         {
-            await using (var connection = new SqlConnection(databaseConnectionString))
-            {
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = """
-                    CREATE TABLE [dbo].[Members] (
-                        [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Members] PRIMARY KEY
-                    );
-                    CREATE TABLE [dbo].[OpsEyeSchemaMigrations] (
-                        [Version] int NOT NULL CONSTRAINT [PK_OpsEyeSchemaMigrations] PRIMARY KEY,
-                        [Name] nvarchar(200) NOT NULL,
-                        [AppliedUtc] datetime2 NOT NULL
-                    );
-                    INSERT INTO [dbo].[OpsEyeSchemaMigrations] ([Version], [Name], [AppliedUtc])
-                    VALUES (1, N'legacy-schema-baseline', SYSUTCDATETIME()),
-                           (2, N'password-reset-email-outbox', SYSUTCDATETIME()),
-                           (3, N'two-factor-totp-replay-protection', SYSUTCDATETIME()),
-                           (4, N'two-factor-replay-column-drift-repair', SYSUTCDATETIME()),
-                           (5, N'alert-idempotency-column-drift-repair', SYSUTCDATETIME());
-                    """;
-                await command.ExecuteNonQueryAsync();
-            }
+            await PrepareDatabaseAtMigrationVersionAsync(databaseConnectionString, 5);
+            await ExecuteDatabaseCommandAsync(databaseConnectionString,
+                "DROP TABLE [dbo].[PasswordResetEmailOutbox];");
 
             var options = new DbContextOptionsBuilder<MonitoringDbContext>()
                 .UseSqlServer(databaseConnectionString)
@@ -934,7 +909,7 @@ public sealed class MonitoringSqlServerIntegrationTests
     public async Task SchemaMigrationRepairsMissingOutboxesWhenHistoryIsAlreadyCurrent()
     {
         var masterConnectionString = GetIsolatedMasterConnectionString();
-        var databaseName = $"OpsEyeOutboxDriftV7_{Guid.NewGuid():N}";
+        var databaseName = $"OpsEyeOutboxDriftCurrent_{Guid.NewGuid():N}";
         var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
         {
             InitialCatalog = databaseName
@@ -943,30 +918,11 @@ public sealed class MonitoringSqlServerIntegrationTests
         await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
         try
         {
-            await using (var connection = new SqlConnection(databaseConnectionString))
-            {
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = """
-                    CREATE TABLE [dbo].[Members] (
-                        [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Members] PRIMARY KEY
-                    );
-                    CREATE TABLE [dbo].[OpsEyeSchemaMigrations] (
-                        [Version] int NOT NULL CONSTRAINT [PK_OpsEyeSchemaMigrations] PRIMARY KEY,
-                        [Name] nvarchar(200) NOT NULL,
-                        [AppliedUtc] datetime2 NOT NULL
-                    );
-                    INSERT INTO [dbo].[OpsEyeSchemaMigrations] ([Version], [Name], [AppliedUtc])
-                    VALUES (1, N'legacy-schema-baseline', SYSUTCDATETIME()),
-                           (2, N'password-reset-email-outbox', SYSUTCDATETIME()),
-                           (3, N'two-factor-totp-replay-protection', SYSUTCDATETIME()),
-                           (4, N'two-factor-replay-column-drift-repair', SYSUTCDATETIME()),
-                           (5, N'alert-idempotency-column-drift-repair', SYSUTCDATETIME()),
-                           (6, N'password-reset-email-outbox-drift-repair', SYSUTCDATETIME()),
-                           (7, N'known-schema-drift-repair', SYSUTCDATETIME());
-                    """;
-                await command.ExecuteNonQueryAsync();
-            }
+            await PrepareDatabaseAtMigrationVersionAsync(databaseConnectionString, 11);
+            await ExecuteDatabaseCommandAsync(databaseConnectionString, """
+                DROP TABLE [dbo].[AlertNotificationOutbox];
+                DROP TABLE [dbo].[PasswordResetEmailOutbox];
+                """);
 
             var options = new DbContextOptionsBuilder<MonitoringDbContext>()
                 .UseSqlServer(databaseConnectionString)
@@ -989,7 +945,7 @@ public sealed class MonitoringSqlServerIntegrationTests
             Assert.True(await reader.ReadAsync());
             Assert.Equal(1, reader.GetInt32(0));
             Assert.Equal(1, reader.GetInt32(1));
-            Assert.Equal(7, reader.GetInt32(2));
+            Assert.Equal(11, reader.GetInt32(2));
         }
         finally
         {
@@ -1012,52 +968,30 @@ public sealed class MonitoringSqlServerIntegrationTests
         await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
         try
         {
-            await using (var connection = new SqlConnection(databaseConnectionString))
-            {
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = """
-                    CREATE TABLE [dbo].[Members] (
-                        [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Members] PRIMARY KEY,
-                        [UserName] nvarchar(100) NOT NULL,
-                        [DisplayName] nvarchar(200) NOT NULL,
-                        [Role] nvarchar(50) NOT NULL,
-                        [PasswordHash] nvarchar(500) NOT NULL,
-                        [IsActive] bit NOT NULL,
-                        [CreatedUtc] datetime2 NOT NULL,
-                        [LastLoginUtc] datetime2 NULL
-                    );
-                    CREATE TABLE [dbo].[AlertEvents] (
-                        [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_AlertEvents] PRIMARY KEY,
-                        [Hostname] nvarchar(200) NOT NULL,
-                        [Ip] nvarchar(200) NOT NULL,
-                        [Os] nvarchar(200) NOT NULL,
-                        [Metric] nvarchar(200) NOT NULL,
-                        [Value] float NOT NULL,
-                        [Threshold] float NOT NULL,
-                        [Message] nvarchar(1000) NOT NULL,
-                        [Type] int NOT NULL,
-                        [TimestampUtc] datetime2 NOT NULL
-                    );
-                    CREATE TABLE [dbo].[OpsEyeSchemaMigrations] (
-                        [Version] int NOT NULL CONSTRAINT [PK_OpsEyeSchemaMigrations] PRIMARY KEY,
-                        [Name] nvarchar(200) NOT NULL,
-                        [AppliedUtc] datetime2 NOT NULL
-                    );
-                    INSERT INTO [dbo].[Members] ([UserName], [DisplayName], [Role], [PasswordHash], [IsActive], [CreatedUtc])
-                    VALUES (N'preserved-user', N'Preserved User', N'Admin', N'hash', 1, SYSUTCDATETIME());
-                    INSERT INTO [dbo].[AlertEvents] ([Hostname], [Ip], [Os], [Metric], [Value], [Threshold], [Message], [Type], [TimestampUtc])
-                    VALUES (N'preserved-host', N'127.0.0.1', N'test', N'cpu', 1, 2, N'preserved alert', 0, SYSUTCDATETIME());
-                    INSERT INTO [dbo].[OpsEyeSchemaMigrations] ([Version], [Name], [AppliedUtc])
-                    VALUES (1, N'legacy-schema-baseline', SYSUTCDATETIME()),
-                           (2, N'password-reset-email-outbox', SYSUTCDATETIME()),
-                           (3, N'two-factor-totp-replay-protection', SYSUTCDATETIME()),
-                           (4, N'two-factor-replay-column-drift-repair', SYSUTCDATETIME()),
-                           (5, N'alert-idempotency-column-drift-repair', SYSUTCDATETIME()),
-                           (6, N'password-reset-email-outbox-drift-repair', SYSUTCDATETIME());
-                    """;
-                await command.ExecuteNonQueryAsync();
-            }
+            await PrepareDatabaseAtMigrationVersionAsync(databaseConnectionString, 6);
+            await ExecuteDatabaseCommandAsync(databaseConnectionString, """
+                INSERT INTO [dbo].[Members] ([UserName], [DisplayName], [Role], [PasswordHash], [IsActive], [CreatedUtc], [FailedLoginCount], [MustChangePassword], [TwoFactorEnabled], [LastTwoFactorTimeStep])
+                VALUES (N'preserved-user', N'Preserved User', N'Admin', N'hash', 1, SYSUTCDATETIME(), 0, 0, 0, -1);
+                INSERT INTO [dbo].[AlertEvents] ([Hostname], [Ip], [Os], [Metric], [Value], [Threshold], [Message], [Type], [TimestampUtc])
+                VALUES (N'preserved-host', N'127.0.0.1', N'test', N'cpu', 1, 2, N'preserved alert', 0, SYSUTCDATETIME());
+
+                DROP TABLE [dbo].[PasswordResetEmailOutbox];
+                IF EXISTS (SELECT 1 FROM sys.indexes WHERE [name] = N'IX_AlertEvents_AlertId' AND [object_id] = OBJECT_ID(N'[dbo].[AlertEvents]'))
+                    DROP INDEX [IX_AlertEvents_AlertId] ON [dbo].[AlertEvents];
+                ALTER TABLE [dbo].[AlertEvents] DROP COLUMN [AlertId], [AcknowledgedUtc], [AcknowledgedBy];
+
+                DECLARE @constraintName sysname;
+                SELECT @constraintName = [name]
+                FROM sys.default_constraints
+                WHERE parent_object_id = OBJECT_ID(N'[dbo].[Members]')
+                  AND parent_column_id = COLUMNPROPERTY(OBJECT_ID(N'[dbo].[Members]'), N'LastTwoFactorTimeStep', 'ColumnId');
+                IF @constraintName IS NOT NULL
+                BEGIN
+                    DECLARE @dropConstraintSql nvarchar(max) = N'ALTER TABLE [dbo].[Members] DROP CONSTRAINT ' + QUOTENAME(@constraintName);
+                    EXEC(@dropConstraintSql);
+                END;
+                ALTER TABLE [dbo].[Members] DROP COLUMN [LastTwoFactorTimeStep];
+                """);
 
             var options = new DbContextOptionsBuilder<MonitoringDbContext>()
                 .UseSqlServer(databaseConnectionString)
@@ -1108,22 +1042,11 @@ public sealed class MonitoringSqlServerIntegrationTests
         await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
         try
         {
-            await using (var connection = new SqlConnection(databaseConnectionString))
-            {
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = """
-                    CREATE TABLE [dbo].[AlertEvents] (
-                        [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_AlertEvents] PRIMARY KEY,
-                        [Hostname] nvarchar(200) NOT NULL,
-                        [Metric] nvarchar(200) NOT NULL,
-                        [Message] nvarchar(1000) NOT NULL,
-                        [Type] nvarchar(50) NOT NULL,
-                        [TimestampUtc] datetime2 NOT NULL
-                    );
-                    """;
-                await command.ExecuteNonQueryAsync();
-            }
+            await PrepareCompleteDatabaseSchemaAsync(databaseConnectionString);
+            await ExecuteDatabaseCommandAsync(databaseConnectionString, """
+                DROP INDEX [IX_AlertEvents_AlertId] ON [dbo].[AlertEvents];
+                ALTER TABLE [dbo].[AlertEvents] DROP COLUMN [AlertId];
+                """);
 
             var options = new DbContextOptionsBuilder<MonitoringDbContext>()
                 .UseSqlServer(databaseConnectionString)
@@ -1164,6 +1087,38 @@ public sealed class MonitoringSqlServerIntegrationTests
             await ExecuteMasterCommandAsync(masterConnectionString,
                 $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
         }
+    }
+
+    private static async Task PrepareDatabaseAtMigrationVersionAsync(string connectionString, int version)
+    {
+        await PrepareCompleteDatabaseSchemaAsync(connectionString);
+        await ExecuteDatabaseCommandAsync(connectionString, $"""
+            CREATE TABLE [dbo].[OpsEyeSchemaMigrations] (
+                [Version] int NOT NULL CONSTRAINT [PK_OpsEyeSchemaMigrations] PRIMARY KEY,
+                [Name] nvarchar(200) NOT NULL,
+                [AppliedUtc] datetime2 NOT NULL
+            );
+            INSERT INTO [dbo].[OpsEyeSchemaMigrations] ([Version], [Name], [AppliedUtc])
+            VALUES {string.Join(", ", Enumerable.Range(1, version).Select(value => $"({value}, N'test-version-{value}', SYSUTCDATETIME())"))};
+            """);
+    }
+
+    private static async Task PrepareCompleteDatabaseSchemaAsync(string connectionString)
+    {
+        var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+            .UseSqlServer(connectionString)
+            .Options;
+        await using var db = new MonitoringDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+    }
+
+    private static async Task ExecuteDatabaseCommandAsync(string connectionString, string sql)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
     }
 
     private static MemberSessionEntity CreateSession(string token, long memberId, DateTime nowUtc) => new()

@@ -181,10 +181,21 @@ window.monitorSettings = (function () {
     toast.className = `ops-toast ops-toast--${tone}`;
     toast.setAttribute('role', tone === 'danger' ? 'alert' : 'status');
     toast.setAttribute('aria-atomic', 'true');
-    toast.innerHTML = `<span class="ops-toast__icon" aria-hidden="true">${tone === 'success' ? '✓' : '!'}</span><span class="ops-toast__message"></span><button type="button" class="ops-toast__close">×</button>`;
-    toast.querySelector('.ops-toast__message').textContent = message;
-    const closeButton = toast.querySelector('.ops-toast__close');
+    const icon = document.createElement('span');
+    icon.className = 'ops-toast__icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = tone === 'success' ? '\u2713' : '!';
+
+    const messageElement = document.createElement('span');
+    messageElement.className = 'ops-toast__message';
+    messageElement.textContent = message;
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'ops-toast__close';
+    closeButton.textContent = '\u00d7';
     closeButton.setAttribute('aria-label', document.documentElement.lang === 'ko' ? '알림 닫기' : 'Dismiss notification');
+    toast.append(icon, messageElement, closeButton);
 
     let remainingMs = 4200;
     let dismissTimer = null;

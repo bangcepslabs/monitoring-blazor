@@ -17,7 +17,7 @@ public sealed class ServerMonitorWorker(
             try
             {
                 var serverInfo = await collector.GetServerInfoAsync(stoppingToken);
-                state.UpdateServer(serverInfo);
+                await state.UpdateServerAsync(serverInfo, stoppingToken);
                 healthState.MarkSuccess("server-monitor");
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

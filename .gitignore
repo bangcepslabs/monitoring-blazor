@@ -11,6 +11,7 @@
 **/*.csproj.user
 **/*.log
 **/*.lscache
+**/monitoring-snapshot-queue.db*
 **/.dotnet/
 **/TestResults/
 .env

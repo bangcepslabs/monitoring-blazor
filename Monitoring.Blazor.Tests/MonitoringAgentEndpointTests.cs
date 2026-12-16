@@ -118,7 +118,29 @@ public sealed class MonitoringAgentEndpointTests
         }
     }
 
-    private static WebApplication CreateApp(out MonitorStateService state, int maxHostCount = MonitorStateService.MaxHostCount)
+    [Fact]
+    public async Task ClientMessage_ReturnsServiceUnavailableWhenDurableSnapshotQueueFails()
+    {
+        var app = CreateApp(out _, snapshotQueue: MonitoringSnapshotQueueTestFactory.CreateFailing());
+        try
+        {
+            var endpoint = GetClientMessageEndpoint(app);
+            var context = CreateRequestContext(app, CreateValidMonitoringPayload("node-1"));
+
+            await endpoint.RequestDelegate!(context);
+
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, context.Response.StatusCode);
+        }
+        finally
+        {
+            await app.DisposeAsync();
+        }
+    }
+
+    private static WebApplication CreateApp(
+        out MonitorStateService state,
+        int maxHostCount = MonitorStateService.MaxHostCount,
+        MonitoringSnapshotQueue? snapshotQueue = null)
     {
         var configuration = new ConfigurationBuilder().Build();
         var settingsPath = Path.Combine(Path.GetTempPath(), $"opseye-agent-{Guid.NewGuid():N}");
@@ -130,10 +152,10 @@ public sealed class MonitoringAgentEndpointTests
             settingsRepository,
             NullLogger<AlertEvaluator>.Instance);
         state = maxHostCount == MonitorStateService.MaxHostCount
-            ? new MonitorStateService(evaluator, new MonitoringSnapshotQueue())
+            ? new MonitorStateService(evaluator, snapshotQueue ?? MonitoringSnapshotQueueTestFactory.Create())
             : new MonitorStateService(
                 evaluator,
-                new MonitoringSnapshotQueue(),
+                snapshotQueue ?? MonitoringSnapshotQueueTestFactory.Create(),
                 maxHostCount,
                 MonitorStateService.HostRetention,
                 () => DateTime.UtcNow);

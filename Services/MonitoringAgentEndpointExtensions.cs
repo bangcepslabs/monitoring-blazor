@@ -30,10 +30,11 @@ public static class MonitoringAgentEndpointExtensions
             }
 
             var json = Encoding.UTF8.GetString(payload);
-            return state.ProcessClientJson(json) switch
+            return (await state.ProcessClientJsonAsync(json, ct)) switch
             {
                 MonitoringIngestResult.Accepted => Results.Ok(),
                 MonitoringIngestResult.HostCapacityReached => Results.StatusCode(StatusCodes.Status503ServiceUnavailable),
+                MonitoringIngestResult.SnapshotPersistenceUnavailable => Results.StatusCode(StatusCodes.Status503ServiceUnavailable),
                 _ => Results.BadRequest("Invalid payload.")
             };
         }).AllowAnonymous().RequireRateLimiting("ingest");

@@ -64,6 +64,8 @@ Health endpoints:
 - `Monitoring:TargetAddress` — 호스트 상태 확인용 GET 대상입니다. Development에서는 외부 요청을 기본 생략하며, 꼭 필요하면 `Monitoring__AllowExternalTargetProbeInDevelopment=true`로 허용합니다. Production 등 다른 환경의 주기 확인은 유지됩니다.
 - `Monitoring:DataDirectory` — 운영 데이터와 Data Protection 키 링을 둘 영속 경로입니다. 예: `Monitoring__DataDirectory=/var/lib/opseye`. 미설정 시 앱 실행 디렉터리를 사용하며, Development 이외 환경에서는 배포 후 설정 파일이나 키 링이 사라질 수 있으므로 시작 경고를 남깁니다. Docker Compose는 `/data` 볼륨 경로를 지정합니다.
 
+모니터링 스냅샷은 SQL Server 저장이 끝날 때까지 `<Monitoring:DataDirectory>/monitoring-snapshot-queue.db`에 최대 10,000개 대기합니다. 배포·재시작 사이에 미처리 샘플을 복구하려면 이 데이터 디렉터리를 영속 볼륨으로 유지하세요. 대기열이 가득 차면 가장 오래된 대기 샘플부터 폐기하며, 누계는 데이터 상태 화면에서 확인할 수 있습니다.
+
 Production 설정 파일에는 연결 문자열을 두지 않습니다. 값이 주입되지 않으면 앱은 DB 기능 없이 실행되며 `/health/ready`가 HTTP 503을 반환합니다.
 
 운영 및 스테이징에서는 인증·세션 쿠키에 `Secure` 플래그를 강제하므로 HTTPS로 서비스해야 합니다. 개발 환경의 HTTP 실행은 기존 동작을 유지합니다.

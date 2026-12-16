@@ -44,12 +44,30 @@ public sealed class MonitoringSnapshotWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await _databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
-        while (await _queue.Reader.WaitToReadAsync(stoppingToken))
+        var consecutiveQueueFailures = 0;
+        while (!stoppingToken.IsCancellationRequested)
         {
-            var batch = new List<MonitoringSnapshotQueueItem>(MaxBatchSize);
-            while (batch.Count < MaxBatchSize && _queue.Reader.TryRead(out var info))
+            IReadOnlyList<MonitoringSnapshotQueueItem> batch;
+            try
             {
-                batch.Add(info);
+                await _queue.WaitForDataAsync(stoppingToken);
+                batch = await _queue.ReadBatchAsync(MaxBatchSize, stoppingToken);
+                consecutiveQueueFailures = 0;
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                var retryDelay = WorkerRetryDelayPolicy.ForFailure(++consecutiveQueueFailures, _retryDelay);
+                _logger.LogWarning(
+                    "Could not read the durable monitoring snapshot queue ({ErrorType}); retrying in {RetryDelaySeconds} seconds.",
+                    exception.GetType().Name,
+                    retryDelay.TotalSeconds);
+                _healthState.MarkFailure("snapshot-persistence", exception);
+                await Task.Delay(retryDelay, stoppingToken);
+                continue;
             }
 
             if (batch.Count == 0)
@@ -57,7 +75,48 @@ public sealed class MonitoringSnapshotWorker : BackgroundService
                 continue;
             }
 
-            await PersistBatchWithRetryAsync(batch, stoppingToken);
+            await PersistBatchWithRetryAsync(batch.ToList(), stoppingToken);
+            await AcknowledgeBatchWithRetryAsync(batch, stoppingToken);
+        }
+    }
+
+    private async Task AcknowledgeBatchWithRetryAsync(
+        IReadOnlyList<MonitoringSnapshotQueueItem> batch,
+        CancellationToken stoppingToken)
+    {
+        var consecutiveFailures = 0;
+        while (true)
+        {
+            try
+            {
+                await _queue.AcknowledgeAsync(batch.Select(item => item.PersistenceId).ToArray(), stoppingToken);
+                _healthState.MarkSuccess("snapshot-persistence");
+                return;
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                _queue.RecordPersistenceFailure(batch.Count);
+                throw;
+            }
+            catch (Exception exception)
+            {
+                var retryDelay = WorkerRetryDelayPolicy.ForFailure(++consecutiveFailures, _retryDelay);
+                _logger.LogWarning(
+                    "Could not acknowledge {SnapshotCount} persisted monitoring snapshots ({ErrorType}); retrying in {RetryDelaySeconds} seconds.",
+                    batch.Count,
+                    exception.GetType().Name,
+                    retryDelay.TotalSeconds);
+                _healthState.MarkFailure("snapshot-persistence", exception);
+                try
+                {
+                    await Task.Delay(retryDelay, stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    _queue.RecordPersistenceFailure(batch.Count);
+                    throw;
+                }
+            }
         }
     }
 

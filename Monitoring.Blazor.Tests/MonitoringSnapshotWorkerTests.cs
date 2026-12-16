@@ -23,9 +23,9 @@ public sealed class MonitoringSnapshotWorkerTests
             await setupDb.Database.EnsureCreatedAsync();
         }
 
-        var queue = new MonitoringSnapshotQueue();
+        var queue = MonitoringSnapshotQueueTestFactory.Create();
         var collectedUtc = DateTime.UtcNow;
-        Assert.True(queue.Enqueue(new MonitoringInfo { Hostname = "node-1" }, collectedUtc));
+        Assert.True(await queue.EnqueueAsync(new MonitoringInfo { Hostname = "node-1" }, collectedUtc));
         var factory = new FailingDbContextFactory(options, failureCount: 1);
         var healthState = new MonitoringHealthState();
         var worker = new MonitoringSnapshotWorker(
@@ -51,6 +51,7 @@ public sealed class MonitoringSnapshotWorkerTests
         }
 
         Assert.Equal(1, factory.FailureCount);
+        Assert.Equal(0, queue.PendingCount);
         Assert.Equal(0, queue.PersistenceFailureCount);
         Assert.NotNull(healthState.Get("snapshot-persistence").LastFailureUtc);
         await using var verificationDb = new MonitoringDbContext(options);
@@ -70,8 +71,8 @@ public sealed class MonitoringSnapshotWorkerTests
             await setupDb.Database.EnsureCreatedAsync();
         }
 
-        var queue = new MonitoringSnapshotQueue();
-        Assert.True(queue.Enqueue(new MonitoringInfo { Hostname = "node-1" }, DateTime.UtcNow));
+        var queue = MonitoringSnapshotQueueTestFactory.Create();
+        Assert.True(await queue.EnqueueAsync(new MonitoringInfo { Hostname = "node-1" }, DateTime.UtcNow));
         var factory = new FailingDbContextFactory(options, failureCount: 6);
         var logger = new RetryDelayLogger();
         var healthState = new MonitoringHealthState();
@@ -116,8 +117,8 @@ public sealed class MonitoringSnapshotWorkerTests
         }
 
         var collectedUtc = DateTime.UtcNow.AddMinutes(-3);
-        var queue = new MonitoringSnapshotQueue();
-        Assert.True(queue.Enqueue(new MonitoringInfo { Hostname = "node-1" }, collectedUtc));
+        var queue = MonitoringSnapshotQueueTestFactory.Create();
+        Assert.True(await queue.EnqueueAsync(new MonitoringInfo { Hostname = "node-1" }, collectedUtc));
         var healthState = new MonitoringHealthState();
         var databaseInitializationHealth = new DatabaseInitializationHealthState();
         var worker = new MonitoringSnapshotWorker(

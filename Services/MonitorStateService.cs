@@ -7,7 +7,8 @@ internal enum MonitoringIngestResult
 {
     Accepted,
     InvalidPayload,
-    HostCapacityReached
+    HostCapacityReached,
+    SnapshotPersistenceUnavailable
 }
 
 public sealed class MonitorStateService
@@ -18,6 +19,7 @@ public sealed class MonitorStateService
     private static readonly TimeSpan CleanupInterval = TimeSpan.FromMinutes(1);
 
     private readonly object _gate = new();
+    private readonly SemaphoreSlim _upsertGate = new(1, 1);
     private readonly Dictionary<string, HostState> _hosts = new(StringComparer.OrdinalIgnoreCase);
     private readonly AlertEvaluator _alertEvaluator;
     private readonly MonitoringSnapshotQueue _snapshotQueue;
@@ -52,22 +54,26 @@ public sealed class MonitorStateService
 
     public event Action? Changed;
 
-    public void UpdateServer(MonitoringInfo info)
+    public async Task UpdateServerAsync(MonitoringInfo info, CancellationToken cancellationToken = default)
     {
         if (info is null || !IsPersistable(info))
         {
             throw new ArgumentException("Monitoring data does not fit the persisted schema.", nameof(info));
         }
 
-        if (Upsert(info) == MonitoringIngestResult.HostCapacityReached)
+        var result = await UpsertAsync(info, cancellationToken);
+        if (result == MonitoringIngestResult.HostCapacityReached)
         {
             throw new InvalidOperationException("Monitoring host capacity has been reached.");
         }
+
+        if (result == MonitoringIngestResult.SnapshotPersistenceUnavailable)
+        {
+            throw new IOException("Monitoring snapshot could not be written to the local durable queue.");
+        }
     }
 
-    public bool TryUpdateClientFromJson(string json) => ProcessClientJson(json) == MonitoringIngestResult.Accepted;
-
-    internal MonitoringIngestResult ProcessClientJson(string json)
+    internal async Task<MonitoringIngestResult> ProcessClientJsonAsync(string json, CancellationToken cancellationToken)
     {
         MonitoringInfo? info;
         try
@@ -84,7 +90,7 @@ public sealed class MonitorStateService
             return MonitoringIngestResult.InvalidPayload;
         }
 
-        return Upsert(info);
+        return await UpsertAsync(info, cancellationToken);
     }
 
     public IReadOnlyList<HostState> GetSnapshot(TimeSpan offlineThreshold)
@@ -158,19 +164,41 @@ public sealed class MonitorStateService
             double.IsFinite(network.RecvMbps) && network.RecvMbps >= 0;
     }
 
-    private MonitoringIngestResult Upsert(MonitoringInfo info)
+    private async Task<MonitoringIngestResult> UpsertAsync(MonitoringInfo info, CancellationToken cancellationToken)
     {
         var now = _utcNow();
-        bool expiredHostsRemoved;
-        MonitoringIngestResult result;
-        lock (_gate)
+        await _upsertGate.WaitAsync(cancellationToken);
+        try
         {
-            expiredHostsRemoved = RemoveExpiredHostsIfDue(now);
-            if (!_hosts.ContainsKey(info.Hostname) && _hosts.Count >= _maxHostCount)
+            bool expiredHostsRemoved;
+            bool hostCapacityReached;
+            lock (_gate)
             {
-                result = MonitoringIngestResult.HostCapacityReached;
+                expiredHostsRemoved = RemoveExpiredHostsIfDue(now);
+                hostCapacityReached = !_hosts.ContainsKey(info.Hostname) && _hosts.Count >= _maxHostCount;
             }
-            else
+
+            if (hostCapacityReached)
+            {
+                if (expiredHostsRemoved)
+                {
+                    Changed?.Invoke();
+                }
+
+                return MonitoringIngestResult.HostCapacityReached;
+            }
+
+            if (!await _snapshotQueue.EnqueueAsync(info, now, cancellationToken))
+            {
+                if (expiredHostsRemoved)
+                {
+                    Changed?.Invoke();
+                }
+
+                return MonitoringIngestResult.SnapshotPersistenceUnavailable;
+            }
+
+            lock (_gate)
             {
                 _hosts[info.Hostname] = new HostState
                 {
@@ -178,24 +206,16 @@ public sealed class MonitorStateService
                     LastUpdatedUtc = now,
                     IsOnline = true
                 };
-                result = MonitoringIngestResult.Accepted;
             }
-        }
 
-        if (result == MonitoringIngestResult.HostCapacityReached)
+            _alertEvaluator.Evaluate(info);
+            Changed?.Invoke();
+            return MonitoringIngestResult.Accepted;
+        }
+        finally
         {
-            if (expiredHostsRemoved)
-            {
-                Changed?.Invoke();
-            }
-
-            return result;
+            _upsertGate.Release();
         }
-
-        _snapshotQueue.Enqueue(info, now);
-        _alertEvaluator.Evaluate(info);
-        Changed?.Invoke();
-        return result;
     }
 
     private bool RemoveExpiredHostsIfDue(DateTime now)

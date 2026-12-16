@@ -23,4 +23,56 @@ internal static class DashboardHostPagination
             .Take(PageSize)
             .ToList();
     }
+
+    public static (List<T> Items, int TotalCount, int CurrentPage) GetFilteredPage<T>(
+        IReadOnlyList<T> source,
+        int requestedPage,
+        Func<T, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(predicate);
+
+        var page = Math.Max(1, requestedPage);
+        var startIndex = (long)(page - 1) * PageSize;
+        var pageItems = new List<T>(PageSize);
+        var totalCount = 0;
+        foreach (var item in source)
+        {
+            if (!predicate(item))
+            {
+                continue;
+            }
+
+            if (totalCount >= startIndex && pageItems.Count < PageSize)
+            {
+                pageItems.Add(item);
+            }
+
+            totalCount++;
+        }
+
+        var currentPage = NormalizePage(page, totalCount);
+        if (currentPage != page)
+        {
+            pageItems.Clear();
+            startIndex = (long)(currentPage - 1) * PageSize;
+            var matchedCount = 0;
+            foreach (var item in source)
+            {
+                if (!predicate(item))
+                {
+                    continue;
+                }
+
+                if (matchedCount >= startIndex && pageItems.Count < PageSize)
+                {
+                    pageItems.Add(item);
+                }
+
+                matchedCount++;
+            }
+        }
+
+        return (pageItems, totalCount, currentPage);
+    }
 }

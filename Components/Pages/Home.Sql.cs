@@ -18,16 +18,13 @@ public partial class Home
             : _orderedHosts.Count(host => MatchesSqlHostSearch(host, search));
     }
 
-    private List<HostState> GetSqlFilteredHostPage(int page)
+    private (List<HostState> Items, int TotalCount, int CurrentPage) GetSqlFilteredHostPage(int page)
     {
         var search = SqlHostSearch.Trim();
-        var hosts = string.IsNullOrEmpty(search)
-            ? _orderedHosts
-            : _orderedHosts.Where(host => MatchesSqlHostSearch(host, search));
-        return hosts
-            .Skip((page - 1) * DashboardHostPagination.PageSize)
-            .Take(DashboardHostPagination.PageSize)
-            .ToList();
+        return DashboardHostPagination.GetFilteredPage(
+            _orderedHosts,
+            page,
+            host => string.IsNullOrEmpty(search) || MatchesSqlHostSearch(host, search));
     }
 
     private void ResetSqlHostPage() => _sqlHostPage = 1;

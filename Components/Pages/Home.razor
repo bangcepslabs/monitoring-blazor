@@ -21,12 +21,13 @@
 
 @{
     var overviewCounts = CurrentHost == DashboardView ? GetDashboardOverviewCounts() : default;
-    var filteredHostCount = CountFilteredHosts();
+    var hostPage = GetFilteredHostPage(_currentHostPage);
+    var filteredHostCount = hostPage.TotalCount;
     var hostPageCount = DashboardHostPagination.GetPageCount(filteredHostCount);
-    var currentHostPage = DashboardHostPagination.NormalizePage(_currentHostPage, filteredHostCount);
+    var currentHostPage = hostPage.CurrentPage;
     var firstVisibleHost = filteredHostCount == 0 ? 0 : ((currentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
     var lastVisibleHost = Math.Min(currentHostPage * DashboardHostPagination.PageSize, filteredHostCount);
-    var visibleHosts = GetFilteredHostPage(currentHostPage);
+    var visibleHosts = hostPage.Items;
 }
 
 <div class="dashboard-page-heading">
@@ -662,12 +663,13 @@ else
 <dialog class="sql-modal" id="sql-access-dialog" aria-labelledby="sql-access-title" @ref="_sqlAccessDialog">
     @if (ShowSqlAccessPanel)
     {
-        var sqlFilteredHostCount = CountSqlFilteredHosts();
+        var sqlHostPage = GetSqlFilteredHostPage(_sqlHostPage);
+        var sqlFilteredHostCount = sqlHostPage.TotalCount;
         var sqlHostPageCount = DashboardHostPagination.GetPageCount(sqlFilteredHostCount);
-        var sqlCurrentHostPage = DashboardHostPagination.NormalizePage(_sqlHostPage, sqlFilteredHostCount);
+        var sqlCurrentHostPage = sqlHostPage.CurrentPage;
         var sqlFirstVisibleHost = sqlFilteredHostCount == 0 ? 0 : ((sqlCurrentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
         var sqlLastVisibleHost = Math.Min(sqlCurrentHostPage * DashboardHostPagination.PageSize, sqlFilteredHostCount);
-        var sqlVisibleHosts = GetSqlFilteredHostPage(sqlCurrentHostPage);
+        var sqlVisibleHosts = sqlHostPage.Items;
     <div class="sql-modal-header">
         <div>
             <div class="settings-kicker">@Language.T("설정", "Configuration")</div>

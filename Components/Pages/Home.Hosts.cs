@@ -20,11 +20,8 @@ public partial class Home
 
     private int CountFilteredHosts() => _orderedHosts.Count(MatchesHostFilter);
 
-    private List<HostState> GetFilteredHostPage(int page) => _orderedHosts
-        .Where(MatchesHostFilter)
-        .Skip((page - 1) * DashboardHostPagination.PageSize)
-        .Take(DashboardHostPagination.PageSize)
-        .ToList();
+    private (List<HostState> Items, int TotalCount, int CurrentPage) GetFilteredHostPage(int page) =>
+        DashboardHostPagination.GetFilteredPage(_orderedHosts, page, MatchesHostFilter);
 
     private void ResetHostPage() => _currentHostPage = 1;
 

@@ -523,3 +523,4 @@
 - Added an administrator user-query regression test using a failing database factory. It verifies the real LoadMembersAsync boundary clears stale rows, resets counts, and returns only generic feedback; this also caught and corrected a misplaced initial error handler.
 
 - `AdminUsers.razor.cs`에서 사용자 생성·수정·선택 작업과 계정 잠금·2차 인증 작업을 각각 `AdminUsers.Members.cs`, `AdminUsers.Security.cs`로 분리했습니다. 동작을 바꾸지 않고 책임 경계를 정리했으며 Release 앱 빌드 경고·오류 0개를 확인했습니다. 테스트와 브라우저 QA는 실행하지 않았습니다.
+- `AlertHistory.razor.cs`에서 브라우저 필터 환경설정 저장·복원과 알림 확인·되돌리기 작업을 `AlertHistory.Preferences.cs`, `AlertHistory.Actions.cs`로 분리했습니다. 기존 이벤트와 처리 흐름을 유지하며 Release 앱 빌드 경고·오류 0개를 확인했습니다. 테스트와 브라우저 QA는 실행하지 않았습니다.

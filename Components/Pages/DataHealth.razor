@@ -144,6 +144,6 @@
     </div>
     @if (!string.IsNullOrWhiteSpace(CleanupMessage))
     {
-        <div class="alert alert-info" role="status">@Language.Localize(CleanupMessage)</div>
+        <div class="alert @(CleanupMessageIsError ? "alert-danger" : "alert-info")" role="@(CleanupMessageIsError ? "alert" : "status")" aria-live="@(CleanupMessageIsError ? "assertive" : "polite")" aria-atomic="true">@Language.Localize(CleanupMessage)</div>
     }
 </div>

@@ -25,6 +25,7 @@ public partial class DataHealth
     private string? LoadError { get; set; }
     private bool IsCleaning { get; set; }
     private string? CleanupMessage { get; set; }
+    private bool CleanupMessageIsError { get; set; }
     private int SnapshotDays => Configuration.GetValue("Monitoring:Retention:SnapshotDays", 30);
     private int AlertDays => Configuration.GetValue("Monitoring:Retention:AlertDays", 90);
     private int LogStatsDays => Configuration.GetValue("Monitoring:Retention:LogIpDailyStatDays", 365);
@@ -77,6 +78,7 @@ public partial class DataHealth
     {
         IsCleaning = true;
         CleanupMessage = null;
+        CleanupMessageIsError = false;
         try
         {
             var result = await CleanupService.CleanupAsync();
@@ -88,6 +90,7 @@ public partial class DataHealth
         catch
         {
             CleanupMessage = Language.T("정리에 실패했습니다. 서버 로그를 확인하세요.", "Cleanup failed. Check the server logs.");
+            CleanupMessageIsError = true;
         }
         finally
         {

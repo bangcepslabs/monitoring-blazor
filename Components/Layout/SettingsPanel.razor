@@ -206,7 +206,7 @@
                                 <div class="form-text">@Language.T("저장된 설정으로 연결을 확인합니다. 주소나 모델을 변경했다면 먼저 저장하세요.", "This checks the saved settings. Save any URL or model changes before testing.")</div>
                                 @if (!string.IsNullOrWhiteSpace(OllamaConnectionMessage))
                                 {
-                                    <div class="alert @(OllamaConnectionSucceeded ? "alert-success" : "alert-danger") mt-2 mb-0" role="status">@OllamaConnectionMessage</div>
+                                    <div class="alert @(OllamaConnectionSucceeded ? "alert-success" : "alert-danger") mt-2 mb-0" role="@(OllamaConnectionSucceeded ? "status" : "alert")" aria-live="@(OllamaConnectionSucceeded ? "polite" : "assertive")" aria-atomic="true">@OllamaConnectionMessage</div>
                                 }
                             </div>
                             <div class="col-12 col-md-3">

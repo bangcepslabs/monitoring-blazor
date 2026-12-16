@@ -107,7 +107,7 @@
                 @if (!string.IsNullOrWhiteSpace(BatchInfoMessage))
                 {
                     <div class="col-12">
-                        <div class="alert alert-info mb-0" role="alert">@Language.Localize(BatchInfoMessage)</div>
+                        <div class="alert alert-info mb-0" role="status" aria-live="polite" aria-atomic="true">@Language.Localize(BatchInfoMessage)</div>
                     </div>
                 }
             </div>
@@ -122,7 +122,7 @@
 
         @if (!string.IsNullOrWhiteSpace(InfoMessage))
         {
-            <div class="alert alert-info mt-3 mb-0" role="alert">
+            <div class="alert alert-info mt-3 mb-0" role="status" aria-live="polite" aria-atomic="true">
                 @InfoMessage
             </div>
         }

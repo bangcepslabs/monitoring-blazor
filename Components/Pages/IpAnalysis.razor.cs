@@ -94,7 +94,9 @@ public partial class IpAnalysis
                 }
                 else
                 {
-                    InfoMessage = "위치 정보는 조회되었지만 좌표가 없어 지도를 표시할 수 없습니다.";
+                    InfoMessage = Language.T(
+                        "위치 정보는 조회되었지만 좌표가 없어 지도를 표시할 수 없습니다.",
+                        "Location information was retrieved, but coordinates are unavailable for the map.");
                 }
             }
             else
@@ -201,7 +203,9 @@ public partial class IpAnalysis
         var now = DateTimeOffset.UtcNow;
         if (_lastBatchAnalyzeUtc is not null && now - _lastBatchAnalyzeUtc.Value < TimeSpan.FromSeconds(10))
         {
-            BatchWarningMessage = "다중 조회는 너무 빠르게 반복할 수 없도록 10초 쿨다운이 적용됩니다. 잠시 후 다시 시도해 주세요.";
+            BatchWarningMessage = Language.T(
+                "다중 조회는 너무 빠르게 반복할 수 없도록 10초 쿨다운이 적용됩니다. 잠시 후 다시 시도해 주세요.",
+                "Batch lookup has a 10-second cooldown. Wait a moment before trying again.");
             return;
         }
 
@@ -209,28 +213,36 @@ public partial class IpAnalysis
         var ips = parseResult.Inputs;
         if (HasLooseBatchSeparators(BatchInput))
         {
-            BatchWarningMessage = "권장 형식은 한 줄에 IP 하나씩입니다. 현재 입력은 구분자를 자동 해석했습니다.";
+            BatchWarningMessage = Language.T(
+                "권장 형식은 한 줄에 IP 하나씩입니다. 현재 입력은 구분자를 자동 해석했습니다.",
+                "The recommended format is one IP per line. Separators in the current input were interpreted automatically.");
         }
 
         if (parseResult.InvalidCount > 0)
         {
-            BatchWarningMessage = $"유효하지 않은 항목 {parseResult.InvalidCount}개를 제외했습니다. IP는 한 줄에 하나씩 넣는 것이 가장 안전합니다.";
+            BatchWarningMessage = Language.T(
+                $"유효하지 않은 항목 {parseResult.InvalidCount}개를 제외했습니다. IP는 한 줄에 하나씩 넣는 것이 가장 안전합니다.",
+                $"Skipped {parseResult.InvalidCount} invalid entries. For best results, enter one IP address per line.");
         }
 
         if (parseResult.DuplicateCount > 0)
         {
-            BatchWarningMessage = AppendWarning(BatchWarningMessage, $"중복 IP {parseResult.DuplicateCount}개를 자동으로 제거했습니다.");
+            BatchWarningMessage = AppendWarning(
+                BatchWarningMessage,
+                Language.T($"중복 IP {parseResult.DuplicateCount}개를 자동으로 제거했습니다.", $"Removed {parseResult.DuplicateCount} duplicate IP addresses."));
         }
 
         if (parseResult.Truncated)
         {
-            BatchWarningMessage = AppendWarning(BatchWarningMessage, $"입력된 IP가 {parseResult.OriginalCount}개라서 처음 20개만 조회합니다.");
+            BatchWarningMessage = AppendWarning(
+                BatchWarningMessage,
+                Language.T($"입력된 IP가 {parseResult.OriginalCount}개라서 처음 20개만 조회합니다.", $"There are {parseResult.OriginalCount} IP addresses; only the first 20 will be looked up."));
         }
 
         if (ips.Count == 0)
         {
             BatchResults = [];
-            BatchInfoMessage = "최소 1개 이상의 유효한 IP를 입력해 주세요.";
+            ErrorMessage = Language.T("최소 1개 이상의 유효한 IP를 입력해 주세요.", "Enter at least one valid IP address.");
             return;
         }
 
@@ -241,19 +253,23 @@ public partial class IpAnalysis
             for (var index = 0; index < ips.Count; index++)
             {
                 var ip = ips[index];
-                BatchInfoMessage = $"조회 중: {index + 1}/{ips.Count} - {ip}";
+                BatchInfoMessage = Language.T(
+                    $"조회 중: {index + 1}/{ips.Count} - {ip}",
+                    $"Looking up {index + 1}/{ips.Count}: {ip}");
                 results.Add(await IpService.GetIpInfoAsync(ip));
             }
 
             BatchResults = results;
             _lastBatchAnalyzeUtc = now;
-            BatchInfoMessage = $"다중 조회 완료: {BatchSuccessCount}개 성공, {BatchFailureCount}개 실패.";
+            BatchInfoMessage = Language.T(
+                $"다중 조회 완료: {BatchSuccessCount}개 성공, {BatchFailureCount}개 실패.",
+                $"Batch lookup complete: {BatchSuccessCount} succeeded, {BatchFailureCount} failed.");
         }
         catch (Exception ex)
         {
             BatchResults = [];
             Logger.LogWarning("Batch IP lookup failed ({ErrorType}).", ex.GetType().Name);
-            BatchInfoMessage = PageOperationFeedback.For(PageOperation.IpLookup, Language);
+            ErrorMessage = PageOperationFeedback.For(PageOperation.IpLookup, Language);
         }
         finally
         {
@@ -274,7 +290,7 @@ public partial class IpAnalysis
     {
         if (BatchResults.Count == 0)
         {
-            BatchInfoMessage = "내보낼 결과가 없습니다.";
+            BatchInfoMessage = Language.T("내보낼 결과가 없습니다.", "There are no results to export.");
             return;
         }
 

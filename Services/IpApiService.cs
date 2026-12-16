@@ -293,7 +293,9 @@ public sealed class IpApiService
     private static string? NormalizeIp(string? ip)
     {
         var value = ip?.Trim();
-        if (string.IsNullOrWhiteSpace(value) || !IPAddress.TryParse(value, out var address))
+        if (string.IsNullOrWhiteSpace(value) ||
+            value.Length > IpBatchInputLimits.MaxAddressLength ||
+            !IPAddress.TryParse(value, out var address))
         {
             return null;
         }

@@ -36,6 +36,7 @@
                 <div class="col-12 col-lg-6">
                     <label class="form-label" for="ip-lookup-input">@Language.T("IP 조회", "Find IP")</label>
                     <input id="ip-lookup-input" class="form-control"
+                           maxlength="@IpBatchInputLimits.MaxAddressLength"
                            @bind="IpInput"
                            @bind:event="oninput"
                            placeholder="@Language.T("예: 8.8.8.8", "e.g. 8.8.8.8")" />

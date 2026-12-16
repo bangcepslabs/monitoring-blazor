@@ -358,6 +358,12 @@ public partial class IpAnalysis
             return false;
         }
 
+        if (input.Length > IpBatchInputLimits.MaxAddressLength)
+        {
+            errorMessage = $"IP 주소는 최대 {IpBatchInputLimits.MaxAddressLength}자까지 입력할 수 있습니다.";
+            return false;
+        }
+
         if (!IPAddress.TryParse(input, out _))
         {
             errorMessage = "올바른 IP 형식이 아닙니다.";

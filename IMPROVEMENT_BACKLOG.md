@@ -150,8 +150,8 @@
 
 ### P1 — 인증·감사 기록 보존 정책
 
-- `MemberLoginAttempts`는 사용자 ID·IP·User-Agent·시각을, `MemberAuditLogs`는 행위자·대상·상세 내용을 보관합니다. 현재 `DataRetentionWorker`와 Data Health 수동 정리 모두 이 두 테이블을 삭제하지 않아 사용량이 계속 늘 수 있습니다.
-- 보존 기간을 정하면 오래된 로그인 시도·감사 기록을 배치 삭제할 수 있습니다. 감사 이력은 운영·규정상 필요할 수 있어 기간을 임의 지정하지 않았고 기존 데이터도 변경하지 않았습니다. 보존 기간 결정이 필요합니다.
+- `MemberLoginAttempts`는 사용자 ID·IP·User-Agent·시각을, `MemberAuditLogs`는 행위자·대상·상세 내용을 보관합니다. 만료·해지된 `MemberSessions`에는 IP·User-Agent도 남습니다. 만료된 `PasswordResetRequests`와 `EmailVerificationRequests`에는 식별 정보·토큰 해시가 남습니다. 현재 `DataRetentionWorker`와 Data Health 수동 정리 모두 이 인증·감사 테이블을 삭제하지 않아 사용량이 계속 늘 수 있습니다.
+- 보존 기간을 정하면 만료·해지된 세션, 재설정/확인 요청, 오래된 로그인 시도·감사 기록을 배치 삭제할 수 있습니다. 감사 이력은 운영·규정상 필요할 수 있어 기간을 임의 지정하지 않았고 기존 데이터도 변경하지 않았습니다. 보존 기간 결정이 필요합니다.
 
 ### P2 — 대량 로그 작업공간 용량 상한
 

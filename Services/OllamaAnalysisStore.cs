@@ -46,7 +46,7 @@ public sealed class OllamaAnalysisStore(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to save Ollama analysis result.");
+            logger.LogWarning("Failed to save Ollama analysis result ({ErrorType}).", ex.GetType().Name);
         }
     }
 
@@ -70,7 +70,7 @@ public sealed class OllamaAnalysisStore(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to load Ollama analysis result.");
+            logger.LogWarning("Failed to load Ollama analysis result ({ErrorType}).", ex.GetType().Name);
             return null;
         }
     }
@@ -138,7 +138,7 @@ public sealed class OllamaAnalysisStore(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to load recent Ollama analysis results.");
+            logger.LogWarning("Failed to load recent Ollama analysis results ({ErrorType}).", ex.GetType().Name);
             return [];
         }
     }

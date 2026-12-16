@@ -203,7 +203,7 @@ public sealed class LogAutoExportService(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Auto analysis failed.");
+            logger.LogWarning("Auto analysis failed ({ErrorType}).", ex.GetType().Name);
         }
     }
 

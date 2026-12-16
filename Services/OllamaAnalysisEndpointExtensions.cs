@@ -100,7 +100,9 @@ public static class OllamaAnalysisEndpointExtensions
                 }
                 catch (Exception exception)
                 {
-                    app.Logger.LogWarning(exception, "Ollama streaming analysis failed.");
+                    app.Logger.LogWarning(
+                        "Ollama streaming analysis failed ({ErrorType}).",
+                        exception.GetType().Name);
                     var bytes = System.Text.Encoding.UTF8.GetBytes(OllamaAnalysisFeedback.StreamFailure);
                     await stream.WriteAsync(bytes, ct);
                     await stream.FlushAsync(ct);

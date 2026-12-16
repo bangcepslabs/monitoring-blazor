@@ -47,7 +47,9 @@ public sealed class OllamaAnalysisWorker(
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Queued Ollama analysis failed.");
+                logger.LogWarning(
+                    "Queued Ollama analysis failed ({ErrorType}).",
+                    exception.GetType().Name);
             }
         }
     }

@@ -660,14 +660,14 @@ else
 }
 
 <dialog class="sql-modal" id="sql-access-dialog" aria-labelledby="sql-access-title" @ref="_sqlAccessDialog">
-    @{
+    @if (ShowSqlAccessPanel)
+    {
         var sqlFilteredHostCount = CountSqlFilteredHosts();
         var sqlHostPageCount = DashboardHostPagination.GetPageCount(sqlFilteredHostCount);
         var sqlCurrentHostPage = DashboardHostPagination.NormalizePage(_sqlHostPage, sqlFilteredHostCount);
         var sqlFirstVisibleHost = sqlFilteredHostCount == 0 ? 0 : ((sqlCurrentHostPage - 1) * DashboardHostPagination.PageSize) + 1;
         var sqlLastVisibleHost = Math.Min(sqlCurrentHostPage * DashboardHostPagination.PageSize, sqlFilteredHostCount);
         var sqlVisibleHosts = GetSqlFilteredHostPage(sqlCurrentHostPage);
-    }
     <div class="sql-modal-header">
         <div>
             <div class="settings-kicker">@Language.T("설정", "Configuration")</div>
@@ -791,4 +791,5 @@ else
             </div>
         </div>
     </div>
+    }
 </dialog>

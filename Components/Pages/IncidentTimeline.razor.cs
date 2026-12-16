@@ -4,6 +4,7 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class IncidentTimeline
 {
+    private const int MaxSearchLength = 200;
     private readonly List<EventTimelineEntry> _items = [];
     private string _searchText = string.Empty;
     private string _categoryFilter = string.Empty;
@@ -16,7 +17,11 @@ public partial class IncidentTimeline
     private string SearchText
     {
         get => _searchText;
-        set { _searchText = value; _currentPage = 1; }
+        set
+        {
+            _searchText = string.IsNullOrEmpty(value) || value.Length <= MaxSearchLength ? value ?? string.Empty : value[..MaxSearchLength];
+            _currentPage = 1;
+        }
     }
 
     private string CategoryFilter

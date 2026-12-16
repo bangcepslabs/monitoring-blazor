@@ -18,13 +18,14 @@ public partial class EventsTimeline
     private const string FromDateKey = "eventsTimeline.fromDate";
     private const string ToDateKey = "eventsTimeline.toDate";
     private const string PageSizeKey = "eventsTimeline.pageSize";
+    private const int MaxSearchLength = 200;
 
     private string SearchText
     {
         get => _searchText;
         set
         {
-            _searchText = value;
+            _searchText = LimitSearchText(value);
             _currentPage = 1;
             if (_preferencesLoaded) _ = PersistPreferencesAsync();
         }
@@ -135,7 +136,7 @@ public partial class EventsTimeline
 
     private async Task LoadPreferencesAsync()
     {
-        _searchText = await JS.InvokeAsync<string>("monitorSettings.get", SearchKey, _searchText) ?? string.Empty;
+        _searchText = LimitSearchText(await JS.InvokeAsync<string>("monitorSettings.get", SearchKey, _searchText));
         _categoryFilter = await JS.InvokeAsync<string>("monitorSettings.get", CategoryKey, _categoryFilter) ?? string.Empty;
         _fromDate = await LoadDateAsync(FromDateKey);
         _toDate = await LoadDateAsync(ToDateKey);
@@ -164,4 +165,7 @@ public partial class EventsTimeline
         var value = await JS.InvokeAsync<string>("monitorSettings.get", key, null);
         return DateTime.TryParse(value, out var parsed) ? parsed.Date : null;
     }
+
+    private static string LimitSearchText(string? value) =>
+        string.IsNullOrEmpty(value) || value.Length <= MaxSearchLength ? value ?? string.Empty : value[..MaxSearchLength];
 }

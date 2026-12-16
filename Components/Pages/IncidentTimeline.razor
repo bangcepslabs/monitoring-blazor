@@ -76,7 +76,7 @@
         <div class="card-body">
             <div class="row g-2 mb-3">
                 <div class="col-12 col-md-4">
-                    <input class="form-control" aria-label="@Language.T("호스트 / 작업 / 메시지 검색", "Search host / action / message")" placeholder="@Language.T("호스트 / 작업 / 메시지 검색", "Search host / action / message")" @bind="SearchText" @bind:event="oninput" />
+                    <input class="form-control" maxlength="200" aria-label="@Language.T("호스트 / 작업 / 메시지 검색", "Search host / action / message")" placeholder="@Language.T("호스트 / 작업 / 메시지 검색", "Search host / action / message")" @bind="SearchText" @bind:event="oninput" />
                 </div>
                 <div class="col-6 col-md-2">
                     <select class="form-select" aria-label="@Language.T("인시던트 카테고리 필터", "Incident category filter")" @bind="CategoryFilter">

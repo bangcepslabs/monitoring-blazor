@@ -168,11 +168,13 @@ internal sealed class SqliteMonitoringSnapshotQueueStore(string databasePath) : 
                 await updatePending.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            var items = records
-                .Select(record => System.Text.Json.JsonSerializer.Deserialize<MonitoringSnapshotQueueItem>(record.Payload))
-                .Where(item => item is not null)
-                .Cast<MonitoringSnapshotQueueItem>()
-                .ToArray();
+            var items = new MonitoringSnapshotQueueItem[records.Count];
+            for (var index = 0; index < records.Count; index++)
+            {
+                items[index] = System.Text.Json.JsonSerializer.Deserialize<MonitoringSnapshotQueueItem>(records[index].Payload)
+                    ?? throw new System.Text.Json.JsonException("A queued monitoring snapshot payload cannot be null.");
+            }
+
             await transaction.CommitAsync(cancellationToken);
             return items;
         }

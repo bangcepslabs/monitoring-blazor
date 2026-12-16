@@ -179,6 +179,62 @@ public sealed class MonitoringSnapshotQueueTests
         }
     }
 
+    [Fact]
+    public async Task SqliteStore_NullPayloadDoesNotLeaveAnUnrecoverableClaimedRow()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"opseye-snapshot-queue-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var databasePath = Path.Combine(directory, "queue.db");
+            var store = new SqliteMonitoringSnapshotQueueStore(databasePath);
+            await store.InitializeAsync(CancellationToken.None);
+            var item = CreateItem("recoverable");
+            await store.EnqueueAsync(item, 10, CancellationToken.None);
+
+            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = databasePath,
+                Pooling = false
+            }.ToString()))
+            {
+                await connection.OpenAsync();
+                await using var corrupt = connection.CreateCommand();
+                corrupt.CommandText = "UPDATE MonitoringSnapshotQueue SET Payload = 'null' WHERE PersistenceId = $id;";
+                corrupt.Parameters.AddWithValue("$id", item.PersistenceId.ToString("D"));
+                await corrupt.ExecuteNonQueryAsync();
+            }
+
+            var exception = await Record.ExceptionAsync(() => store.ReadBatchAsync(10, CancellationToken.None));
+            Assert.IsType<System.Text.Json.JsonException>(exception);
+
+            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = databasePath,
+                Pooling = false
+            }.ToString()))
+            {
+                await connection.OpenAsync();
+                await using var repair = connection.CreateCommand();
+                repair.CommandText = "UPDATE MonitoringSnapshotQueue SET Payload = $payload WHERE PersistenceId = $id; SELECT IsClaimed FROM MonitoringSnapshotQueue WHERE PersistenceId = $id;";
+                repair.Parameters.AddWithValue("$id", item.PersistenceId.ToString("D"));
+                repair.Parameters.AddWithValue("$payload", System.Text.Json.JsonSerializer.Serialize(item));
+                Assert.Equal(0L, (long)(await repair.ExecuteScalarAsync())!);
+
+                await using var pending = connection.CreateCommand();
+                pending.CommandText = "SELECT PendingCount FROM MonitoringSnapshotQueueMetadata WHERE Id = 1;";
+                Assert.Equal(1L, (long)(await pending.ExecuteScalarAsync())!);
+            }
+
+            Assert.Equal(item.PersistenceId, Assert.Single(await store.ReadBatchAsync(10, CancellationToken.None)).PersistenceId);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static MonitoringSnapshotQueueItem CreateItem(string hostname) => new(
         new MonitoringInfo { Hostname = hostname },
         DateTime.UtcNow,

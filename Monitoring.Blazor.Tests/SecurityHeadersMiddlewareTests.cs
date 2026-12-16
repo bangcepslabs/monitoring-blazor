@@ -8,6 +8,7 @@ public sealed class SecurityHeadersMiddlewareTests
 {
     [Theory]
     [InlineData("/api/alerts/history")]
+    [InlineData("/auth/login")]
     [InlineData("/health/ready")]
     public async Task InvokeAsync_PreventsCachingApiAndHealthResponses(string path)
     {
@@ -26,12 +27,31 @@ public sealed class SecurityHeadersMiddlewareTests
     {
         var context = new DefaultHttpContext();
         context.Request.Path = "/_framework/blazor.web.js";
+        context.Request.Headers.Accept = "text/javascript";
         var middleware = new SecurityHeadersMiddleware(_ => Task.CompletedTask);
 
         await middleware.InvokeAsync(context);
 
         Assert.False(context.Response.Headers.ContainsKey("Cache-Control"));
         Assert.False(context.Response.Headers.ContainsKey("Pragma"));
+    }
+
+    [Theory]
+    [InlineData("/login", "GET")]
+    [InlineData("/register", "GET")]
+    [InlineData("/login", "HEAD")]
+    public async Task InvokeAsync_PreventsCachingHtmlDocuments(string path, string method)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = path;
+        context.Request.Method = method;
+        context.Request.Headers.Accept = "text/html";
+        var middleware = new SecurityHeadersMiddleware(_ => Task.CompletedTask);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal("no-store, max-age=0", context.Response.Headers.CacheControl);
+        Assert.Equal("no-cache", context.Response.Headers.Pragma);
     }
 
     [Fact]

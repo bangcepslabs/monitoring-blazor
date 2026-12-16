@@ -22,8 +22,14 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
             "connect-src 'self' ws: wss:");
         context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
 
+        var acceptsHtml = context.Request.GetTypedHeaders().Accept?
+            .Any(value => string.Equals(value.MediaType.Value, "text/html", StringComparison.OrdinalIgnoreCase)) == true;
+        var isHtmlDocument = acceptsHtml &&
+            (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method));
         if (context.Request.Path.StartsWithSegments("/api") ||
-            context.Request.Path.StartsWithSegments("/health"))
+            context.Request.Path.StartsWithSegments("/auth") ||
+            context.Request.Path.StartsWithSegments("/health") ||
+            isHtmlDocument)
         {
             context.Response.Headers.CacheControl = "no-store, max-age=0";
             context.Response.Headers.Pragma = "no-cache";

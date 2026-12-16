@@ -1103,7 +1103,7 @@ textarea.form-control { min-height: 7rem; }
 }
 .modal-content { border-radius: var(--radius-lg); box-shadow: 0 28px 80px rgba(0, 0, 0, 0.28); }
 .pagination .page-link { color: var(--text-secondary); background: var(--card-bg); border-color: var(--card-border); }
-.pagination .page-item.active .page-link { color: #fff; background: var(--accent); border-color: var(--accent); }
+.pagination .page-item.active .page-link { color: var(--text-inverse); background: var(--accent); border-color: var(--accent); }
 .metric-label { color: var(--text-secondary); font-size: 0.7rem; font-weight: 650; }
 .metric-value { font-size: clamp(1.65rem, 2.5vw, 2.15rem); letter-spacing: -0.045em; }
 .analysis-pre { max-height: 34rem; overflow: auto; }
@@ -1115,7 +1115,7 @@ textarea.form-control { min-height: 7rem; }
   z-index: 9999;
   padding: 0.6rem 0.85rem;
   border-radius: var(--radius-sm);
-  color: #fff;
+  color: var(--text-inverse);
   background: var(--accent);
   transform: translateY(-160%);
   transition: transform var(--transition);

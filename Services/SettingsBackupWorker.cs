@@ -13,7 +13,7 @@ public sealed class SettingsBackupWorker(
         }
     }
 
-    private async Task<bool> CreateBackupIfNeededAsync(CancellationToken ct)
+    internal async Task<bool> CreateBackupIfNeededAsync(CancellationToken ct)
     {
         try
         {

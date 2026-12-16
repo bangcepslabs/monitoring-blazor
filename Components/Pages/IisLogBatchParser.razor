@@ -47,7 +47,7 @@
             }
             @if (!string.IsNullOrWhiteSpace(Message))
             {
-                <div class="alert @(IsError ? "alert-danger" : "alert-info") py-2 mt-3 mb-0" role="status" aria-live="polite">@Language.Localize(Message)</div>
+                <div class="alert @(IsError ? "alert-danger" : "alert-info") py-2 mt-3 mb-0" role="@(IsError ? "alert" : "status")" aria-live="@(IsError ? "assertive" : "polite")" aria-atomic="true">@Language.Localize(Message)</div>
             }
             @if (IsUploading || IsSaving)
             {

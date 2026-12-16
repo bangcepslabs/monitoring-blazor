@@ -12,8 +12,9 @@ public static class AgentKeyValidator
             return false;
         }
 
-        var expected = Encoding.UTF8.GetBytes(configuredKey.Trim());
-        var actual = Encoding.UTF8.GetBytes(suppliedKey.Trim());
+        // Hash both values first so FixedTimeEquals always compares equal-length buffers.
+        var expected = SHA256.HashData(Encoding.UTF8.GetBytes(configuredKey.Trim()));
+        var actual = SHA256.HashData(Encoding.UTF8.GetBytes(suppliedKey.Trim()));
         return CryptographicOperations.FixedTimeEquals(expected, actual);
     }
 }

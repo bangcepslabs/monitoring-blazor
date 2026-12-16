@@ -15,7 +15,10 @@ public sealed class AgentKeyValidatorTests
     [InlineData(null, "agent-secret")]
     [InlineData("agent-secret", null)]
     [InlineData("agent-secret", "wrong-secret")]
+    [InlineData("short", "a much longer incorrect key")]
+    [InlineData("a much longer incorrect key", "short")]
     [InlineData("", "agent-secret")]
+    [InlineData("agent-secret", "   ")]
     public void IsValid_RejectsMissingOrIncorrectKey(string? configured, string? supplied)
     {
         Assert.False(AgentKeyValidator.IsValid(configured, supplied));

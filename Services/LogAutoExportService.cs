@@ -71,11 +71,12 @@ public sealed class LogAutoExportService(
 
             await writer.FlushAsync(cancellationToken);
         }, ct);
-        state.LastRunDate = DateOnly.FromDateTime(targetDate);
-        SaveState(options.OutputFolder, state);
         logger.LogInformation("IIS log export completed: {Path}", outputName);
 
         await TryAutoAnalyzeAsync(targetDate, stats, ct);
+
+        state.LastRunDate = DateOnly.FromDateTime(targetDate);
+        SaveState(options.OutputFolder, state);
 
         var ratio = stats.Total == 0 ? 0 : stats.Status5xx / (double)stats.Total;
         return LogExportSummary.Completed(files.Count, ratio);
@@ -200,6 +201,10 @@ public sealed class LogAutoExportService(
             };
 
             await analysisStore.SaveAsync(entry, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {

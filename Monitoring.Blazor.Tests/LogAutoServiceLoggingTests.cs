@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -80,6 +82,26 @@ public sealed class LogAutoServiceLoggingTests
         Assert.All(fixture.Logger.Messages, message => Assert.DoesNotContain(fixture.RootPath, message, StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public async Task ExportLogs_CancellationDuringAutoAnalysisIsPropagatedAndCanBeRetried()
+    {
+        var handler = new WaitingHttpMessageHandler();
+        await using var fixture = await ExportFixture.CreateAsync(handler, autoAnalyze: true);
+        using var cancellation = new CancellationTokenSource();
+
+        var run = fixture.Service.RunOnceAsync(cancellation.Token);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.True(handler.RequestCancelled);
+        Assert.False(File.Exists(Path.Combine(fixture.OutputFolder, "log-export-state.json")));
+
+        await fixture.Service.RunOnceAsync(CancellationToken.None);
+
+        Assert.True(File.Exists(Path.Combine(fixture.OutputFolder, "log-export-state.json")));
+    }
+
     private sealed class ImportFixture(string rootPath, string logFolder, LogAutoImportService service, RecordingLogger<LogAutoImportService> logger) : IAsyncDisposable
     {
         public string RootPath { get; } = rootPath;
@@ -120,19 +142,24 @@ public sealed class LogAutoServiceLoggingTests
         }
     }
 
-    private sealed class ExportFixture(string rootPath, LogAutoExportService service, RecordingLogger<LogAutoExportService> logger) : IAsyncDisposable
+    private sealed class ExportFixture(string rootPath, string outputFolder, LogAutoExportService service, RecordingLogger<LogAutoExportService> logger) : IAsyncDisposable
     {
         public string RootPath { get; } = rootPath;
+        public string OutputFolder { get; } = outputFolder;
         public LogAutoExportService Service { get; } = service;
         public RecordingLogger<LogAutoExportService> Logger { get; } = logger;
 
-        public static Task<ExportFixture> CreateAsync()
+        public static Task<ExportFixture> CreateAsync(HttpMessageHandler? handler = null, bool autoAnalyze = false)
         {
             var root = Path.Combine(Path.GetTempPath(), $"opseye-private-export-root-{Guid.NewGuid():N}");
             var logFolder = Path.Combine(root, "logs");
             var outputFolder = Path.Combine(root, "private-output");
             Directory.CreateDirectory(logFolder);
-            File.WriteAllText(Path.Combine(logFolder, $"u_ex{DateTime.Today:yyMMdd}.log"), string.Empty);
+            var logContent = autoAnalyze
+                ? "#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken\n" +
+                    $"{DateTime.Today:yyyy-MM-dd} 01:02:03 10.0.0.2 GET /health - 80 - 192.0.2.1 - - 500 0 0 1\n"
+                : string.Empty;
+            File.WriteAllText(Path.Combine(logFolder, $"u_ex{DateTime.Today:yyMMdd}.log"), logContent);
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Monitoring:DataDirectory"] = Path.Combine(root, "data"),
@@ -140,7 +167,8 @@ public sealed class LogAutoServiceLoggingTests
                 ["Monitoring:LogExport:LogFolder"] = logFolder,
                 ["Monitoring:LogExport:OutputFolder"] = outputFolder,
                 ["Monitoring:LogExport:TargetDateOffsetDays"] = "0",
-                ["Monitoring:Ollama:Enabled"] = "false"
+                ["Monitoring:Ollama:Enabled"] = autoAnalyze ? "true" : "false",
+                ["Monitoring:Ollama:AutoAnalyzeStatus5xxRatio"] = "0"
             }).Build();
             var logger = new RecordingLogger<LogAutoExportService>();
             var settingsRepository = new RuntimeSettingsRepository(configuration);
@@ -148,9 +176,9 @@ public sealed class LogAutoServiceLoggingTests
                 configuration,
                 settingsRepository,
                 logger,
-                new OllamaClient(new EmptyHttpClientFactory(), configuration, settingsRepository),
+                new OllamaClient(new EmptyHttpClientFactory(handler), configuration, settingsRepository),
                 new OllamaAnalysisStore(configuration, settingsRepository, new RecordingLogger<OllamaAnalysisStore>()));
-            return Task.FromResult(new ExportFixture(root, service, logger));
+            return Task.FromResult(new ExportFixture(root, outputFolder, service, logger));
         }
 
         public ValueTask DisposeAsync()
@@ -220,8 +248,39 @@ public sealed class LogAutoServiceLoggingTests
         }
     }
 
-    private sealed class EmptyHttpClientFactory : IHttpClientFactory
+    private sealed class EmptyHttpClientFactory(HttpMessageHandler? handler = null) : IHttpClientFactory
     {
-        public HttpClient CreateClient(string name) => new();
+        public HttpClient CreateClient(string name) => handler is null
+            ? new HttpClient()
+            : new HttpClient(handler, disposeHandler: false);
+    }
+
+    private sealed class WaitingHttpMessageHandler : HttpMessageHandler
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool RequestCancelled { get; private set; }
+        private int _requestCount;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _requestCount) == 1)
+            {
+                Started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    RequestCancelled = true;
+                    throw;
+                }
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"response\":\"analysis complete\"}", Encoding.UTF8, "application/json")
+            };
+        }
     }
 }

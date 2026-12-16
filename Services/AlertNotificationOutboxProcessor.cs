@@ -136,12 +136,14 @@ public sealed class AlertNotificationOutboxWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        do
+        var consecutiveFailures = 0;
+        while (!stoppingToken.IsCancellationRequested)
         {
+            var delay = TimeSpan.FromSeconds(OutboxWorkerRetryDelay.PollIntervalSeconds);
             try
             {
                 await processor.ProcessDueAsync(stoppingToken);
+                consecutiveFailures = 0;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -149,11 +151,23 @@ public sealed class AlertNotificationOutboxWorker(
             }
             catch (Exception ex)
             {
+                consecutiveFailures = Math.Min(consecutiveFailures + 1, 7);
+                delay = OutboxWorkerRetryDelay.ForFailure(consecutiveFailures);
                 logger.LogError(
-                    "Alert notification outbox processing failed ({ErrorType}, SQL error {SqlErrorNumber}); it will retry on the next poll.",
+                    "Alert notification outbox processing failed ({ErrorType}, SQL error {SqlErrorNumber}); it will retry in {RetryDelaySeconds} seconds.",
                     ex.GetType().Name,
-                    SqlErrorDiagnostics.FindErrorNumber(ex));
+                    SqlErrorDiagnostics.FindErrorNumber(ex),
+                    delay.TotalSeconds);
             }
-        } while (await timer.WaitForNextTickAsync(stoppingToken));
+
+            try
+            {
+                await Task.Delay(delay, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+        }
     }
 }

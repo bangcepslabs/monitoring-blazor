@@ -970,7 +970,7 @@ body {
   letter-spacing: -0.006em;
 }
 
-::selection { color: #fff; background: rgba(36, 107, 219, 0.78); }
+::selection { color: var(--text-inverse); background: var(--accent); }
 * { scrollbar-color: var(--text-muted) transparent; scrollbar-width: thin; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
 *::-webkit-scrollbar-track { background: transparent; }

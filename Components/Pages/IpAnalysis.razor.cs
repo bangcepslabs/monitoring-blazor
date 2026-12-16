@@ -15,7 +15,25 @@ public partial class IpAnalysis
 
     private IpApiResult? ipResult;
     private string IpInput { get; set; } = string.Empty;
-    private string BatchInput { get; set; } = string.Empty;
+    private string _batchInput = string.Empty;
+    private (List<string> Inputs, int OriginalCount, int InvalidCount, int DuplicateCount, bool Truncated) _batchParseResult = ([], 0, 0, 0, false);
+    private string BatchInput
+    {
+        get => _batchInput;
+        set
+        {
+            value ??= string.Empty;
+            if (string.Equals(_batchInput, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _batchInput = value;
+            _batchParseResult = IpBatchInputLimits.IsWithinLimit(value)
+                ? ParseBatchInputs(value)
+                : ([], 0, 0, 0, false);
+        }
+    }
     private bool IsLoading { get; set; }
     private bool IsLoadingBatch { get; set; }
     private string? ErrorMessage { get; set; }
@@ -49,7 +67,7 @@ public partial class IpAnalysis
                 ? Language.T("일괄 조회 결과가 없습니다", "No batch results")
                 : Language.T($"결과 {BatchResults.Count}개 준비됨", $"{BatchResults.Count} result(s) ready");
 
-    private int BatchRequestedCount => IpBatchInputLimits.IsWithinLimit(BatchInput) ? GetBatchInputs().Count : 0;
+    private int BatchRequestedCount => IpBatchInputLimits.IsWithinLimit(BatchInput) ? _batchParseResult.Inputs.Count : 0;
     private int BatchSuccessCount => BatchResults.Count(IsSuccess);
     private int BatchFailureCount => BatchResults.Count(x => !IsSuccess(x));
 
@@ -209,7 +227,7 @@ public partial class IpAnalysis
             return;
         }
 
-        var parseResult = ParseBatchInputs();
+        var parseResult = _batchParseResult;
         var ips = parseResult.Inputs;
         if (HasLooseBatchSeparators(BatchInput))
         {
@@ -303,9 +321,9 @@ public partial class IpAnalysis
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     }
 
-    private (List<string> Inputs, int OriginalCount, int InvalidCount, int DuplicateCount, bool Truncated) ParseBatchInputs()
+    private static (List<string> Inputs, int OriginalCount, int InvalidCount, int DuplicateCount, bool Truncated) ParseBatchInputs(string? input)
     {
-        var tokens = (BatchInput ?? string.Empty)
+        var tokens = (input ?? string.Empty)
             .Split(new[] { '\r', '\n', ',', ';', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
 
@@ -337,11 +355,6 @@ public partial class IpAnalysis
         }
 
         return (valid, tokens.Count, invalidCount, duplicateCount, false);
-    }
-
-    private List<string> GetBatchInputs()
-    {
-        return ParseBatchInputs().Inputs;
     }
 
     private static string AppendWarning(string? existing, string next)

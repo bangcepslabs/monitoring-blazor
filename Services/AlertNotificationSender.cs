@@ -111,7 +111,7 @@ public sealed class AlertNotificationSender(
         request.Headers.TryAddWithoutValidation("Authorization", $"dooray-api {apiToken}");
         request.Headers.TryAddWithoutValidation("Idempotency-Key", $"{message.PersistenceId}:Dooray");
         request.Content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
-        using var response = await client.SendAsync(request, ct);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
         logger.LogInformation("Dooray alert sent.");
     }
@@ -124,7 +124,7 @@ public sealed class AlertNotificationSender(
             Content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json")
         };
         request.Headers.TryAddWithoutValidation("Idempotency-Key", $"{alertId}:{channelName}");
-        using var response = await client.SendAsync(request, ct);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
         logger.LogInformation("{Channel} alert sent.", channelName);
     }

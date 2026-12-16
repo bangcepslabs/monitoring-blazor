@@ -28,7 +28,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore
-        run: dotnet restore monitoring-blazor.sln
+        run: dotnet restore monitoring-blazor.sln -p:AuditPipeline=true
 
       - name: Build
         run: dotnet build monitoring-blazor.sln --no-restore --configuration Release
@@ -63,7 +63,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore SQL Server integration tests
-        run: dotnet restore Monitoring.Blazor.SqlServer.Tests/Monitoring.Blazor.SqlServer.Tests.csproj
+        run: dotnet restore Monitoring.Blazor.SqlServer.Tests/Monitoring.Blazor.SqlServer.Tests.csproj -p:AuditPipeline=true
 
       - name: Start isolated SQL Server
         run: docker compose -f docker-compose.sqlserver-test.yml up -d --wait

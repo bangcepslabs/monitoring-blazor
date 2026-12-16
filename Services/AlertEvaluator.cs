@@ -124,25 +124,34 @@ public sealed class AlertEvaluator(
                 IsCooldownPassed(state.LastCpuAlertUtc, now, settings.CooldownMinutes) &&
                 !IsSuppressed(info.Hostname, "CPU", now))
             {
-                state.CpuAlertActive = dispatcher.Enqueue(BuildMessage(info, "CPU", cpu, settings.CpuThreshold,
+                if (dispatcher.Enqueue(BuildMessage(info, "CPU", cpu, settings.CpuThreshold,
                     $"CPU {cpu:0.0}% >= {settings.CpuThreshold:0.0}% for {settings.CpuDurationMinutes} minutes",
-                    AlertType.Threshold));
-                state.LastCpuAlertUtc = now;
+                    AlertType.Threshold)))
+                {
+                    state.CpuAlertActive = true;
+                    state.LastCpuAlertUtc = now;
+                }
             }
         }
         else
         {
-            if (settings.RecoveryEnabled && state.CpuAlertActive &&
+            state.CpuBreachStartUtc = null;
+            if (!settings.RecoveryEnabled)
+            {
+                state.CpuAlertActive = false;
+            }
+            else if (state.CpuAlertActive &&
                 IsCooldownPassed(state.LastCpuRecoveryUtc, now, settings.RecoveryCooldownMinutes) &&
                 !IsSuppressed(info.Hostname, "CPU", now))
             {
-                dispatcher.Enqueue(BuildMessage(info, "CPU", cpu, settings.CpuThreshold,
+                if (dispatcher.Enqueue(BuildMessage(info, "CPU", cpu, settings.CpuThreshold,
                     $"CPU recovered to {cpu:0.0}% (< {settings.CpuThreshold:0.0}%)",
-                    AlertType.Recovery));
-                state.LastCpuRecoveryUtc = now;
+                    AlertType.Recovery)))
+                {
+                    state.LastCpuRecoveryUtc = now;
+                    state.CpuAlertActive = false;
+                }
             }
-            state.CpuBreachStartUtc = null;
-            state.CpuAlertActive = false;
         }
 
         // RAM: immediate threshold.
@@ -150,19 +159,28 @@ public sealed class AlertEvaluator(
             IsCooldownPassed(state.LastRamAlertUtc, now, settings.CooldownMinutes) &&
             !IsSuppressed(info.Hostname, "RAM", now))
         {
-            state.RamBreached = dispatcher.Enqueue(BuildMessage(info, "RAM", mem, settings.RamThreshold,
+            if (dispatcher.Enqueue(BuildMessage(info, "RAM", mem, settings.RamThreshold,
                 $"RAM {mem:0.0}% >= {settings.RamThreshold:0.0}%",
-                AlertType.Threshold));
-            state.LastRamAlertUtc = now;
+                AlertType.Threshold)))
+            {
+                state.RamBreached = true;
+                state.LastRamAlertUtc = now;
+            }
         }
-        else if (settings.RecoveryEnabled && state.RamBreached && mem < settings.RamThreshold &&
-                 IsCooldownPassed(state.LastRamRecoveryUtc, now, settings.RecoveryCooldownMinutes) &&
-                 !IsSuppressed(info.Hostname, "RAM", now))
+        else if (settings.RecoveryEnabled && state.RamBreached)
         {
-            dispatcher.Enqueue(BuildMessage(info, "RAM", mem, settings.RamThreshold,
-                $"RAM recovered to {mem:0.0}% (< {settings.RamThreshold:0.0}%)",
-                AlertType.Recovery));
-            state.LastRamRecoveryUtc = now;
+            if (IsCooldownPassed(state.LastRamRecoveryUtc, now, settings.RecoveryCooldownMinutes) &&
+                !IsSuppressed(info.Hostname, "RAM", now) &&
+                dispatcher.Enqueue(BuildMessage(info, "RAM", mem, settings.RamThreshold,
+                    $"RAM recovered to {mem:0.0}% (< {settings.RamThreshold:0.0}%)",
+                    AlertType.Recovery)))
+            {
+                state.LastRamRecoveryUtc = now;
+                state.RamBreached = false;
+            }
+        }
+        else if (!settings.RecoveryEnabled)
+        {
             state.RamBreached = false;
         }
 
@@ -171,19 +189,28 @@ public sealed class AlertEvaluator(
             IsCooldownPassed(state.LastDiskAlertUtc, now, settings.CooldownMinutes) &&
             !IsSuppressed(info.Hostname, "DISK", now))
         {
-            state.DiskBreached = dispatcher.Enqueue(BuildMessage(info, "DISK", disk, settings.DiskThreshold,
+            if (dispatcher.Enqueue(BuildMessage(info, "DISK", disk, settings.DiskThreshold,
                 $"DISK {disk:0.0}% >= {settings.DiskThreshold:0.0}%",
-                AlertType.Threshold));
-            state.LastDiskAlertUtc = now;
+                AlertType.Threshold)))
+            {
+                state.DiskBreached = true;
+                state.LastDiskAlertUtc = now;
+            }
         }
-        else if (settings.RecoveryEnabled && state.DiskBreached && disk < settings.DiskThreshold &&
-                 IsCooldownPassed(state.LastDiskRecoveryUtc, now, settings.RecoveryCooldownMinutes) &&
-                 !IsSuppressed(info.Hostname, "DISK", now))
+        else if (settings.RecoveryEnabled && state.DiskBreached)
         {
-            dispatcher.Enqueue(BuildMessage(info, "DISK", disk, settings.DiskThreshold,
-                $"DISK recovered to {disk:0.0}% (< {settings.DiskThreshold:0.0}%)",
-                AlertType.Recovery));
-            state.LastDiskRecoveryUtc = now;
+            if (IsCooldownPassed(state.LastDiskRecoveryUtc, now, settings.RecoveryCooldownMinutes) &&
+                !IsSuppressed(info.Hostname, "DISK", now) &&
+                dispatcher.Enqueue(BuildMessage(info, "DISK", disk, settings.DiskThreshold,
+                    $"DISK recovered to {disk:0.0}% (< {settings.DiskThreshold:0.0}%)",
+                    AlertType.Recovery)))
+            {
+                state.LastDiskRecoveryUtc = now;
+                state.DiskBreached = false;
+            }
+        }
+        else if (!settings.RecoveryEnabled)
+        {
             state.DiskBreached = false;
         }
 
@@ -293,9 +320,13 @@ public sealed class AlertEvaluator(
                 IsCooldownPassed(GetLastAnomaly(info.Hostname, metric), now, settings.AnomalyCooldownMinutes) &&
                 !IsSuppressed(info.Hostname, metric, now))
             {
-                dispatcher.Enqueue(BuildMessage(info, metric, value, threshold,
+                if (!dispatcher.Enqueue(BuildMessage(info, metric, value, threshold,
                     $"{metric} anomaly: {value:0.0}% > {threshold:0.0}% (mean {stats.Mean:0.0}%, std {stats.StdDev:0.0})",
-                    AlertType.Anomaly));
+                    AlertType.Anomaly)))
+                {
+                    return;
+                }
+
                 SetLastAnomaly(info.Hostname, metric, now);
             }
         }

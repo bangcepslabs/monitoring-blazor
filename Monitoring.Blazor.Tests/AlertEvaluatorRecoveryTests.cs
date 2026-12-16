@@ -52,18 +52,107 @@ public sealed class AlertEvaluatorRecoveryTests
         Assert.Empty(ReadAlerts(dispatcher));
     }
 
+    [Fact]
+    public void Evaluate_RetriesThresholdAlertAfterQueueHasSpace()
+    {
+        var (evaluator, dispatcher) = CreateEvaluator(cpuDurationMinutes: 0, cooldownMinutes: 30);
+        FillQueue(dispatcher);
+
+        evaluator.Evaluate(CreateHost(90));
+        Assert.Equal(1, dispatcher.DroppedCount);
+        _ = ReadAlerts(dispatcher);
+
+        evaluator.Evaluate(CreateHost(90));
+
+        Assert.Equal(AlertType.Threshold, Assert.Single(ReadAlerts(dispatcher)).Type);
+    }
+
+    [Fact]
+    public void Evaluate_RetriesRecoveryAlertAfterQueueHasSpace()
+    {
+        var (evaluator, dispatcher) = CreateEvaluator(cpuDurationMinutes: 0);
+        evaluator.Evaluate(CreateHost(90));
+        for (var index = 0; index < AlertDispatcher.Capacity - 1; index++)
+        {
+            dispatcher.Enqueue(CreateQueuedAlert());
+        }
+
+        evaluator.Evaluate(CreateHost(20));
+        Assert.Equal(1, dispatcher.DroppedCount);
+        _ = ReadAlerts(dispatcher);
+
+        evaluator.Evaluate(CreateHost(20));
+
+        Assert.Equal(AlertType.Recovery, Assert.Single(ReadAlerts(dispatcher)).Type);
+    }
+
+    [Theory]
+    [InlineData("RAM")]
+    [InlineData("DISK")]
+    public void Evaluate_RetriesRamOrDiskRecoveryAlertAfterQueueHasSpace(string metric)
+    {
+        var (evaluator, dispatcher) = CreateEvaluator(
+            cpuDurationMinutes: 0,
+            ramThreshold: metric == "RAM" ? 80 : 101,
+            diskThreshold: metric == "DISK" ? 80 : 101);
+        evaluator.Evaluate(CreateHost(
+            cpuUsage: 0,
+            memoryUsage: metric == "RAM" ? 90 : 0,
+            diskUsage: metric == "DISK" ? 90 : 0));
+        for (var index = 0; index < AlertDispatcher.Capacity - 1; index++)
+        {
+            dispatcher.Enqueue(CreateQueuedAlert());
+        }
+
+        evaluator.Evaluate(CreateHost(0));
+        Assert.Equal(1, dispatcher.DroppedCount);
+        _ = ReadAlerts(dispatcher);
+
+        evaluator.Evaluate(CreateHost(0));
+
+        Assert.Equal(AlertType.Recovery, Assert.Single(ReadAlerts(dispatcher)).Type);
+    }
+
+    [Fact]
+    public void Evaluate_RetriesAnomalyAfterQueueHasSpaceWithoutLearningDroppedSpike()
+    {
+        var (evaluator, dispatcher) = CreateEvaluator(
+            cpuDurationMinutes: 0,
+            cpuThreshold: 101,
+            anomalyEnabled: true,
+            anomalyWindow: 1);
+        evaluator.Evaluate(CreateHost(0));
+        FillQueue(dispatcher);
+
+        evaluator.Evaluate(CreateHost(100));
+        Assert.Equal(1, dispatcher.DroppedCount);
+        _ = ReadAlerts(dispatcher);
+
+        evaluator.Evaluate(CreateHost(100));
+
+        Assert.Equal(AlertType.Anomaly, Assert.Single(ReadAlerts(dispatcher)).Type);
+    }
+
     private static (AlertEvaluator Evaluator, AlertDispatcher Dispatcher) CreateEvaluator(
         int cpuDurationMinutes,
         int ramThreshold = 101,
-        int diskThreshold = 101)
+        int diskThreshold = 101,
+        int cooldownMinutes = 0,
+        int cpuThreshold = 80,
+        bool anomalyEnabled = false,
+        int anomalyWindow = 20)
     {
         var settings = new Dictionary<string, string?>
         {
             ["Monitoring:Alerts:Enabled"] = "true",
-            ["Monitoring:Alerts:AnomalyEnabled"] = "false",
-            ["Monitoring:Alerts:CpuThreshold"] = "80",
+            ["Monitoring:Alerts:AnomalyEnabled"] = anomalyEnabled.ToString(),
+            ["Monitoring:Alerts:AnomalyWindow"] = anomalyWindow.ToString(),
+            ["Monitoring:Alerts:AnomalyStdDev"] = "0",
+            ["Monitoring:Alerts:AnomalyMinDelta"] = "1",
+            ["Monitoring:Alerts:AnomalyCooldownMinutes"] = "30",
+            ["Monitoring:Alerts:CpuThreshold"] = cpuThreshold.ToString(),
             ["Monitoring:Alerts:CpuDurationMinutes"] = cpuDurationMinutes.ToString(),
-            ["Monitoring:Alerts:CooldownMinutes"] = "0",
+            ["Monitoring:Alerts:CooldownMinutes"] = cooldownMinutes.ToString(),
             ["Monitoring:Alerts:RecoveryEnabled"] = "true",
             ["Monitoring:Alerts:RecoveryCooldownMinutes"] = "0",
             ["Monitoring:Alerts:RamThreshold"] = ramThreshold.ToString(),
@@ -104,6 +193,14 @@ public sealed class AlertEvaluatorRecoveryTests
         "placeholder",
         AlertType.Threshold,
         DateTime.UtcNow);
+
+    private static void FillQueue(AlertDispatcher dispatcher)
+    {
+        for (var index = 0; index < AlertDispatcher.Capacity; index++)
+        {
+            Assert.True(dispatcher.Enqueue(CreateQueuedAlert()));
+        }
+    }
 
     private static List<AlertMessage> ReadAlerts(AlertDispatcher dispatcher)
     {

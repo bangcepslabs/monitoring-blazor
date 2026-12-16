@@ -18,7 +18,9 @@ public sealed class IisLogWorkspaceCleanupWorker(
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Failed to clean expired IIS log workspaces.");
+                logger.LogWarning(
+                    "Failed to clean expired IIS log workspaces ({ErrorType}).",
+                    exception.GetType().Name);
             }
 
             await Task.Delay(TimeSpan.FromHours(1), stoppingToken);

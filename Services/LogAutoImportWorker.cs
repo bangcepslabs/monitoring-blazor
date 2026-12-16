@@ -21,7 +21,7 @@ public sealed class LogAutoImportWorker(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Log auto import failed.");
+                logger.LogWarning("Log auto import failed ({ErrorType}).", ex.GetType().Name);
             }
         }
     }

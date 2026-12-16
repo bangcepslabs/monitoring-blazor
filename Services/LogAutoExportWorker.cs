@@ -21,7 +21,7 @@ public sealed class LogAutoExportWorker(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Log auto export failed.");
+                logger.LogWarning("Log auto export failed ({ErrorType}).", ex.GetType().Name);
             }
         }
     }

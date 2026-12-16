@@ -41,7 +41,7 @@ public sealed class SettingsBackupArchiveService(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to create settings backup archive.");
+            logger.LogWarning("Failed to create settings backup archive ({ErrorType}).", ex.GetType().Name);
             return null;
         }
     }
@@ -113,7 +113,10 @@ public sealed class SettingsBackupArchiveService(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Failed to delete backup archive {File}", file.FullName);
+                logger.LogWarning(
+                    "Failed to delete backup archive {FileName} ({ErrorType}).",
+                    file.Name,
+                    ex.GetType().Name);
             }
         }
 

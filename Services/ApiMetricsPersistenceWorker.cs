@@ -28,7 +28,7 @@ public sealed class ApiMetricsPersistenceWorker(
             catch (Exception ex)
             {
                 healthState.MarkFailure("api-metrics-persistence", ex);
-                logger.LogWarning(ex, "Failed to persist API metrics.");
+                logger.LogWarning("Failed to persist API metrics ({ErrorType}).", ex.GetType().Name);
             }
         }
     }

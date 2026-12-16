@@ -44,7 +44,7 @@ public sealed class SettingsBackupWorker(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to create automatic settings backup.");
+            logger.LogWarning("Failed to create automatic settings backup ({ErrorType}).", ex.GetType().Name);
         }
     }
 }

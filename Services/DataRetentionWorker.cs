@@ -26,7 +26,7 @@ public sealed class DataRetentionWorker(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Retention cleanup failed.");
+                logger.LogWarning("Retention cleanup failed ({ErrorType}).", ex.GetType().Name);
             }
         }
     }

@@ -26,7 +26,7 @@ public sealed class ServerMonitorWorker(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Failed to collect server info.");
+                logger.LogWarning("Failed to collect server info ({ErrorType}).", ex.GetType().Name);
                 healthState.MarkFailure("server-monitor", ex);
             }
 

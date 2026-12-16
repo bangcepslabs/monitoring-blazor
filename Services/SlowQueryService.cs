@@ -146,11 +146,11 @@ ORDER BY r.total_elapsed_time DESC;";
         return summaries;
     }
 
-    public void SaveSqlTargetSettings(string hostname, SqlTargetSettings settings)
+    public async Task SaveSqlTargetSettingsAsync(string hostname, SqlTargetSettings settings)
     {
         var before = sqlTargetSettingsRepository.LoadAll().TryGetValue(hostname, out var existing) ? existing : null;
         sqlTargetSettingsRepository.Save(hostname, settings);
-        _ = auditLogService.WriteChangeAsync(
+        await auditLogService.WriteChangeAsync(
             "sql_target_update",
             hostname,
             [
@@ -167,11 +167,11 @@ ORDER BY r.total_elapsed_time DESC;";
             CancellationToken.None);
     }
 
-    public void RemoveSqlTargetSettings(string hostname)
+    public async Task RemoveSqlTargetSettingsAsync(string hostname)
     {
         var before = sqlTargetSettingsRepository.LoadAll().TryGetValue(hostname, out var existing) ? existing : null;
         sqlTargetSettingsRepository.Remove(hostname);
-        _ = auditLogService.WriteChangeAsync(
+        await auditLogService.WriteChangeAsync(
             "sql_target_remove",
             hostname,
             [

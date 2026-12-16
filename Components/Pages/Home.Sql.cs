@@ -74,7 +74,7 @@ public partial class Home
         {
             try
             {
-                SlowQueryService.SaveSqlTargetSettings(SelectedHost.Info.Hostname, SqlTargetSettings);
+                await SlowQueryService.SaveSqlTargetSettingsAsync(SelectedHost.Info.Hostname, SqlTargetSettings);
             }
             catch (Exception exception)
             {
@@ -109,7 +109,7 @@ public partial class Home
             return;
         }
 
-        SlowQueryService.RemoveSqlTargetSettings(SelectedHost.Info.Hostname);
+        await SlowQueryService.RemoveSqlTargetSettingsAsync(SelectedHost.Info.Hostname);
         SqlTargetSettings = SlowQueryService.GetSqlTargetSettings(SelectedHost.Info.Hostname);
         SqlTargetStatusMessage = Language.T(
             $"{SelectedHost.Info.Hostname}의 SQL 접근 설정을 기본값으로 초기화했습니다.",

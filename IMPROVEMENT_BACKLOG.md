@@ -269,6 +269,7 @@
 
 ## 최근 반영
 
+- `SystemInfoCollector`의 CPU·메모리·네트워크 수집 및 운영체제별 처리를 각각 partial 파일로 분리했습니다. 핵심 메서드 본문은 추출 전과 byte 단위로 일치하며, Release 빌드 경고·오류 0개와 전체 .NET 테스트 466/466을 통과했습니다.
 - `Home.razor.cs`의 호스트·차트 이동, 대화상자, 차트 기간 선택 코드를 각각 partial 파일로 분리하고 SQL 접근 패널 바인딩은 `Home.Sql.cs`로 옮겼습니다. 동작은 유지했으며 Release 빌드(경고·오류 0), .NET 테스트 466/466, JavaScript 테스트 50/50을 통과했습니다.
 - `IisLogWorkspaceStore`에서 필터 기반 증거·트래픽 요약, 행 집계 batch 조회와 CSV 스트리밍 내보내기를 `IisLogWorkspaceStore.Queries.cs` partial로 분리했습니다. 쿼리·한도·취소 동작은 유지했으며 Release 빌드 경고·오류 0개를 확인했습니다.
 - `LogAnalysisPresentationService`에서 정적 자산 분류와 트래픽 경로 집계를 `LogTrafficPathSummaryService`로 분리했습니다. 보고서 파싱 경로는 이전 public API의 forwarding 메서드로 호환성을 유지하고, 내부 호출자는 새 책임별 서비스에 연결했습니다. Release 빌드 경고·오류 0개를 확인했습니다.

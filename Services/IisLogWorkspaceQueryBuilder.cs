@@ -37,24 +37,28 @@ internal static class IisLogWorkspaceQueryBuilder
         AddContains("Uri", criteria.UrlQuery);
         AddContains("Method", criteria.MethodQuery);
 
-        if (!string.IsNullOrWhiteSpace(criteria.StatusGroup))
+        var statusGroup = LimitFilterText(criteria.StatusGroup).Trim();
+        if (!string.IsNullOrWhiteSpace(statusGroup))
         {
             clauses.Add("substr(Status, 1, length($statusGroup)) = $statusGroup");
-            parameters.Add(new SqliteParameter("$statusGroup", criteria.StatusGroup.Trim()));
+            parameters.Add(new SqliteParameter("$statusGroup", statusGroup));
         }
-        if (!string.IsNullOrWhiteSpace(criteria.StatusCode))
+        var statusCode = LimitFilterText(criteria.StatusCode).Trim();
+        if (!string.IsNullOrWhiteSpace(statusCode))
         {
             clauses.Add("Status = $statusCode COLLATE NOCASE");
-            parameters.Add(new SqliteParameter("$statusCode", criteria.StatusCode.Trim()));
+            parameters.Add(new SqliteParameter("$statusCode", statusCode));
         }
-        if (!string.IsNullOrWhiteSpace(criteria.TextQuery))
+        var textQuery = LimitFilterText(criteria.TextQuery).Trim();
+        if (!string.IsNullOrWhiteSpace(textQuery))
         {
             clauses.Add("(instr(lower(Ip), lower($text)) > 0 OR instr(lower(Uri), lower($text)) > 0 OR instr(lower(Referrer), lower($text)) > 0 OR instr(lower(UserAgent), lower($text)) > 0)");
-            parameters.Add(new SqliteParameter("$text", criteria.TextQuery.Trim()));
+            parameters.Add(new SqliteParameter("$text", textQuery));
         }
-        if (!string.IsNullOrWhiteSpace(criteria.ExcludeIpQuery))
+        var excludeIpQuery = LimitFilterText(criteria.ExcludeIpQuery, IisLogQueryService.MaxExcludeIpQueryLength);
+        if (!string.IsNullOrWhiteSpace(excludeIpQuery))
         {
-            var excludedIps = criteria.ExcludeIpQuery
+            var excludedIps = excludeIpQuery
                 .Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (excludedIps.Length > 0)
             {
@@ -71,11 +75,18 @@ internal static class IisLogWorkspaceQueryBuilder
 
         void AddContains(string column, string value)
         {
-            if (string.IsNullOrWhiteSpace(value)) return;
+            var key = LimitFilterText(value).Trim();
+            if (string.IsNullOrWhiteSpace(key)) return;
             var parameterName = $"$p{parameters.Count}";
             clauses.Add($"instr(lower({column}), lower({parameterName})) > 0");
-            parameters.Add(new SqliteParameter(parameterName, value.Trim()));
+            parameters.Add(new SqliteParameter(parameterName, key));
         }
+    }
+
+    private static string LimitFilterText(string? value, int maxLength = IisLogQueryService.MaxFilterTextLength)
+    {
+        var normalized = value ?? string.Empty;
+        return normalized.Length <= maxLength ? normalized : normalized[..maxLength];
     }
 
     internal static string BuildOrderBy(IReadOnlyList<LogRowSort> sorts)

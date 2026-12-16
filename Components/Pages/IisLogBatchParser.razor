@@ -81,39 +81,39 @@
                     </div>
                     <div class="col-12 col-md-3">
                         <label class="form-label" for="batch-date-filter">@Language.T("날짜 포함 검색", "Date contains")</label>
-                        <input id="batch-date-filter" class="form-control" @bind="DateFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="yyyy-mm-dd" disabled="@(IsUploading || IsSaving)" />
+                        <input id="batch-date-filter" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="DateFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="yyyy-mm-dd" disabled="@(IsUploading || IsSaving)" />
                     </div>
                     <div class="col-12 col-md-3">
                         <label class="form-label" for="batch-time-filter">@Language.T("시간 포함 검색", "Time contains")</label>
-                        <input id="batch-time-filter" class="form-control" @bind="TimeFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="14:30" disabled="@(IsUploading || IsSaving)" />
+                        <input id="batch-time-filter" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="TimeFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="14:30" disabled="@(IsUploading || IsSaving)" />
                     </div>
                     <div class="col-12 col-md-3">
                         <label class="form-label" for="batch-ip-filter">@Language.T("IP 검색", "IP contains")</label>
-                        <input id="batch-ip-filter" class="form-control" @bind="IpFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="192.168" disabled="@(IsUploading || IsSaving)" />
+                        <input id="batch-ip-filter" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="IpFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="192.168" disabled="@(IsUploading || IsSaving)" />
                     </div>
                     <div class="col-12 col-md-3">
                         <label class="form-label" for="batch-method-filter">@Language.T("Method 검색", "Method contains")</label>
-                        <input id="batch-method-filter" class="form-control" @bind="MethodFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="GET, POST" disabled="@(IsUploading || IsSaving)" />
+                        <input id="batch-method-filter" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="MethodFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="GET, POST" disabled="@(IsUploading || IsSaving)" />
                     </div>
                     <div class="col-12 col-md-3">
                         <label class="form-label" for="batch-uri-filter">@Language.T("URL 검색", "URL contains")</label>
-                        <input id="batch-uri-filter" class="form-control" @bind="UriFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="/api/path" disabled="@(IsUploading || IsSaving)" />
+                        <input id="batch-uri-filter" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="UriFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="/api/path" disabled="@(IsUploading || IsSaving)" />
                     </div>
                     <div class="col-12 col-md-3">
                         <label class="form-label" for="batch-status-filter">@Language.T("상태 코드 검색", "Status code contains")</label>
-                        <input id="batch-status-filter" class="form-control" @bind="StatusFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="404" disabled="@(IsUploading || IsSaving)" />
+                        <input id="batch-status-filter" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="StatusFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="404" disabled="@(IsUploading || IsSaving)" />
                     </div>
                     <div class="col-12 col-md-3">
                         <label class="form-label" for="batch-referrer-filter">@Language.T("리퍼러", "Referrer")</label>
-                        <input id="batch-referrer-filter" class="form-control" @bind="ReferrerFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="example.com" disabled="@(IsUploading || IsSaving)" />
+                        <input id="batch-referrer-filter" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="ReferrerFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="example.com" disabled="@(IsUploading || IsSaving)" />
                     </div>
                     <div class="col-12 col-md-3">
                         <label class="form-label" for="batch-user-agent-filter">User-Agent</label>
-                        <input id="batch-user-agent-filter" class="form-control" @bind="UserAgentFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="Chrome" disabled="@(IsUploading || IsSaving)" />
+                        <input id="batch-user-agent-filter" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="UserAgentFilter" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="Chrome" disabled="@(IsUploading || IsSaving)" />
                     </div>
                     <div class="col-12 col-md-3">
                         <label class="form-label" for="batch-text-query">@Language.T("전체 텍스트 검색", "Search all text")</label>
-                        <input id="batch-text-query" class="form-control" @bind="TextQuery" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="IP, URL, user-agent..." disabled="@(IsUploading || IsSaving)" />
+                        <input id="batch-text-query" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="TextQuery" @bind:event="oninput" @bind:after="QueueFilterSearch" placeholder="IP, URL, user-agent..." disabled="@(IsUploading || IsSaving)" />
                     </div>
                 </div>
                 <div class="form-text mt-2">@Language.T("각 항목은 해당 열에서만 검색합니다. 조건을 입력한 뒤 필터 적용을 눌러 전체 로그에 반영하세요.", "Each field searches only its corresponding column. Apply filters to run the search across the full dataset.")</div>

@@ -699,7 +699,7 @@ else
                                 @onclick="() => SelectSqlHost(host.Info.Hostname)">
                             <span class="text-start">
                                 <span class="d-block">@host.Info.Hostname</span>
-                                <small class="opacity-75">@host.Info.Ip</small>
+                                <small>@host.Info.Ip</small>
                             </span>
                             <span class="badge sql-status-badge @(host.IsOnline ? "sql-status-online" : "sql-status-offline")">
                                 @(host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline"))

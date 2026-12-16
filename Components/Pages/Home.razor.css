@@ -610,9 +610,17 @@
   color: var(--text-primary);
 }
 
+.sql-host-list .list-group-item small {
+  color: var(--text-secondary);
+}
+
 .sql-host-list .list-group-item.active {
   background: var(--accent);
   border-color: var(--accent);
+  color: var(--text-inverse);
+}
+
+.sql-host-list .list-group-item.active small {
   color: var(--text-inverse);
 }
 

@@ -26,4 +26,16 @@ public sealed class JavaLogParserServiceTests
         Assert.Equal("application.log", entries[0].SourceFile);
         Assert.Equal("retrying", entries[1].Message);
     }
+
+    [Fact]
+    public async Task ParseAsync_PropagatesCancellationWhileReading()
+    {
+        var parser = new JavaLogParserService();
+        using var reader = new StringReader("2026-11-16 10:11:12 INFO [main] com.example.App - Startup");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            parser.ParseAsync(reader, "application.log", cancellationToken: cancellation.Token));
+    }
 }

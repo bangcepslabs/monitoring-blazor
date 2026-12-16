@@ -24,6 +24,7 @@ public partial class JavaLogParser
             : value[..MaxSearchLength];
     }
     private bool IsParsing { get; set; }
+    private CancellationTokenSource? _parseCancellation;
 
     private void HandleFiles(InputFileChangeEventArgs args)
     {
@@ -66,6 +67,8 @@ public partial class JavaLogParser
         _summaryDebouncer.Cancel();
         IsSummaryUpdating = false;
         IsParsing = true;
+        using var parseCancellation = new CancellationTokenSource();
+        _parseCancellation = parseCancellation;
         SetStatusMessage(Language.T("Java 로그를 파싱하고 있습니다.", "Parsing Java logs."));
         ParsedRows.Clear();
         RefreshSummary();
@@ -74,11 +77,18 @@ public partial class JavaLogParser
         {
             foreach (var file in SelectedFiles)
             {
-                var fileStream = file.OpenReadStream(maxAllowedSize: JavaLogUploadPolicy.MaxFileBytes);
+                parseCancellation.Token.ThrowIfCancellationRequested();
+                var fileStream = file.OpenReadStream(
+                    maxAllowedSize: JavaLogUploadPolicy.MaxFileBytes,
+                    cancellationToken: parseCancellation.Token);
                 await using var stream = byteBudget.Wrap(fileStream);
                 using var reader = new StreamReader(stream);
                 var remainingEntryCount = JavaLogParserService.MaxParsedEntries - ParsedRows.Count;
-                ParsedRows.AddRange(await JavaParser.ParseAsync(reader, file.Name, remainingEntryCount));
+                ParsedRows.AddRange(await JavaParser.ParseAsync(
+                    reader,
+                    file.Name,
+                    remainingEntryCount,
+                    parseCancellation.Token));
             }
 
             SetStatusMessage(Language.T(
@@ -118,6 +128,10 @@ public partial class JavaLogParser
                 $"하나의 로그 메시지가 {exception.Limit:N0}자 제한을 초과했습니다.",
                 $"A log event message exceeds the {exception.Limit:N0}-character limit."), isError: true);
         }
+        catch (OperationCanceledException) when (parseCancellation.IsCancellationRequested)
+        {
+            // The page is being disposed; stop the browser stream without updating UI state.
+        }
         catch (Exception ex)
         {
             ParsedRows.Clear();
@@ -127,6 +141,10 @@ public partial class JavaLogParser
         }
         finally
         {
+            if (ReferenceEquals(_parseCancellation, parseCancellation))
+            {
+                _parseCancellation = null;
+            }
             IsParsing = false;
         }
     }
@@ -209,5 +227,9 @@ public partial class JavaLogParser
         };
     }
 
-    public void Dispose() => _summaryDebouncer.Dispose();
+    public void Dispose()
+    {
+        _parseCancellation?.Cancel();
+        _summaryDebouncer.Dispose();
+    }
 }

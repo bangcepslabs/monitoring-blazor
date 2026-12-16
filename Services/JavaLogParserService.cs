@@ -36,7 +36,11 @@ public sealed class JavaLogParserService
         return entries;
     }
 
-    public async Task<List<JavaLogEntry>> ParseAsync(TextReader reader, string sourceFile, int maxEntries = MaxParsedEntries)
+    public async Task<List<JavaLogEntry>> ParseAsync(
+        TextReader reader,
+        string sourceFile,
+        int maxEntries = MaxParsedEntries,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentOutOfRangeException.ThrowIfNegative(maxEntries);
@@ -45,11 +49,16 @@ public sealed class JavaLogParserService
         JavaLogEntry? current = null;
         StringBuilder? currentMessage = null;
 
-        await foreach (var raw in BoundedTextLineReader.ReadLinesAsync(reader, BoundedTextLineReader.DefaultMaxLineCharacters, CancellationToken.None))
+        await foreach (var raw in BoundedTextLineReader.ReadLinesAsync(
+            reader,
+            BoundedTextLineReader.DefaultMaxLineCharacters,
+            cancellationToken))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             ProcessLine(raw, sourceFile, entries, ref current, ref currentMessage, maxEntries);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         FinalizeCurrentMessage(current, currentMessage);
         return entries;
     }

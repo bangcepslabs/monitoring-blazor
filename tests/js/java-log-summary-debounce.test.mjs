@@ -5,13 +5,15 @@ import test from 'node:test';
 const markup = await readFile(new URL('../../Components/Pages/JavaLogParser.razor', import.meta.url), 'utf8');
 const codeBehind = await readFile(new URL('../../Components/Pages/JavaLogParser.razor.cs', import.meta.url), 'utf8');
 
-test('Java log search recomputes the full summary only after the debounce', () => {
+test('Java log search stays debounced and file parsing cancels when the page closes', () => {
   assert.match(markup, /@bind:event="oninput" @bind:after="QueueSummaryUpdate"/);
   assert.match(markup, /@bind:after="QueueSummaryUpdate" disabled="@IsParsing"/);
   assert.doesNotMatch(markup, /JavaLogViewSummaryBuilder\.Build/);
   assert.match(codeBehind, /AsyncDebouncer _summaryDebouncer = new\(TimeSpan\.FromMilliseconds\(250\)\)/);
   assert.match(codeBehind, /_summaryDebouncer\.ScheduleAsync\(ApplySummaryUpdateAsync\)/);
-  assert.match(codeBehind, /public void Dispose\(\) => _summaryDebouncer\.Dispose\(\)/);
+  assert.match(codeBehind, /cancellationToken: parseCancellation\.Token/);
+  assert.match(codeBehind, /JavaParser\.ParseAsync\([\s\S]*?parseCancellation\.Token\)/);
+  assert.match(codeBehind, /public void Dispose\(\)[\s\S]*?_parseCancellation\?\.Cancel\(\)[\s\S]*?_summaryDebouncer\.Dispose\(\)/);
 });
 
 test('Java log summary work stays outside Razor rendering and exposes pending state', () => {

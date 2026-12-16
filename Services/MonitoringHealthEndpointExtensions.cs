@@ -108,7 +108,7 @@ public static class MonitoringHealthEndpointExtensions
             }
             catch (Exception exception)
             {
-                app.Logger.LogWarning(exception, "Readiness check failed.");
+                app.Logger.LogWarning("Readiness check failed ({ErrorType}).", exception.GetType().Name);
                 if (context.User.IsInRole("Admin") != true)
                 {
                     return Results.Json(

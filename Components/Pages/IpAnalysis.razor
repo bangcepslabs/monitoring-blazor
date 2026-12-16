@@ -62,6 +62,12 @@
                     </button>
                 </div>
             </div>
+            @if (IsLoading)
+            {
+                <div role="status" aria-live="polite" aria-atomic="true" class="visually-hidden">
+                    @Language.T("IP 위치 정보를 조회하고 있습니다.", "Looking up IP location information.")
+                </div>
+            }
         }
         else
         {

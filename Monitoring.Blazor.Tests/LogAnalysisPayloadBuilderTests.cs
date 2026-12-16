@@ -180,6 +180,23 @@ public sealed class LogAnalysisPayloadBuilderTests
     }
 
     [Fact]
+    public void BuildScoredIp_ComputesPeakWindowsForOutOfOrderTimestamps()
+    {
+        var builder = new LogAnalysisPayloadBuilder(new LogAnalysisRuntimeSettings());
+        var rows = new List<ParsedLogRow>
+        {
+            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:06:00", Status = "200" },
+            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:00:00", Status = "200" },
+            new() { Ip = "192.0.2.10", Uri = "/home", Date = "2026-10-01", Time = "00:02:00", Status = "200" }
+        };
+
+        var result = builder.BuildScoredIp("192.0.2.10", rows, rows.Count);
+
+        Assert.Equal(2, result.PeakSameUrlRequestsPerFiveMinutes);
+        Assert.Equal(3, result.PeakSameUrlRequestsPerFifteenMinutes);
+    }
+
+    [Fact]
     public void BuildScoredIp_DoesNotEnumerateRowsSeparatelyJustToCountThem()
     {
         var enumerationCount = 0;

@@ -240,11 +240,9 @@ internal sealed class ScoredIpBuilder
         };
     }
 
-    private static (int FiveMinutes, int FifteenMinutes) GetPeakRequestCountsWithinWindows(IEnumerable<DateTime> timestamps)
+    private static (int FiveMinutes, int FifteenMinutes) GetPeakRequestCountsWithinWindows(List<DateTime> timestamps)
     {
-        var orderedTimestamps = timestamps
-            .OrderBy(timestamp => timestamp)
-            .ToList();
+        timestamps.Sort();
 
         var startFiveMinutes = 0;
         var startFifteenMinutes = 0;
@@ -252,14 +250,14 @@ internal sealed class ScoredIpBuilder
         var peakFifteenMinutes = 0;
         var fiveMinuteWindow = TimeSpan.FromMinutes(5);
         var fifteenMinuteWindow = TimeSpan.FromMinutes(15);
-        for (var end = 0; end < orderedTimestamps.Count; end++)
+        for (var end = 0; end < timestamps.Count; end++)
         {
-            while (orderedTimestamps[end] - orderedTimestamps[startFiveMinutes] > fiveMinuteWindow)
+            while (timestamps[end] - timestamps[startFiveMinutes] > fiveMinuteWindow)
             {
                 startFiveMinutes++;
             }
 
-            while (orderedTimestamps[end] - orderedTimestamps[startFifteenMinutes] > fifteenMinuteWindow)
+            while (timestamps[end] - timestamps[startFifteenMinutes] > fifteenMinuteWindow)
             {
                 startFifteenMinutes++;
             }

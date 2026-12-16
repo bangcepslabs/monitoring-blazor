@@ -270,6 +270,7 @@
 
 ## 최근 반영
 
+- IP별 대표 URL 시간 집중도 계산에서 `OrderBy().ToList()`가 만들던 추가 정렬 버퍼·목록을 제거하고 내부 타임스탬프 목록을 제자리 정렬합니다. 섞인 로그 순서에서 5분·15분 피크 동작도 테스트했으며 전체 Release 테스트 472/472, 빌드 경고·오류 0, C# 서식 검사와 `git diff --check`를 통과했습니다.
 - `SecurityHeadersMiddleware`에서 `/api`, `/auth`, `/health`와 HTML 문서 GET/HEAD 응답을 `no-store`로 처리합니다. 익명 로그인·가입 화면에도 캐시 금지를 적용하고, 이전 인증 전용 middleware를 제거했습니다. API·인증·health·로그인·가입·HEAD와 정적 자산 캐시 동작을 테스트했으며 Release 빌드 경고·오류 0, .NET 테스트 471/471, C# 서식 검사와 `git diff --check`를 통과했습니다.
 - forwarded header 회귀에 신뢰 proxy 설정이 없는 배포를 추가했습니다. 외부 peer가 임의의 `X-Forwarded-For`·`X-Forwarded-Proto`로 client IP나 HTTPS scheme을 바꿀 수 없음을 검증했고 전체 Release 테스트 467/467을 통과했습니다.
 - CI에서 checkout, setup-node, setup-dotnet, upload-artifact를 검증된 공식 릴리스의 전체 commit SHA로 고정하고, 체크아웃 뒤 저장소 쓰기 단계가 없는 두 job은 checkout token 자격 증명을 남기지 않도록 했습니다. YAML 파싱, action 참조 7개의 40자리 SHA 및 `git diff --check`를 확인했습니다. GitHub Actions 원격 실행은 아직 확인하지 않았습니다.

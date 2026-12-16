@@ -3,7 +3,10 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const markup = await readFile(new URL('../../Components/Layout/SettingsPanel.razor', import.meta.url), 'utf8');
-const codeBehind = await readFile(new URL('../../Components/Layout/SettingsPanel.razor.cs', import.meta.url), 'utf8');
+const codeBehind = (await Promise.all([
+  readFile(new URL('../../Components/Layout/SettingsPanel.razor.cs', import.meta.url), 'utf8'),
+  readFile(new URL('../../Components/Layout/SettingsPanel.Save.cs', import.meta.url), 'utf8')
+])).join('\n');
 
 test('settings panel announces success and failure feedback with the correct urgency', () => {
   assert.match(markup, /role="@\(StatusMessageIsError \? "alert" : "status"\)"/);

@@ -7,7 +7,7 @@ public sealed record MonitoringSnapshotQueueItem(MonitoringInfo Info, DateTime C
 
 public sealed class MonitoringSnapshotQueue
 {
-    public const int BufferCapacity = 5_000;
+    public const int BufferCapacity = 10_000;
 
     private long _droppedCount;
     private long _persistenceFailureCount;

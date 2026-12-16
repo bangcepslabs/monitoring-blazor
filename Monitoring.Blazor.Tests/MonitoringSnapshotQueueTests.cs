@@ -7,6 +7,12 @@ namespace Monitoring.Blazor.Tests;
 public sealed class MonitoringSnapshotQueueTests
 {
     [Fact]
+    public void BufferCapacity_CoversAtLeastOneSnapshotPerAllowedHost()
+    {
+        Assert.True(MonitoringSnapshotQueue.BufferCapacity >= MonitorStateService.MaxHostCount);
+    }
+
+    [Fact]
     public void Enqueue_PreservesTheSnapshotCollectionTime()
     {
         var queue = new MonitoringSnapshotQueue();

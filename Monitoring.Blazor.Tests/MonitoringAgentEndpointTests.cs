@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
 using Xunit;
 
@@ -22,7 +23,7 @@ public sealed class MonitoringAgentEndpointTests
         try
         {
             var endpoint = GetClientMessageEndpoint(app);
-            var context = CreateRequestContext(app, "{\"hostname\":\"node-1\",\"ip\":\"10.0.0.1\"}");
+            var context = CreateRequestContext(app, CreateValidMonitoringPayload("node-1", "10.0.0.1"));
 
             await endpoint.RequestDelegate!(context);
 
@@ -102,10 +103,10 @@ public sealed class MonitoringAgentEndpointTests
         try
         {
             var endpoint = GetClientMessageEndpoint(app);
-            var firstContext = CreateRequestContext(app, "{\"hostname\":\"node-1\"}");
+            var firstContext = CreateRequestContext(app, CreateValidMonitoringPayload("node-1"));
             await endpoint.RequestDelegate!(firstContext);
 
-            var rejectedContext = CreateRequestContext(app, "{\"hostname\":\"node-2\"}");
+            var rejectedContext = CreateRequestContext(app, CreateValidMonitoringPayload("node-2"));
             await endpoint.RequestDelegate!(rejectedContext);
 
             Assert.Equal(StatusCodes.Status200OK, firstContext.Response.StatusCode);
@@ -150,6 +151,14 @@ public sealed class MonitoringAgentEndpointTests
             .SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
             .Single(endpoint => endpoint.RoutePattern.RawText == "/api/monitor/client-message");
+
+    private static string CreateValidMonitoringPayload(string hostname, string ip = "unknown") =>
+        System.Text.Json.JsonSerializer.Serialize(new MonitoringInfo
+        {
+            Hostname = hostname,
+            Ip = ip,
+            Dynamic = new DynamicInfo { CpuInfo = new CpuInfo { Processor = 1 } }
+        });
 
     private static DefaultHttpContext CreateRequestContext(WebApplication app, string body) =>
         CreateRequestContext(app, System.Text.Encoding.UTF8.GetBytes(body));

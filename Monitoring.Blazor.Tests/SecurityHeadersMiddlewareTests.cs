@@ -51,9 +51,12 @@ public sealed class SecurityHeadersMiddlewareTests
         Assert.Equal("nosniff", context.Response.Headers["X-Content-Type-Options"]);
         Assert.Equal("SAMEORIGIN", context.Response.Headers["X-Frame-Options"]);
         Assert.Equal("strict-origin-when-cross-origin", context.Response.Headers["Referrer-Policy"]);
-        Assert.Equal(
-            "base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'",
-            context.Response.Headers["Content-Security-Policy"]);
+        var nonce = Assert.IsType<string>(context.Items[SecurityHeadersMiddleware.CspNonceItemKey]);
+        var contentSecurityPolicy = context.Response.Headers["Content-Security-Policy"].ToString();
+        Assert.Contains("default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'", contentSecurityPolicy);
+        Assert.Contains($"script-src 'self' 'nonce-{nonce}'", contentSecurityPolicy);
+        Assert.Contains("style-src 'self' 'unsafe-inline'", contentSecurityPolicy);
+        Assert.EndsWith("connect-src 'self' ws: wss:", contentSecurityPolicy);
         Assert.Equal(
             "camera=(), microphone=(), geolocation=()",
             context.Response.Headers["Permissions-Policy"]);

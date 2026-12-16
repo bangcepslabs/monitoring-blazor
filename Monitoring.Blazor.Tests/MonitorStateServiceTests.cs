@@ -36,10 +36,10 @@ public sealed class MonitorStateServiceTests
     public void GetSnapshot_ReturnsStableStateWhenHostIsUpdatedAndCallerChangesSnapshot()
     {
         var service = CreateService();
-        service.UpdateServer(new MonitoringInfo { Hostname = "node-1", Ip = "10.0.0.1" });
+        service.UpdateServer(CreateValidInfo("node-1", "10.0.0.1"));
 
         var firstSnapshot = Assert.Single(service.GetSnapshot(TimeSpan.FromMinutes(5)));
-        service.UpdateServer(new MonitoringInfo { Hostname = "node-1", Ip = "10.0.0.2" });
+        service.UpdateServer(CreateValidInfo("node-1", "10.0.0.2"));
         firstSnapshot.IsOnline = false;
 
         var currentSnapshot = Assert.Single(service.GetSnapshot(TimeSpan.FromMinutes(5)));
@@ -53,9 +53,9 @@ public sealed class MonitorStateServiceTests
     public void GetSnapshot_ReturnsHostsInCaseInsensitiveHostnameOrder()
     {
         var service = CreateService();
-        service.UpdateServer(new MonitoringInfo { Hostname = "zeta" });
-        service.UpdateServer(new MonitoringInfo { Hostname = "Alpha" });
-        service.UpdateServer(new MonitoringInfo { Hostname = "beta" });
+        service.UpdateServer(CreateValidInfo("zeta"));
+        service.UpdateServer(CreateValidInfo("Alpha"));
+        service.UpdateServer(CreateValidInfo("beta"));
 
         var hostnames = service.GetSnapshot(TimeSpan.FromMinutes(1))
             .Select(host => host.Info.Hostname)
@@ -120,7 +120,14 @@ public sealed class MonitorStateServiceTests
     }
 
     private static MonitoringIngestResult Process(MonitorStateService service, string hostname) =>
-        service.ProcessClientJson(JsonSerializer.Serialize(new MonitoringInfo { Hostname = hostname }));
+        service.ProcessClientJson(JsonSerializer.Serialize(CreateValidInfo(hostname)));
+
+    private static MonitoringInfo CreateValidInfo(string hostname, string ip = "unknown") => new()
+    {
+        Hostname = hostname,
+        Ip = ip,
+        Dynamic = new DynamicInfo { CpuInfo = new CpuInfo { Processor = 1 } }
+    };
 
     private static MonitorStateService CreateService(
         int maxHostCount = MonitorStateService.MaxHostCount,

@@ -10,23 +10,34 @@ namespace Monitoring.Blazor.Tests;
 public sealed class MonitoringSnapshotWorkerTests
 {
     [Fact]
-    public async Task ExecuteAsync_WhenPersistenceFails_CountsSamplesLostFromTheQueue()
+    public async Task ExecuteAsync_WhenPersistenceRecovers_RetriesTheSameBatch()
     {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MonitoringDbContext>().UseSqlite(connection).Options;
+        await using (var setupDb = new MonitoringDbContext(options))
+        {
+            await setupDb.Database.EnsureCreatedAsync();
+        }
+
         var queue = new MonitoringSnapshotQueue();
-        Assert.True(queue.Enqueue(new MonitoringInfo { Hostname = "node-1" }, DateTime.UtcNow));
+        var collectedUtc = DateTime.UtcNow;
+        Assert.True(queue.Enqueue(new MonitoringInfo { Hostname = "node-1" }, collectedUtc));
+        var factory = new FailingOnceDbContextFactory(options);
         var healthState = new MonitoringHealthState();
         var worker = new MonitoringSnapshotWorker(
             queue,
-            new FailingDbContextFactory(),
+            factory,
             NullLogger<MonitoringSnapshotWorker>.Instance,
             healthState,
-            ReadyDatabaseInitializationHealthState());
+            ReadyDatabaseInitializationHealthState(),
+            TimeSpan.FromMilliseconds(10));
 
         await worker.StartAsync(CancellationToken.None);
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            while (queue.PersistenceFailureCount == 0)
+            while (!healthState.IsReady("snapshot-persistence", TimeSpan.FromMinutes(1)))
             {
                 await Task.Delay(10, timeout.Token);
             }
@@ -36,8 +47,13 @@ public sealed class MonitoringSnapshotWorkerTests
             await worker.StopAsync(CancellationToken.None);
         }
 
-        Assert.Equal(1, queue.PersistenceFailureCount);
+        Assert.Equal(1, factory.FailureCount);
+        Assert.Equal(0, queue.PersistenceFailureCount);
         Assert.NotNull(healthState.Get("snapshot-persistence").LastFailureUtc);
+        await using var verificationDb = new MonitoringDbContext(options);
+        var snapshot = await verificationDb.HostSnapshots.SingleAsync();
+        Assert.Equal("node-1", snapshot.Hostname);
+        Assert.Equal(collectedUtc, snapshot.CreatedUtc);
     }
 
     [Fact]
@@ -104,14 +120,24 @@ public sealed class MonitoringSnapshotWorkerTests
         return state;
     }
 
-    private sealed class FailingDbContextFactory : IDbContextFactory<MonitoringDbContext>
+    private sealed class FailingOnceDbContextFactory(DbContextOptions<MonitoringDbContext> options)
+        : IDbContextFactory<MonitoringDbContext>
     {
-        public MonitoringDbContext CreateDbContext() => throw new InvalidOperationException("Database unavailable.");
+        private int _failureCount = 1;
+
+        public int FailureCount => 1 - Volatile.Read(ref _failureCount);
+
+        public MonitoringDbContext CreateDbContext() => new(options);
 
         public Task<MonitoringDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            throw new InvalidOperationException("Database unavailable.");
+            if (Interlocked.Exchange(ref _failureCount, 0) == 1)
+            {
+                throw new InvalidOperationException("Database unavailable.");
+            }
+
+            return Task.FromResult(CreateDbContext());
         }
     }
 }

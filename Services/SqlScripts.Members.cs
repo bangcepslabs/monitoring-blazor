@@ -127,6 +127,31 @@ BEGIN
     CREATE INDEX [IX_MemberAuditLogs_CreatedUtc_Action]
         ON [dbo].[MemberAuditLogs] ([CreatedUtc], [Action]);
 END;
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_MemberAuditLogs_Action_CreatedUtc_Id'
+      AND object_id = OBJECT_ID(N'[dbo].[MemberAuditLogs]')
+)
+BEGIN
+    CREATE INDEX [IX_MemberAuditLogs_Action_CreatedUtc_Id]
+        ON [dbo].[MemberAuditLogs] ([Action], [CreatedUtc], [Id]);
+END;
+""";
+
+    internal const string EnsureMemberAuditLogActionIndex = """
+IF OBJECT_ID(N'[dbo].[MemberAuditLogs]', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM sys.indexes
+       WHERE name = N'IX_MemberAuditLogs_Action_CreatedUtc_Id'
+         AND object_id = OBJECT_ID(N'[dbo].[MemberAuditLogs]')
+   )
+BEGIN
+    CREATE INDEX [IX_MemberAuditLogs_Action_CreatedUtc_Id]
+        ON [dbo].[MemberAuditLogs] ([Action], [CreatedUtc], [Id]);
+END;
 """;
 
     internal const string EnsureMemberLoginAttemptsTable = """

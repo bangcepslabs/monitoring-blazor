@@ -29,6 +29,7 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Equal(7, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7 }]));
         Assert.Equal(8, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7, 8 }]));
         Assert.Equal(9, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }]));
+        Assert.Equal(10, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }]));
         var exception = Assert.Throws<TargetInvocationException>(() => getCurrentVersion.Invoke(null, [new[] { 1, 3 }]));
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
@@ -173,6 +174,11 @@ public sealed class MonitoringSchemaMigrationPlanTests
         var hostHistoryCommands = (IEnumerable<string>)hostHistoryMigration.GetType().GetProperty("Commands")!.GetValue(hostHistoryMigration)!;
         Assert.Contains(hostHistoryCommands, command => command.Contains("IX_HostSnapshots_Hostname_CreatedUtc", StringComparison.Ordinal));
         Assert.Contains(hostHistoryCommands, command => command.Contains("IX_AlertEvents_Hostname_TimestampUtc", StringComparison.Ordinal));
+
+        var memberAuditMigration = Assert.Single(migrations, item => (int)item.GetType().GetProperty("Version")!.GetValue(item)! == 10);
+        Assert.Equal("member-audit-action-index", memberAuditMigration.GetType().GetProperty("Name")!.GetValue(memberAuditMigration));
+        var memberAuditCommands = (IEnumerable<string>)memberAuditMigration.GetType().GetProperty("Commands")!.GetValue(memberAuditMigration)!;
+        Assert.Contains(memberAuditCommands, command => command.Contains("IX_MemberAuditLogs_Action_CreatedUtc_Id", StringComparison.Ordinal));
     }
 
     [Fact]

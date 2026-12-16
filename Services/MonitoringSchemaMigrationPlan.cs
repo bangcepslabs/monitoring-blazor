@@ -64,7 +64,11 @@ internal static class MonitoringSchemaMigrationPlan
         new(
             9,
             "monitoring-host-history-indexes",
-            [SqlScripts.EnsureMonitoringHostHistoryIndexes])
+            [SqlScripts.EnsureMonitoringHostHistoryIndexes]),
+        new(
+            10,
+            "member-audit-action-index",
+            [SqlScripts.EnsureMemberAuditLogActionIndex])
     ];
 
     public static int GetCurrentVersion(IReadOnlyList<int> appliedVersions)

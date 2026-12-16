@@ -106,6 +106,7 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
         {
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.CreatedUtc, x.Action });
+            entity.HasIndex(x => new { x.Action, x.CreatedUtc, x.Id });
             entity.Property(x => x.ActorUserName).HasMaxLength(100);
             entity.Property(x => x.TargetUserName).HasMaxLength(100);
             entity.Property(x => x.Action).HasMaxLength(100);

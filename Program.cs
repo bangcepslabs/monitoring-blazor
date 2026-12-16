@@ -239,14 +239,19 @@ try
 catch (Exception exception)
 {
     databaseInitializationHealth.MarkFailed(exception);
+    var errorType = exception.GetType().Name;
+    var sqlErrorNumber = SqlErrorDiagnostics.FindErrorNumber(exception);
     try
     {
-        app.Logger.LogWarning(exception, "Database initialization failed. The application will continue without database access.");
+        app.Logger.LogWarning(
+            "Database initialization failed ({ErrorType}, SQL error {SqlErrorNumber}). The application will continue without database access.",
+            errorType,
+            sqlErrorNumber);
     }
     catch
     {
-        Console.Error.WriteLine("Database initialization failed. The application will continue without database access.");
-        Console.Error.WriteLine(exception);
+        Console.Error.WriteLine(
+            $"Database initialization failed ({errorType}, SQL error {sqlErrorNumber}). The application will continue without database access.");
     }
 }
 

@@ -139,7 +139,7 @@ public sealed class AlertNotificationOutboxWorker(
         var consecutiveFailures = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
-            var delay = TimeSpan.FromSeconds(OutboxWorkerRetryDelay.PollIntervalSeconds);
+            var delay = TimeSpan.FromSeconds(WorkerRetryDelayPolicy.PollIntervalSeconds);
             try
             {
                 await processor.ProcessDueAsync(stoppingToken);
@@ -152,7 +152,7 @@ public sealed class AlertNotificationOutboxWorker(
             catch (Exception ex)
             {
                 consecutiveFailures = Math.Min(consecutiveFailures + 1, 7);
-                delay = OutboxWorkerRetryDelay.ForFailure(consecutiveFailures);
+                delay = WorkerRetryDelayPolicy.ForFailure(consecutiveFailures);
                 logger.LogError(
                     "Alert notification outbox processing failed ({ErrorType}, SQL error {SqlErrorNumber}); it will retry in {RetryDelaySeconds} seconds.",
                     ex.GetType().Name,

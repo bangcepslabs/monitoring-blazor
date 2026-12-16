@@ -63,6 +63,7 @@ public sealed class MonitoringSnapshotWorker : BackgroundService
 
     private async Task PersistBatchWithRetryAsync(List<MonitoringSnapshotQueueItem> batch, CancellationToken stoppingToken)
     {
+        var consecutiveFailures = 0;
         while (batch.Count > 0)
         {
             var persistenceIds = batch.Select(item => item.PersistenceId).ToArray();
@@ -126,15 +127,16 @@ public sealed class MonitoringSnapshotWorker : BackgroundService
                         verificationException.GetType().Name);
                 }
 
+                var retryDelay = WorkerRetryDelayPolicy.ForFailure(++consecutiveFailures, _retryDelay);
                 _logger.LogWarning(
                     "Failed to persist {FailedSnapshotCount} monitoring snapshots ({ErrorType}); retrying in {RetryDelaySeconds} seconds.",
                     batch.Count,
                     exception.GetType().Name,
-                    _retryDelay.TotalSeconds);
+                    retryDelay.TotalSeconds);
                 _healthState.MarkFailure("snapshot-persistence", exception);
                 try
                 {
-                    await Task.Delay(_retryDelay, stoppingToken);
+                    await Task.Delay(retryDelay, stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {

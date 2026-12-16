@@ -294,7 +294,7 @@ public sealed class PasswordResetEmailOutboxWorker(
         var consecutiveFailures = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
-            var delay = TimeSpan.FromSeconds(OutboxWorkerRetryDelay.PollIntervalSeconds);
+            var delay = TimeSpan.FromSeconds(WorkerRetryDelayPolicy.PollIntervalSeconds);
             try
             {
                 await processor.ProcessDueAsync(stoppingToken);
@@ -307,7 +307,7 @@ public sealed class PasswordResetEmailOutboxWorker(
             catch (Exception exception)
             {
                 consecutiveFailures = Math.Min(consecutiveFailures + 1, 7);
-                delay = OutboxWorkerRetryDelay.ForFailure(consecutiveFailures);
+                delay = WorkerRetryDelayPolicy.ForFailure(consecutiveFailures);
                 logger.LogError(
                     "Password reset email outbox processing failed ({ErrorType}, SQL error {SqlErrorNumber}); it will retry in {RetryDelaySeconds} seconds.",
                     exception.GetType().Name,

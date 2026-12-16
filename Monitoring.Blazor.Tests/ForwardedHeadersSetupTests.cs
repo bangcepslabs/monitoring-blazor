@@ -54,6 +54,20 @@ public sealed class ForwardedHeadersSetupTests
     }
 
     [Fact]
+    public async Task Configure_IgnoresForwardedHeadersWhenNoProxyIsConfigured()
+    {
+        var pipeline = CreatePipeline(null);
+        var context = CreateContext("10.20.30.41");
+        context.Request.Headers["X-Forwarded-For"] = "203.0.113.25";
+        context.Request.Headers["X-Forwarded-Proto"] = "https";
+
+        await pipeline(context);
+
+        Assert.Equal("http", context.Request.Scheme);
+        Assert.Equal(IPAddress.Parse("10.20.30.41"), context.Connection.RemoteIpAddress);
+    }
+
+    [Fact]
     public async Task ForwardedHttpsScheme_AllowsSameOriginWriteBehindTrustedProxy()
     {
         var context = CreateContext("10.20.30.40");
@@ -93,13 +107,16 @@ public sealed class ForwardedHeadersSetupTests
         Assert.Contains("Monitoring:TrustedProxyIps", exception.Message, StringComparison.Ordinal);
     }
 
-    private static RequestDelegate CreatePipeline(string trustedProxyIp)
+    private static RequestDelegate CreatePipeline(string? trustedProxyIp)
     {
+        var settings = new Dictionary<string, string?>();
+        if (trustedProxyIp is not null)
+        {
+            settings["Monitoring:TrustedProxyIps"] = trustedProxyIp;
+        }
+
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Monitoring:TrustedProxyIps"] = trustedProxyIp
-            })
+            .AddInMemoryCollection(settings)
             .Build();
         var services = new ServiceCollection();
         services.AddLogging();

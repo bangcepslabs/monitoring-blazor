@@ -270,6 +270,7 @@
 
 ## 최근 반영
 
+- forwarded header 회귀에 신뢰 proxy 설정이 없는 배포를 추가했습니다. 외부 peer가 임의의 `X-Forwarded-For`·`X-Forwarded-Proto`로 client IP나 HTTPS scheme을 바꿀 수 없음을 검증했고 전체 Release 테스트 467/467을 통과했습니다.
 - CI에서 checkout, setup-node, setup-dotnet, upload-artifact를 검증된 공식 릴리스의 전체 commit SHA로 고정하고, 체크아웃 뒤 저장소 쓰기 단계가 없는 두 job은 checkout token 자격 증명을 남기지 않도록 했습니다. YAML 파싱, action 참조 7개의 40자리 SHA 및 `git diff --check`를 확인했습니다. GitHub Actions 원격 실행은 아직 확인하지 않았습니다.
 - `SystemInfoCollector`의 CPU·메모리·네트워크 수집 및 운영체제별 처리를 각각 partial 파일로 분리했습니다. 핵심 메서드 본문은 추출 전과 byte 단위로 일치하며, Release 빌드 경고·오류 0개와 전체 .NET 테스트 466/466을 통과했습니다.
 - `Home.razor.cs`의 호스트·차트 이동, 대화상자, 차트 기간 선택 코드를 각각 partial 파일로 분리하고 SQL 접근 패널 바인딩은 `Home.Sql.cs`로 옮겼습니다. 동작은 유지했으며 Release 빌드(경고·오류 0), .NET 테스트 466/466, JavaScript 테스트 50/50을 통과했습니다.

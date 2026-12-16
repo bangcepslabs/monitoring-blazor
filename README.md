@@ -3,7 +3,7 @@
 Blazor Server 기반 운영 모니터링 대시보드입니다. 호스트 스냅샷/알림/로그 분석을 포함합니다.
 
 ## Requirements
-- .NET SDK 10.0+
+- .NET 10 SDK의 최신 servicing patch (`dotnet --list-sdks`로 확인)
 - SQL Server (예: SQLEXPRESS)
 
 ## Quick Start
@@ -116,7 +116,7 @@ dotnet publish -c Release -o .\publish
 ```
 
 IIS 배포 시:
-- ASP.NET Core Hosting Bundle 설치 필요
+- ASP.NET Core Hosting Bundle은 .NET 10의 최신 보안 servicing 버전을 설치합니다. 설치된 런타임은 `dotnet --list-runtimes`에서 `Microsoft.AspNetCore.App 10.0.x`로 확인하고, 오래된 앱 풀은 업데이트 후 재시작합니다.
 - IIS에서 사이트 추가 후 `publish` 폴더를 경로로 지정
 - 기본 요청 본문은 앱에서 16 MiB로 제한하고, `web.config`는 IIS 요청 필터가 로그 업로드 경로의 513 MiB 한도를 먼저 차단하지 않도록 설정합니다. 로그 업로드 경로 자체는 앱에서 기존 파일·요청 한도를 적용합니다.
 
@@ -128,8 +128,11 @@ IIS 배포 시:
 ```powershell
 Copy-Item .env.example .env
 # .env에서 MSSQL_SA_PASSWORD와 MONITOR_AGENT_API_KEY를 반드시 변경
-docker compose up --build
+docker compose build --pull app
+docker compose up
 ```
+
+`build --pull`은 Dockerfile의 .NET SDK/ASP.NET 런타임 기반 이미지를 최신 패치로 갱신한 뒤 앱 이미지를 빌드합니다. 배포 이미지 갱신 때마다 이 명령을 실행하세요.
 
 기본 접속:
 - App: `http://localhost:8080`
@@ -154,6 +157,7 @@ cd dashboard\monitoring-blazor
 - 운영에서는 `appsettings.private.json` 대신 환경 변수나 Secret 저장소를 사용하고, Data Protection 키 폴더의 접근을 애플리케이션 계정으로 제한합니다.
 - 이메일 인증·비밀번호 재설정을 운영에서 켤 때는 `Monitoring__PublicBaseUrl`에 실제 HTTPS 공개 origin을 설정합니다. Production은 이 주소가 없으면 요청 Host로 링크를 만들지 않습니다.
 - 운영에서는 `dotnet watch`가 아닌 Release publish 결과물을 사용합니다.
+- 프레임워크 종속 배포는 대상 서버에 .NET 10의 최신 보안 런타임과 ASP.NET Core Hosting Bundle이 설치되어 있는지 `dotnet --list-runtimes`로 확인합니다.
 - 배포 전 `Monitoring:UseHttpsRedirection`, 인증 쿠키, 백업 경로와 로그 저장 경로를 확인합니다.
 - DB 연결 실패 시 `appsettings.private.json` 또는 환경 변수의 SQL 정보를 확인하세요.
 

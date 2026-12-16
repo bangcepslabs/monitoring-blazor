@@ -49,7 +49,7 @@ public sealed class MonitoringHealthStateTests
     }
 
     [Fact]
-    public void IsReady_ReturnsOnlyFreshSuccessState()
+    public void IsReady_ReturnsOnlyFreshSuccessWithoutUnresolvedFailure()
     {
         var state = new MonitoringHealthState();
 
@@ -61,6 +61,10 @@ public sealed class MonitoringHealthStateTests
         state.MarkFailure("server-monitor", new InvalidOperationException("private connection details"));
         Assert.Equal(nameof(InvalidOperationException), state.Get("server-monitor").LastError);
         Assert.True(state.Get("server-monitor").HasUnresolvedFailure);
+        Assert.False(state.IsReady("server-monitor", TimeSpan.FromMinutes(1)));
+
+        state.MarkSuccess("server-monitor");
+
         Assert.True(state.IsReady("server-monitor", TimeSpan.FromMinutes(1)));
     }
 }

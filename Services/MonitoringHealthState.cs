@@ -40,7 +40,9 @@ public sealed class MonitoringHealthState
 
     public bool IsReady(string workerName, TimeSpan maximumSuccessAge)
     {
-        var lastSuccessUtc = Get(workerName).LastSuccessUtc;
-        return lastSuccessUtc is not null && DateTime.UtcNow - lastSuccessUtc.Value < maximumSuccessAge;
+        var snapshot = Get(workerName);
+        return !snapshot.HasUnresolvedFailure &&
+            snapshot.LastSuccessUtc is { } lastSuccessUtc &&
+            DateTime.UtcNow - lastSuccessUtc < maximumSuccessAge;
     }
 }

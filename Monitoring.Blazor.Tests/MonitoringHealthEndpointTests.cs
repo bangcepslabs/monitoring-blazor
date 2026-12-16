@@ -79,6 +79,22 @@ public sealed class MonitoringHealthEndpointTests
     }
 
     [Fact]
+    public async Task Ready_Returns503WhenServerMonitorHasAnUnresolvedFailure()
+    {
+        await using var server = await ReadinessServer.StartAsync(
+            "Production",
+            "https://monitor.example.com",
+            emailLinksEnabled: false,
+            serverMonitorFailed: true);
+
+        using var response = await server.Client.GetAsync("/health/ready");
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        AssertMinimalPublicReadiness(body.RootElement, "not_ready");
+    }
+
+    [Fact]
     public async Task Ready_DoesNotRequireOriginWhenEmailLinksAreDisabled()
     {
         await using var server = await ReadinessServer.StartAsync(
@@ -179,7 +195,8 @@ public sealed class MonitoringHealthEndpointTests
             bool emailLinksEnabled,
             bool administrator = false,
             bool snapshotPersistenceFailed = false,
-            bool snapshotQueueFailed = false)
+            bool snapshotQueueFailed = false,
+            bool serverMonitorFailed = false)
         {
             var dataDirectory = Path.Combine(Path.GetTempPath(), $"opseye-health-{Guid.NewGuid():N}");
             Directory.CreateDirectory(dataDirectory);
@@ -224,6 +241,10 @@ public sealed class MonitoringHealthEndpointTests
 
             var monitoringHealth = new MonitoringHealthState();
             monitoringHealth.MarkSuccess("server-monitor");
+            if (serverMonitorFailed)
+            {
+                monitoringHealth.MarkFailure("server-monitor", new InvalidOperationException("server info collection failed"));
+            }
             if (snapshotPersistenceFailed)
             {
                 monitoringHealth.MarkFailure("snapshot-persistence", new InvalidOperationException("snapshot write failed"));

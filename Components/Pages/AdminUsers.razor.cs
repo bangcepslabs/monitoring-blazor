@@ -27,6 +27,7 @@ public partial class AdminUsers : IDisposable
     private int _totalMemberCount;
     private CancellationTokenSource? _memberLoadCancellation;
     private CancellationTokenSource? _memberSearchCancellation;
+    private CancellationTokenSource? _memberSecurityLoadCancellation;
 
     private string _newUserName = string.Empty;
     private string _newDisplayName = string.Empty;
@@ -145,7 +146,7 @@ public partial class AdminUsers : IDisposable
                 {
                     _selectedMember = CloneMember(refreshed);
                     _selectedMemberOriginal = CloneMember(refreshed);
-                    await LoadSelectedMemberSecurityAsync();
+                    await LoadSelectedMemberSecurityAsync(cancellation.Token);
                 }
             }
         }
@@ -287,6 +288,8 @@ public partial class AdminUsers : IDisposable
 
     private void ClearSelection()
     {
+        _memberSecurityLoadCancellation?.Cancel();
+        _memberSecurityLoadCancellation = null;
         _selectedMember = null;
         _selectedMemberOriginal = null;
         _selectedPassword = string.Empty;
@@ -356,17 +359,38 @@ public partial class AdminUsers : IDisposable
             TwoFactorEnabledUtc = source.TwoFactorEnabledUtc
         };
 
-    private async Task LoadSelectedMemberSecurityAsync()
+    private async Task LoadSelectedMemberSecurityAsync(CancellationToken cancellationToken = default)
     {
+        _memberSecurityLoadCancellation?.Cancel();
+        _memberSecurityLoadCancellation = null;
         _loginAttempts.Clear();
 
-        if (_selectedMember is null)
+        var member = _selectedMember;
+        if (member is null)
         {
             return;
         }
 
-        var attempts = await MemberDirectoryService.GetRecentLoginAttemptsAsync(_selectedMember.UserName, 10);
-        _loginAttempts.AddRange(attempts);
+        using var requestCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _memberSecurityLoadCancellation = requestCancellation;
+        try
+        {
+            var attempts = await MemberDirectoryService.GetRecentLoginAttemptsAsync(member.UserName, 10, requestCancellation.Token);
+            if (!requestCancellation.IsCancellationRequested && _selectedMember?.Id == member.Id)
+            {
+                _loginAttempts.AddRange(attempts);
+            }
+        }
+        catch (OperationCanceledException) when (requestCancellation.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_memberSecurityLoadCancellation, requestCancellation))
+            {
+                _memberSecurityLoadCancellation = null;
+            }
+        }
     }
 
     private bool IsLockActionDisabled() =>
@@ -493,5 +517,7 @@ public partial class AdminUsers : IDisposable
     {
         _memberSearchCancellation?.Cancel();
         _memberLoadCancellation?.Cancel();
+        _memberSecurityLoadCancellation?.Cancel();
+        _memberSecurityLoadCancellation = null;
     }
 }

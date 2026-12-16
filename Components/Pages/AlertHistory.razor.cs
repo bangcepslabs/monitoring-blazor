@@ -31,6 +31,7 @@ public partial class AlertHistory : IDisposable
     private int AnomalyCount => _anomalyCount;
     private bool _preferencesLoaded;
     private long _reloadSequence;
+    private string? LoadError { get; set; }
     private const string SearchKey = "alertHistory.searchText";
     private const string HostKey = "alertHistory.hostFilter";
     private const string TypeKey = "alertHistory.typeFilter";
@@ -138,7 +139,14 @@ public partial class AlertHistory : IDisposable
             return;
         }
 
-        await LoadPreferencesAsync();
+        try
+        {
+            await LoadPreferencesAsync();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Alert history preferences could not be loaded ({ErrorType}).", exception.GetType().Name);
+        }
         _preferencesLoaded = true;
         await ReloadAsync(false);
         await InvokeAsync(StateHasChanged);
@@ -149,44 +157,60 @@ public partial class AlertHistory : IDisposable
         var reloadSequence = Interlocked.Increment(ref _reloadSequence);
         var pageSize = _pageSize;
         var requestedPage = resetPage ? 1 : _currentPage;
-        await using var db = await DbFactory.CreateDbContextAsync(cancellationToken);
-        var query = db.AlertEvents.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(_searchText))
+        try
         {
-            query = query.Where(x => x.Hostname.Contains(_searchText) || x.Metric.Contains(_searchText) || x.Message.Contains(_searchText) || x.Ip.Contains(_searchText));
+            await using var db = await DbFactory.CreateDbContextAsync(cancellationToken);
+            var query = db.AlertEvents.AsNoTracking().AsQueryable();
+            if (!string.IsNullOrWhiteSpace(_searchText))
+            {
+                query = query.Where(x => x.Hostname.Contains(_searchText) || x.Metric.Contains(_searchText) || x.Message.Contains(_searchText) || x.Ip.Contains(_searchText));
+            }
+            if (!string.IsNullOrWhiteSpace(_hostFilter)) query = query.Where(x => x.Hostname == _hostFilter);
+            if (Enum.TryParse<AlertType>(_typeFilter, true, out var type)) query = query.Where(x => x.Type == type);
+            if (_fromDate.HasValue) query = query.Where(x => x.TimestampUtc >= _fromDate.Value.Date.ToUniversalTime());
+            if (_toDate.HasValue) query = query.Where(x => x.TimestampUtc < _toDate.Value.Date.AddDays(1).ToUniversalTime());
+
+            if (_statusFilter == "acknowledged") query = query.Where(x => x.AcknowledgedUtc != null);
+            if (_statusFilter == "open") query = query.Where(x => x.AcknowledgedUtc == null);
+
+            var counts = await AlertHistoryStatistics.LoadAsync(query, cancellationToken);
+            var totalAlertCount = counts.Total;
+            var totalPages = Math.Max(1, (int)Math.Ceiling(totalAlertCount / (double)pageSize));
+            var currentPage = Math.Min(requestedPage, totalPages);
+            var alerts = await query
+                .OrderByDescending(x => x.TimestampUtc)
+                .ThenByDescending(x => x.Id)
+                .Skip((currentPage - 1) * pageSize)
+                .Take(pageSize)
+                .Select(x => new AlertMessage(x.Hostname, x.Ip, x.Os, x.Metric, x.Value, x.Threshold, x.Message, x.Type, x.TimestampUtc, x.Id, x.AcknowledgedUtc, x.AcknowledgedBy))
+                .ToListAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (reloadSequence != Interlocked.Read(ref _reloadSequence))
+            {
+                return;
+            }
+
+            _totalAlertCount = totalAlertCount;
+            _thresholdCount = counts.Threshold;
+            _recoveryCount = counts.Recovery;
+            _anomalyCount = counts.Anomaly;
+            _currentPage = currentPage;
+            _alerts.Clear();
+            _alerts.AddRange(alerts);
+            LoadError = null;
         }
-        if (!string.IsNullOrWhiteSpace(_hostFilter)) query = query.Where(x => x.Hostname == _hostFilter);
-        if (Enum.TryParse<AlertType>(_typeFilter, true, out var type)) query = query.Where(x => x.Type == type);
-        if (_fromDate.HasValue) query = query.Where(x => x.TimestampUtc >= _fromDate.Value.Date.ToUniversalTime());
-        if (_toDate.HasValue) query = query.Where(x => x.TimestampUtc < _toDate.Value.Date.AddDays(1).ToUniversalTime());
-
-        if (_statusFilter == "acknowledged") query = query.Where(x => x.AcknowledgedUtc != null);
-        if (_statusFilter == "open") query = query.Where(x => x.AcknowledgedUtc == null);
-
-        var counts = await AlertHistoryStatistics.LoadAsync(query, cancellationToken);
-        var totalAlertCount = counts.Total;
-        var totalPages = Math.Max(1, (int)Math.Ceiling(totalAlertCount / (double)pageSize));
-        var currentPage = Math.Min(requestedPage, totalPages);
-        var alerts = await query
-            .OrderByDescending(x => x.TimestampUtc)
-            .ThenByDescending(x => x.Id)
-            .Skip((currentPage - 1) * pageSize)
-            .Take(pageSize)
-            .Select(x => new AlertMessage(x.Hostname, x.Ip, x.Os, x.Metric, x.Value, x.Threshold, x.Message, x.Type, x.TimestampUtc, x.Id, x.AcknowledgedUtc, x.AcknowledgedBy))
-            .ToListAsync(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (reloadSequence != Interlocked.Read(ref _reloadSequence))
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return;
+            throw;
+        }
+        catch (Exception exception)
+        {
+            if (reloadSequence == Interlocked.Read(ref _reloadSequence))
+            {
+                ShowLoadError(exception);
+            }
         }
 
-        _totalAlertCount = totalAlertCount;
-        _thresholdCount = counts.Threshold;
-        _recoveryCount = counts.Recovery;
-        _anomalyCount = counts.Anomaly;
-        _currentPage = currentPage;
-        _alerts.Clear();
-        _alerts.AddRange(alerts);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -214,7 +238,7 @@ public partial class AlertHistory : IDisposable
         }
         catch (Exception exception)
         {
-            Logger.LogWarning("Alert history filter update failed ({ErrorType}).", exception.GetType().Name);
+            ShowLoadError(exception);
         }
     }
 
@@ -307,6 +331,19 @@ public partial class AlertHistory : IDisposable
     {
         var searchText = value ?? string.Empty;
         return searchText.Length <= MaxSearchLength ? searchText : searchText[..MaxSearchLength];
+    }
+
+    private void ShowLoadError(Exception exception)
+    {
+        Logger.LogWarning("Alert history query failed ({ErrorType}).", exception.GetType().Name);
+        LoadError = Language.T("조회에 실패했습니다.", "Could not load alert history data.");
+        _alerts.Clear();
+        SelectedAlertIds.Clear();
+        _totalAlertCount = 0;
+        _thresholdCount = 0;
+        _recoveryCount = 0;
+        _anomalyCount = 0;
+        _currentPage = 1;
     }
 
     private static string GetAlertTypeBadge(AlertType type) => type switch

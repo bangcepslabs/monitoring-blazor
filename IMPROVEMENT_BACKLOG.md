@@ -507,3 +507,5 @@
 - Admin audit log DB query failures now render a safe inline alert, clear stale rows, and keep the page usable when browser-stored filters cannot be read. Release tests/build, format check, and diff check passed.
 
 - Admin user-list query failures now stay within the page, clear stale rows and counts, and show the existing generic safe feedback. This covers initial load, search, sort, pagination, and refresh failures without exposing database details.
+
+- Alert history queries now report database failures in-page, clear stale rows, selected IDs and summary counts, and continue with default filters if browser preferences are unavailable.

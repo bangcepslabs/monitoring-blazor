@@ -105,6 +105,11 @@
                 </div>
             </div>
 
+            @if (LoadError is not null)
+            {
+                <div class="alert alert-danger" role="alert" aria-atomic="true">@Language.Localize(LoadError)</div>
+            }
+
             <div class="table-responsive">
                 <table class="table table-hover align-middle alert-history-table" aria-label="@Language.T("알림 이력", "Alert history")">
                     <thead>
@@ -159,7 +164,7 @@
                                 </tr>
                             }
                         }
-                        else
+                        else if (LoadError is null)
                         {
                             <tr>
                                 <td colspan="10" class="text-center text-secondary py-4">@Language.T("알림 이벤트가 없습니다.", "No alert events found.")</td>

@@ -489,3 +489,6 @@
 
 - 인증 엔드포인트 중 회원가입·초기 관리자 등록 경로 선언을 `AuthenticationEndpointExtensions.Registration.cs`로 분리했습니다. 기존 처리 서비스, 경로, HTTP 메서드, antiforgery·rate limit·요청 크기 메타데이터는 유지하고 불필요한 async 래퍼를 제거했습니다.
 - 인증 엔드포인트 분리 변경은 인증 경로 테스트 23개와 전체 Release 테스트 445/445, 솔루션 빌드 경고 0·오류 0, `git diff --check` 통과로 확인했습니다.
+
+- 회원 등록 흐름의 처리 로직도 `AuthenticationEndpointExtensions.Registration.cs`로 이동했습니다. bootstrap/register 공용 처리, 이메일 전송 실패 시 회원·세션·복구 코드 정리, 등록 감사 기록을 등록 경로와 함께 두고 로그인·2차 인증·로그아웃 코드는 원래 파일에 유지했습니다.
+- 회원 등록 로직 분리는 인증 경로 테스트 23개와 전체 Release 테스트 445/445, 솔루션 빌드 경고 0·오류 0, `git diff --check` 통과로 확인했습니다.

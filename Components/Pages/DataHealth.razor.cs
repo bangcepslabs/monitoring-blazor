@@ -64,8 +64,9 @@ public partial class DataHealth
                 .Select(host => host.Info.Hostname)
                 .ToList();
         }
-        catch
+        catch (Exception exception)
         {
+            Logger.LogWarning("Data health metrics query failed ({ErrorType}).", exception.GetType().Name);
             LoadError = Language.T("저장 공간 정보를 불러오지 못했습니다.", "Could not load storage metrics.");
         }
         finally
@@ -87,8 +88,9 @@ public partial class DataHealth
                 $"Cleanup completed: deleted {result.Snapshots:N0} snapshots, {result.Alerts:N0} alerts, {result.AlertDeliveries:N0} alert deliveries, {result.PasswordResetDeliveries:N0} password reset deliveries, {result.Stats:N0} IP statistics, {result.ApiMetrics:N0} API metrics, and {result.Suppressions:N0} expired suppressions.");
             await LoadAsync();
         }
-        catch
+        catch (Exception exception)
         {
+            Logger.LogWarning("Manual data health cleanup failed ({ErrorType}).", exception.GetType().Name);
             CleanupMessage = Language.T("정리에 실패했습니다. 서버 로그를 확인하세요.", "Cleanup failed. Check the server logs.");
             CleanupMessageIsError = true;
         }

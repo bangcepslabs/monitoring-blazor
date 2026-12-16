@@ -89,6 +89,12 @@ public sealed class OllamaRuntimeSettings
 
 public static class OllamaRuntimeSettingsValidation
 {
+    public static Uri CreateBaseUri(string baseUrl)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(baseUrl);
+        return new Uri($"{baseUrl.TrimEnd('/')}/", UriKind.Absolute);
+    }
+
     public static string? Validate(OllamaRuntimeSettings? settings)
     {
         if (settings is null)

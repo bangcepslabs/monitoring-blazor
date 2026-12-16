@@ -35,10 +35,10 @@ public sealed class OllamaClient(
         {
             using var client = httpClientFactory.CreateClient(nameof(OllamaClient));
             client.Timeout = TimeSpan.FromSeconds(10);
-            client.BaseAddress = new Uri(settings.BaseUrl);
+            client.BaseAddress = OllamaRuntimeSettingsValidation.CreateBaseUri(settings.BaseUrl);
             using var timeoutCts = new CancellationTokenSource(client.Timeout);
             using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-            using var response = await client.GetAsync("/api/tags", HttpCompletionOption.ResponseHeadersRead, requestCts.Token);
+            using var response = await client.GetAsync("api/tags", HttpCompletionOption.ResponseHeadersRead, requestCts.Token);
             if (!response.IsSuccessStatusCode)
             {
                 return new(true, false, false, settings.Model, $"Ollama returned HTTP {(int)response.StatusCode}.");
@@ -81,7 +81,7 @@ public sealed class OllamaClient(
         var model = settings.Model;
         var baseUrl = settings.BaseUrl;
         using var client = httpClientFactory.CreateClient(nameof(OllamaClient));
-        client.BaseAddress = new Uri(baseUrl);
+        client.BaseAddress = OllamaRuntimeSettingsValidation.CreateBaseUri(baseUrl);
         var timeoutSeconds = settings.TimeoutSeconds;
         if (timeoutSeconds > 0)
         {
@@ -105,7 +105,7 @@ public sealed class OllamaClient(
 
         using var timeoutCts = new CancellationTokenSource(client.Timeout);
         using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/generate")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/generate")
         {
             Content = JsonContent.Create(payload)
         };
@@ -137,7 +137,7 @@ public sealed class OllamaClient(
         var model = settings.Model;
         var baseUrl = settings.BaseUrl;
         using var client = httpClientFactory.CreateClient(nameof(OllamaClient));
-        client.BaseAddress = new Uri(baseUrl);
+        client.BaseAddress = OllamaRuntimeSettingsValidation.CreateBaseUri(baseUrl);
         var timeoutSeconds = settings.TimeoutSeconds;
         if (timeoutSeconds > 0)
         {
@@ -159,7 +159,7 @@ public sealed class OllamaClient(
             }
         };
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/generate")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/generate")
         {
             Content = JsonContent.Create(payload)
         };

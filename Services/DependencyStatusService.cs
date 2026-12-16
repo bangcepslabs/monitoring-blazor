@@ -63,8 +63,13 @@ public sealed class DependencyStatusService(
                 return new DependencyStatusEntry("Ollama", "Needs attention", "No Ollama base URL configured.", false);
             }
 
+            if (OllamaRuntimeSettingsValidation.Validate(settings) is not null)
+            {
+                return new DependencyStatusEntry("Ollama", "Needs attention", "Ollama settings are invalid.", false);
+            }
+
             var client = httpClientFactory.CreateClient();
-            client.BaseAddress = new Uri(settings.BaseUrl);
+            client.BaseAddress = OllamaRuntimeSettingsValidation.CreateBaseUri(settings.BaseUrl);
             client.Timeout = TimeSpan.FromSeconds(5);
             using var response = await client.GetAsync("api/tags", HttpCompletionOption.ResponseHeadersRead, ct);
             return new DependencyStatusEntry("Ollama", response.IsSuccessStatusCode ? "Healthy" : "Unavailable", $"HTTP {(int)response.StatusCode}", response.IsSuccessStatusCode);

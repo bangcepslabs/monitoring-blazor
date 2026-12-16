@@ -217,9 +217,9 @@ public sealed class AlertEvaluator(
         // Anomaly detection (spike vs rolling stats).
         if (settings.AnomalyEnabled)
         {
-            EvaluateAnomaly("CPU", cpu, state.CpuHistory, settings, info, now);
-            EvaluateAnomaly("RAM", mem, state.RamHistory, settings, info, now);
-            EvaluateAnomaly("DISK", disk, state.DiskHistory, settings, info, now);
+            EvaluateAnomaly("CPU", cpu, state.CpuHistory, state, settings, info, now);
+            EvaluateAnomaly("RAM", mem, state.RamHistory, state, settings, info, now);
+            EvaluateAnomaly("DISK", disk, state.DiskHistory, state, settings, info, now);
         }
 
         logger.LogDebug("Alert evaluation completed for {Host}", info.Hostname);
@@ -282,7 +282,14 @@ public sealed class AlertEvaluator(
         });
     }
 
-    private void EvaluateAnomaly(string metric, double value, RollingMetricHistory history, AlertSettings settings, MonitoringInfo info, DateTime now)
+    private void EvaluateAnomaly(
+        string metric,
+        double value,
+        RollingMetricHistory history,
+        AlertState state,
+        AlertSettings settings,
+        MonitoringInfo info,
+        DateTime now)
     {
         if (history.Count >= settings.AnomalyWindow)
         {
@@ -290,7 +297,7 @@ public sealed class AlertEvaluator(
             var threshold = stats.Mean + settings.AnomalyStdDev * stats.StdDev;
             var delta = value - stats.Mean;
             if (value > threshold && delta >= settings.AnomalyMinDelta &&
-                IsCooldownPassed(GetLastAnomaly(info.Hostname, metric), now, settings.AnomalyCooldownMinutes) &&
+                IsCooldownPassed(GetLastAnomaly(state, metric), now, settings.AnomalyCooldownMinutes) &&
                 !IsSuppressed(info.Hostname, metric, now))
             {
                 if (!dispatcher.Enqueue(BuildMessage(info, metric, value, threshold,
@@ -300,7 +307,7 @@ public sealed class AlertEvaluator(
                     return;
                 }
 
-                SetLastAnomaly(info.Hostname, metric, now);
+                SetLastAnomaly(state, metric, now);
             }
         }
 
@@ -311,13 +318,8 @@ public sealed class AlertEvaluator(
         }
     }
 
-    private DateTime? GetLastAnomaly(string host, string metric)
+    private static DateTime? GetLastAnomaly(AlertState state, string metric)
     {
-        if (!_states.TryGetValue(host, out var state))
-        {
-            return null;
-        }
-
         return metric switch
         {
             "CPU" => state.LastCpuAnomalyUtc,
@@ -327,13 +329,8 @@ public sealed class AlertEvaluator(
         };
     }
 
-    private void SetLastAnomaly(string host, string metric, DateTime now)
+    private static void SetLastAnomaly(AlertState state, string metric, DateTime now)
     {
-        if (!_states.TryGetValue(host, out var state))
-        {
-            return;
-        }
-
         switch (metric)
         {
             case "CPU":

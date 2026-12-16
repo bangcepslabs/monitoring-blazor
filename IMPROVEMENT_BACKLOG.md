@@ -492,3 +492,5 @@
 
 - 회원 등록 흐름의 처리 로직도 `AuthenticationEndpointExtensions.Registration.cs`로 이동했습니다. bootstrap/register 공용 처리, 이메일 전송 실패 시 회원·세션·복구 코드 정리, 등록 감사 기록을 등록 경로와 함께 두고 로그인·2차 인증·로그아웃 코드는 원래 파일에 유지했습니다.
 - 회원 등록 로직 분리는 인증 경로 테스트 23개와 전체 Release 테스트 445/445, 솔루션 빌드 경고 0·오류 0, `git diff --check` 통과로 확인했습니다.
+
+- SQL Server 스키마 복구 테스트가 일부 테이블만 있는 데이터베이스에서 `EnsureCreated`가 나머지 모델 테이블을 생성하지 않는 테스트 조건을 사용하고 있었습니다. 테스트 DB를 전체 EF 스키마로 준비한 뒤 검사 대상 컬럼·outbox만 누락시켜, TOTP·메일 outbox·현재 버전 스키마 복구를 실제 조건에 맞게 검증합니다. 현재 버전 이력에서 두 outbox를 제거한 복구 시나리오를 포함해 SQL Server 통합 테스트 13/13, 전체 Release 테스트 446/446, Release 솔루션 빌드 경고 0·오류 0, C# 서식 검사와 `git diff --check` 통과를 확인했습니다.

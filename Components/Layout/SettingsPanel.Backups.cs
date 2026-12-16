@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
@@ -43,6 +44,15 @@ public partial class SettingsPanel
         if (string.IsNullOrWhiteSpace(_backupJson))
         {
             SetStatusMessage(Language.T("백업 JSON을 먼저 생성하거나 파일을 선택하세요.", "Generate backup JSON or choose a file first."));
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (Encoding.UTF8.GetByteCount(_backupJson) > ApiRequestBodyLimits.DefaultMaxBytes)
+        {
+            SetStatusMessage(
+                Language.T("백업 JSON은 UTF-8 기준 16MiB 이하여야 합니다.", "Backup JSON must be 16 MiB or smaller in UTF-8."),
+                isError: true);
             await InvokeAsync(StateHasChanged);
             return;
         }

@@ -346,42 +346,10 @@ app.Use(async (context, next) =>
         context.RequestServices.GetRequiredService<ApiMetricsState>().Record(metricPath, statusCode, elapsedMs);
     }
 });
+app.UseMiddleware<ApiAccessMiddleware>();
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path;
-
-    if (ApiAccessPolicy.IsPublicIngest(path))
-    {
-        var configuredAgentKey = app.Configuration["Monitoring:Ingest:ApiKey"];
-        var suppliedAgentKey = context.Request.Headers["X-OpsEye-Agent-Key"].ToString();
-        if (!AgentKeyValidator.IsValid(configuredAgentKey, suppliedAgentKey))
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await context.Response.WriteAsync("Valid agent key required.");
-            return;
-        }
-    }
-
-    if (ApiAccessPolicy.RequiresAdmin(path) && context.User.IsInRole("Admin") != true)
-    {
-        context.Response.StatusCode = context.User.Identity?.IsAuthenticated == true
-            ? StatusCodes.Status403Forbidden
-            : StatusCodes.Status401Unauthorized;
-        await context.Response.WriteAsync(context.User.Identity?.IsAuthenticated == true
-            ? "Administrator role required."
-            : "Authentication required.");
-        return;
-    }
-
-    if (context.Request.Path.StartsWithSegments("/api") &&
-        !ApiAccessPolicy.IsPublicIngest(path) &&
-        context.User.Identity?.IsAuthenticated != true)
-    {
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        await context.Response.WriteAsync("Authentication required.");
-        return;
-    }
-
     var acceptsHtml = context.Request.GetTypedHeaders().Accept?
         .Any(value => string.Equals(value.MediaType.Value, "text/html", StringComparison.OrdinalIgnoreCase)) == true;
 

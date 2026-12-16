@@ -22,7 +22,7 @@ public partial class ServerCompare
         _rows.Clear();
         var hosts = MonitorState.GetSnapshot(TimeSpan.FromSeconds(15));
         var catalog = ServerCatalogRepository.LoadSnapshot();
-        var sqlTargets = SlowQueryService.GetSqlTargetSummaries(hosts.Select(host => host.Info.Hostname));
+        var sqlTargets = SqlTargetSettingsService.GetSummaries(hosts.Select(host => host.Info.Hostname));
         var alertOverrides = Configuration.GetSection("Monitoring:Alerts:Overrides").Get<Dictionary<string, AlertSettingsOverride>>() ?? new(StringComparer.OrdinalIgnoreCase);
 
         foreach (var host in hosts)

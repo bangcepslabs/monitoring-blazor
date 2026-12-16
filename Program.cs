@@ -168,6 +168,7 @@ builder.Services.AddSingleton<IDatabaseInitializationRunner, DatabaseInitializat
 builder.Services.AddSingleton<ApiMetricsState>();
 builder.Services.AddSingleton<MonitorStateService>();
 builder.Services.AddSingleton<AuditLogService>();
+builder.Services.AddSingleton<SqlTargetSettingsService>();
 builder.Services.AddSingleton<SlowQueryService>();
 builder.Services.AddSingleton<EmailSenderService>();
 builder.Services.AddSingleton<IPasswordResetEmailSender>(serviceProvider => serviceProvider.GetRequiredService<EmailSenderService>());

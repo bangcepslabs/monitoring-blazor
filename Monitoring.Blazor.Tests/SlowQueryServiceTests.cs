@@ -31,8 +31,7 @@ public sealed class SlowQueryServiceTests
             var service = new SlowQueryService(
                 configuration,
                 NullLogger<SlowQueryService>.Instance,
-                repository,
-                auditLogService: null!);
+                new SqlTargetSettingsService(configuration, repository, auditLogService: null!));
             using var cancellation = new CancellationTokenSource();
             cancellation.Cancel();
 
@@ -53,7 +52,7 @@ public sealed class SlowQueryServiceTests
     }
 
     [Fact]
-    public void GetSqlTargetSummaries_ReturnsConfiguredTargetsWithoutCredentials()
+    public void GetSummaries_ReturnsConfiguredTargetsWithoutCredentials()
     {
         var dataDirectory = Path.Combine(Path.GetTempPath(), $"opseye-sql-target-summaries-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dataDirectory);
@@ -77,13 +76,9 @@ public sealed class SlowQueryServiceTests
                 Username = "service-user",
                 Password = "secret-value"
             });
-            var service = new SlowQueryService(
-                configuration,
-                NullLogger<SlowQueryService>.Instance,
-                repository,
-                auditLogService: null!);
+            var service = new SqlTargetSettingsService(configuration, repository, auditLogService: null!);
 
-            var summaries = service.GetSqlTargetSummaries(["node-1", "node-2", "node-3", "node-4"]);
+            var summaries = service.GetSummaries(["node-1", "node-2", "node-3", "node-4"]);
 
             Assert.Equal(4, summaries.Count);
             Assert.Equal(new SqlTargetSummary("db.internal", "monitoring"), summaries["node-1"]);

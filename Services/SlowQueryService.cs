@@ -5,12 +5,11 @@ namespace Monitoring.Blazor.Services;
 public sealed class SlowQueryService(
     IConfiguration configuration,
     ILogger<SlowQueryService> logger,
-    SqlTargetSettingsRepository sqlTargetSettingsRepository,
-    AuditLogService auditLogService)
+    SqlTargetSettingsService sqlTargetSettingsService)
 {
     public async Task<SlowQueryResult> GetSlowQueriesAsync(string hostname, CancellationToken ct)
     {
-        var connString = ResolveConnectionString(hostname);
+        var connString = sqlTargetSettingsService.ResolveConnectionString(hostname);
         if (string.IsNullOrWhiteSpace(connString))
         {
             return SlowQueryResult.Fail("No SQL connection is configured for the selected host.");
@@ -90,129 +89,11 @@ ORDER BY r.total_elapsed_time DESC;";
         }
     }
 
-    private string? ResolveConnectionString(string hostname)
-    {
-        var saved = sqlTargetSettingsRepository.Get(hostname, GetFallbackSettings(hostname));
-        var savedConnectionString = saved.BuildConnectionString();
-        if (!string.IsNullOrWhiteSpace(savedConnectionString))
-        {
-            return savedConnectionString;
-        }
-
-        var section = configuration.GetSection("Monitoring:SqlTargets");
-        if (section.Exists())
-        {
-            var byHost = section[hostname];
-            if (!string.IsNullOrWhiteSpace(byHost))
-            {
-                return byHost;
-            }
-
-            var lower = hostname.ToLowerInvariant();
-            foreach (var child in section.GetChildren())
-            {
-                if (string.Equals(child.Key, lower, StringComparison.OrdinalIgnoreCase))
-                {
-                    return child.Value;
-                }
-            }
-        }
-
-        return configuration.GetConnectionString("MonitoringDb");
-    }
-
-    public SqlTargetSettings GetSqlTargetSettings(string hostname)
-    {
-        return sqlTargetSettingsRepository.Get(hostname, GetFallbackSettings(hostname));
-    }
-
-    public IReadOnlyDictionary<string, SqlTargetSummary> GetSqlTargetSummaries(IEnumerable<string> hostnames)
-    {
-        ArgumentNullException.ThrowIfNull(hostnames);
-
-        var savedSettings = sqlTargetSettingsRepository.LoadAll();
-        var summaries = new Dictionary<string, SqlTargetSummary>(StringComparer.OrdinalIgnoreCase);
-        foreach (var hostname in hostnames.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            var settings = savedSettings.TryGetValue(hostname, out var saved) && saved is not null
-                ? saved
-                : GetFallbackSettings(hostname);
-            if (!string.IsNullOrWhiteSpace(settings.Server))
-            {
-                summaries[hostname] = new SqlTargetSummary(settings.Server, settings.Database);
-            }
-        }
-
-        return summaries;
-    }
-
-    public async Task SaveSqlTargetSettingsAsync(string hostname, SqlTargetSettings settings)
-    {
-        var before = sqlTargetSettingsRepository.LoadAll().TryGetValue(hostname, out var existing) ? existing : null;
-        sqlTargetSettingsRepository.Save(hostname, settings);
-        await auditLogService.WriteChangeAsync(
-            "sql_target_update",
-            hostname,
-            [
-                new AuditChange("Server", before?.Server, settings.Server),
-                new AuditChange("Port", before?.Port.ToString(), settings.Port.ToString()),
-                new AuditChange("Database", before?.Database, settings.Database),
-                new AuditChange("Username", before?.Username, settings.Username),
-                new AuditChange("IntegratedSecurity", before?.IntegratedSecurity.ToString(), settings.IntegratedSecurity.ToString()),
-                new AuditChange("Encrypt", before?.Encrypt.ToString(), settings.Encrypt.ToString()),
-                new AuditChange("TrustServerCertificate", before?.TrustServerCertificate.ToString(), settings.TrustServerCertificate.ToString())
-            ],
-            true,
-            "SQL access settings updated",
-            CancellationToken.None);
-    }
-
-    public async Task RemoveSqlTargetSettingsAsync(string hostname)
-    {
-        var before = sqlTargetSettingsRepository.LoadAll().TryGetValue(hostname, out var existing) ? existing : null;
-        sqlTargetSettingsRepository.Remove(hostname);
-        await auditLogService.WriteChangeAsync(
-            "sql_target_remove",
-            hostname,
-            [
-                new AuditChange("Server", before?.Server, null),
-                new AuditChange("Database", before?.Database, null),
-                new AuditChange("Username", before?.Username, null)
-            ],
-            true,
-            "SQL access settings removed",
-            CancellationToken.None);
-    }
-
-    private SqlTargetSettings GetFallbackSettings(string hostname)
-    {
-        var section = configuration.GetSection("Monitoring:SqlTargets");
-        var byHost = section[hostname];
-        if (!string.IsNullOrWhiteSpace(byHost))
-        {
-            return SqlTargetSettings.FromConnectionString(byHost);
-        }
-
-        var lower = hostname.ToLowerInvariant();
-        foreach (var child in section.GetChildren())
-        {
-            if (string.Equals(child.Key, lower, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(child.Value))
-            {
-                return SqlTargetSettings.FromConnectionString(child.Value);
-            }
-        }
-
-        var monitoringDb = configuration.GetConnectionString("MonitoringDb");
-        return string.IsNullOrWhiteSpace(monitoringDb)
-            ? new SqlTargetSettings()
-            : SqlTargetSettings.FromConnectionString(monitoringDb);
-    }
-
     private static string BuildFriendlyError(Exception ex, string queryType) => SlowQueryFeedback.ForFailure(ex, queryType);
 
     public async Task<BlockingQueryResult> GetBlockingQueriesAsync(string hostname, CancellationToken ct)
     {
-        var connString = ResolveConnectionString(hostname);
+        var connString = sqlTargetSettingsService.ResolveConnectionString(hostname);
         if (string.IsNullOrWhiteSpace(connString))
         {
             return BlockingQueryResult.Fail("No SQL connection is configured for the selected host.");
@@ -281,7 +162,7 @@ ORDER BY r.total_elapsed_time DESC;";
 
     public async Task<TopIoQueryResult> GetTopIoQueriesAsync(string hostname, CancellationToken ct)
     {
-        var connString = ResolveConnectionString(hostname);
+        var connString = sqlTargetSettingsService.ResolveConnectionString(hostname);
         if (string.IsNullOrWhiteSpace(connString))
         {
             return TopIoQueryResult.Fail("No SQL connection is configured for the selected host.");

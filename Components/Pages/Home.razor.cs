@@ -144,7 +144,7 @@ public partial class Home
             SelectedDetailTab = DetailTab.Overview;
             ShowSqlAccessPanel = false;
             _ = JS.InvokeVoidAsync("monitorSettings.set", DashboardHostSettingKey, host);
-            SqlTargetSettings = SlowQueryService.GetSqlTargetSettings(host);
+            SqlTargetSettings = SqlTargetSettingsService.GetSettings(host);
             SqlTargetStatusMessage = null;
             await LoadHistoryAsync(host);
             await ApplyNetworkPresetAsync();
@@ -233,7 +233,7 @@ public partial class Home
     private async Task SelectSqlHost(string host)
     {
         SelectedSqlHost = host;
-        SqlTargetSettings = SlowQueryService.GetSqlTargetSettings(host);
+        SqlTargetSettings = SqlTargetSettingsService.GetSettings(host);
         SqlTargetStatusMessage = Language.T($"{host}의 SQL 접근 설정을 불러왔습니다.", $"Loaded SQL access for {host}.");
         ShowSqlAccessPanel = true;
         await InvokeAsync(StateHasChanged);

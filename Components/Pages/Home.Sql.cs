@@ -52,7 +52,7 @@ public partial class Home
             return Task.CompletedTask;
         }
 
-        SqlTargetSettings = SlowQueryService.GetSqlTargetSettings(SelectedHost.Info.Hostname);
+        SqlTargetSettings = SqlTargetSettingsService.GetSettings(SelectedHost.Info.Hostname);
         SqlTargetStatusMessage = Language.T($"{SelectedHost.Info.Hostname}의 SQL 접근 설정을 불러왔습니다.", $"Loaded SQL access for {SelectedHost.Info.Hostname}.");
         return InvokeAsync(StateHasChanged);
     }
@@ -76,7 +76,7 @@ public partial class Home
         {
             try
             {
-                await SlowQueryService.SaveSqlTargetSettingsAsync(SelectedHost.Info.Hostname, SqlTargetSettings);
+                await SqlTargetSettingsService.SaveAsync(SelectedHost.Info.Hostname, SqlTargetSettings);
             }
             catch (Exception exception)
             {
@@ -111,8 +111,8 @@ public partial class Home
             return;
         }
 
-        await SlowQueryService.RemoveSqlTargetSettingsAsync(SelectedHost.Info.Hostname);
-        SqlTargetSettings = SlowQueryService.GetSqlTargetSettings(SelectedHost.Info.Hostname);
+        await SqlTargetSettingsService.RemoveAsync(SelectedHost.Info.Hostname);
+        SqlTargetSettings = SqlTargetSettingsService.GetSettings(SelectedHost.Info.Hostname);
         SqlTargetStatusMessage = Language.T(
             $"{SelectedHost.Info.Hostname}의 SQL 접근 설정을 기본값으로 초기화했습니다.",
             $"Reset SQL access for {SelectedHost.Info.Hostname} to the default configuration.");

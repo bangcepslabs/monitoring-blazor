@@ -12,7 +12,6 @@ public sealed class MemberAdministrationService(
     IPasswordHasher<MemberEntity> passwordHasher,
     AuditLogService auditLogService)
 {
-    private const int MaxMemberSearchLength = 200;
     private const int MaxFailedLoginAttempts = 5;
 
     public async Task<MemberCreationResult> CreateBootstrapMemberAsync(
@@ -51,93 +50,6 @@ public sealed class MemberAdministrationService(
         var member = await CreateMemberCoreAsync(userName, displayName, password, role, emailAddress, ct);
         await auditLogService.WriteAsync("member_create", member.UserName, true, $"role={member.Role}", ct);
         return ToCreationResult(member);
-    }
-
-    public async Task<AdminMemberPage> GetMembersAsync(
-        string? searchText = null,
-        string sortColumn = nameof(AdminMemberSummary.UserName),
-        bool sortAscending = true,
-        int page = 1,
-        int pageSize = 60,
-        CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var query = db.Members.AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(searchText))
-        {
-            var search = searchText.Trim();
-            if (search.Length > MaxMemberSearchLength)
-            {
-                search = search[..MaxMemberSearchLength];
-            }
-
-            search = search.ToUpperInvariant();
-            query = query.Where(member =>
-                member.UserName.ToUpper().Contains(search) ||
-                member.DisplayName.ToUpper().Contains(search) ||
-                member.Role.ToUpper().Contains(search));
-        }
-
-        var totalCount = await query.CountAsync(ct);
-        var boundedPageSize = Math.Clamp(pageSize, 1, 200);
-        var pageCount = Math.Max(1, (int)Math.Ceiling(totalCount / (double)boundedPageSize));
-        var currentPage = Math.Clamp(page, 1, pageCount);
-        var orderedQuery = sortColumn switch
-        {
-            nameof(AdminMemberSummary.DisplayName) => sortAscending
-                ? query.OrderBy(member => member.DisplayName.ToUpper()).ThenBy(member => member.UserName.ToUpper()).ThenBy(member => member.Id)
-                : query.OrderByDescending(member => member.DisplayName.ToUpper()).ThenBy(member => member.UserName.ToUpper()).ThenBy(member => member.Id),
-            nameof(AdminMemberSummary.Role) => sortAscending
-                ? query.OrderBy(member => member.Role.ToUpper()).ThenBy(member => member.UserName.ToUpper()).ThenBy(member => member.Id)
-                : query.OrderByDescending(member => member.Role.ToUpper()).ThenBy(member => member.UserName.ToUpper()).ThenBy(member => member.Id),
-            nameof(AdminMemberSummary.IsActive) => sortAscending
-                ? query.OrderBy(member => member.IsActive).ThenBy(member => member.UserName.ToUpper()).ThenBy(member => member.Id)
-                : query.OrderByDescending(member => member.IsActive).ThenBy(member => member.UserName.ToUpper()).ThenBy(member => member.Id),
-            _ => sortAscending
-                ? query.OrderBy(member => member.UserName.ToUpper()).ThenBy(member => member.Id)
-                : query.OrderByDescending(member => member.UserName.ToUpper()).ThenBy(member => member.Id)
-        };
-
-        var members = await orderedQuery
-            .Skip((currentPage - 1) * boundedPageSize)
-            .Take(boundedPageSize)
-            .Select(member => new AdminMemberSummary
-            {
-                Id = member.Id,
-                UserName = member.UserName,
-                DisplayName = member.DisplayName,
-                Role = member.Role,
-                IsActive = member.IsActive,
-                FailedLoginCount = member.FailedLoginCount,
-                LastFailedLoginUtc = member.LastFailedLoginUtc,
-                LockoutUntilUtc = member.LockoutUntilUtc,
-                TwoFactorEnabled = member.TwoFactorEnabled,
-                TwoFactorEnabledUtc = member.TwoFactorEnabledUtc
-            })
-            .ToListAsync(ct);
-        return new AdminMemberPage(members, totalCount, currentPage, boundedPageSize);
-    }
-
-    public async Task<AdminMemberSummary?> GetMemberSummaryAsync(long memberId, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Members
-            .AsNoTracking()
-            .Where(member => member.Id == memberId)
-            .Select(member => new AdminMemberSummary
-            {
-                Id = member.Id,
-                UserName = member.UserName,
-                DisplayName = member.DisplayName,
-                Role = member.Role,
-                IsActive = member.IsActive,
-                FailedLoginCount = member.FailedLoginCount,
-                LastFailedLoginUtc = member.LastFailedLoginUtc,
-                LockoutUntilUtc = member.LockoutUntilUtc,
-                TwoFactorEnabled = member.TwoFactorEnabled,
-                TwoFactorEnabledUtc = member.TwoFactorEnabledUtc
-            })
-            .FirstOrDefaultAsync(ct);
     }
 
     public async Task SetMemberActiveAsync(long memberId, bool isActive, CancellationToken ct = default)
@@ -361,28 +273,6 @@ public sealed class MemberAdministrationService(
             true,
             "Member role updated",
             ct);
-    }
-
-    public async Task<List<AdminLoginAttemptSummary>> GetRecentLoginAttemptsAsync(string? userName = null, int take = 20, CancellationToken ct = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var query = db.MemberLoginAttempts.AsQueryable();
-        if (!string.IsNullOrWhiteSpace(userName))
-        {
-            var normalized = MemberAuthService.NormalizeUserName(userName);
-            query = query.Where(x => x.UserName == normalized);
-        }
-
-        var limit = take <= 0 ? 20 : Math.Min(take, 100);
-        return await query
-            .OrderByDescending(x => x.CreatedUtc)
-            .Take(limit)
-            .Select(attempt => new AdminLoginAttemptSummary(
-                attempt.CreatedUtc,
-                attempt.Success,
-                attempt.Reason,
-                attempt.IpAddress))
-            .ToListAsync(ct);
     }
 
     private async Task<MemberEntity> CreateMemberCoreAsync(

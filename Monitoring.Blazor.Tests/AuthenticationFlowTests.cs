@@ -19,6 +19,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     private TestDbContextFactory _dbFactory = null!;
     private MemberAuthService _auth = null!;
     private MemberAdministrationService _members = null!;
+    private MemberDirectoryService _memberDirectory = null!;
     private MemberSessionService _sessions = null!;
     private MemberTwoFactorService _twoFactor = null!;
     private MemberAccountRecoveryService _recovery = null!;
@@ -49,6 +50,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         var passwordResetEmailOutboxService = new PasswordResetEmailOutboxService(new EphemeralDataProtectionProvider());
         var audit = new AuditLogService(_dbFactory, httpAccessor, NullLogger<AuditLogService>.Instance);
         _members = new MemberAdministrationService(_dbFactory, new PasswordHasher<MemberEntity>(), audit);
+        _memberDirectory = new MemberDirectoryService(_dbFactory);
         _twoFactor = new MemberTwoFactorService(_dbFactory, dataProtectionProvider, audit);
         _sessions = new MemberSessionService(_dbFactory, httpAccessor, audit);
         _recovery = new MemberAccountRecoveryService(
@@ -123,7 +125,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
             await db.SaveChangesAsync();
         }
 
-        var listedMember = Assert.Single((await _members.GetMembersAsync()).Members);
+        var listedMember = Assert.Single((await _memberDirectory.GetMembersAsync()).Members);
         var returnedProperties = listedMember.GetType().GetProperties().Select(property => property.Name).ToArray();
 
         Assert.Equal(member.Id, listedMember.Id);
@@ -167,13 +169,13 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
         await _members.RegisterMemberAsync("page-b", "Page Beta", "Strong!Password123");
         await _members.RegisterMemberAsync("page-c", "Page Gamma", "Strong!Password123");
 
-        var page = await _members.GetMembersAsync("PAGE-", nameof(AdminMemberSummary.UserName), sortAscending: true, page: 2, pageSize: 1);
+        var page = await _memberDirectory.GetMembersAsync("PAGE-", nameof(AdminMemberSummary.UserName), sortAscending: true, page: 2, pageSize: 1);
 
         Assert.Equal(3, page.TotalCount);
         Assert.Equal(2, page.CurrentPage);
         Assert.Equal("page-b", Assert.Single(page.Members).UserName);
 
-        var finalPage = await _members.GetMembersAsync("page-", nameof(AdminMemberSummary.UserName), sortAscending: true, page: 99, pageSize: 1);
+        var finalPage = await _memberDirectory.GetMembersAsync("page-", nameof(AdminMemberSummary.UserName), sortAscending: true, page: 99, pageSize: 1);
         Assert.Equal(3, finalPage.CurrentPage);
         Assert.Equal("page-c", Assert.Single(finalPage.Members).UserName);
     }
@@ -195,7 +197,7 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
             await db.SaveChangesAsync();
         }
 
-        var attempt = Assert.Single(await _members.GetRecentLoginAttemptsAsync("summary-user"));
+        var attempt = Assert.Single(await _memberDirectory.GetRecentLoginAttemptsAsync("summary-user"));
         var returnedProperties = attempt.GetType().GetProperties().Select(property => property.Name).ToArray();
 
         Assert.Equal("invalid_password", attempt.Reason);

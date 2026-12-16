@@ -179,6 +179,7 @@ builder.Services.AddScoped<DataHealthCleanupService>();
 builder.Services.AddSingleton<IPasswordHasher<MemberEntity>, PasswordHasher<MemberEntity>>();
 builder.Services.AddScoped<MemberAuthService>();
 builder.Services.AddScoped<MemberAdministrationService>();
+builder.Services.AddScoped<MemberDirectoryService>();
 builder.Services.AddScoped<MemberAccountRecoveryService>();
 builder.Services.AddScoped<MemberSessionService>();
 builder.Services.AddScoped<MemberTwoFactorService>();

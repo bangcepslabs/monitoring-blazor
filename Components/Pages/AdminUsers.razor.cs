@@ -116,7 +116,7 @@ public partial class AdminUsers : IDisposable
         _memberLoadCancellation = cancellation;
         try
         {
-            var page = await MemberAdministrationService.GetMembersAsync(
+            var page = await MemberDirectoryService.GetMembersAsync(
                 _searchText,
                 _memberSortColumn,
                 _memberSortAscending,
@@ -136,7 +136,7 @@ public partial class AdminUsers : IDisposable
             if (_selectedMember is not null)
             {
                 var refreshed = _members.FirstOrDefault(x => x.Id == _selectedMember.Id)
-                    ?? await MemberAdministrationService.GetMemberSummaryAsync(_selectedMember.Id, cancellation.Token);
+                    ?? await MemberDirectoryService.GetMemberSummaryAsync(_selectedMember.Id, cancellation.Token);
                 if (refreshed is null)
                 {
                     ClearSelection();
@@ -367,7 +367,7 @@ public partial class AdminUsers : IDisposable
             return;
         }
 
-        var attempts = await MemberAdministrationService.GetRecentLoginAttemptsAsync(_selectedMember.UserName, 10);
+        var attempts = await MemberDirectoryService.GetRecentLoginAttemptsAsync(_selectedMember.UserName, 10);
         _loginAttempts.AddRange(attempts);
     }
 

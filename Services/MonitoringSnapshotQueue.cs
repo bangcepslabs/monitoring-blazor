@@ -219,44 +219,38 @@ internal sealed class SqliteMonitoringSnapshotQueueStore(string databasePath) : 
             );
             CREATE TABLE IF NOT EXISTS MonitoringSnapshotQueueMetadata (
                 Id INTEGER PRIMARY KEY CHECK (Id = 1),
+                PendingCount INTEGER NOT NULL DEFAULT 0,
                 DroppedCount INTEGER NOT NULL
             );
-            INSERT OR IGNORE INTO MonitoringSnapshotQueueMetadata (Id, DroppedCount) VALUES (1, 0);
             """;
         await command.ExecuteNonQueryAsync(cancellationToken);
-        var hasClaimColumn = false;
-        await using (var columns = connection.CreateCommand())
+        if (!await HasColumnAsync(connection, "MonitoringSnapshotQueue", "IsClaimed", cancellationToken))
         {
-            columns.CommandText = "PRAGMA table_info(MonitoringSnapshotQueue);";
-            await using var columnReader = await columns.ExecuteReaderAsync(cancellationToken);
-            while (await columnReader.ReadAsync(cancellationToken))
-            {
-                if (string.Equals(columnReader.GetString(1), "IsClaimed", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasClaimColumn = true;
-                    break;
-                }
-            }
+            await ExecuteSqlAsync(connection, "ALTER TABLE MonitoringSnapshotQueue ADD COLUMN IsClaimed INTEGER NOT NULL DEFAULT 0;", cancellationToken);
         }
 
-        if (!hasClaimColumn)
+        if (!await HasColumnAsync(connection, "MonitoringSnapshotQueueMetadata", "PendingCount", cancellationToken))
         {
-            await using var addClaimColumn = connection.CreateCommand();
-            addClaimColumn.CommandText = "ALTER TABLE MonitoringSnapshotQueue ADD COLUMN IsClaimed INTEGER NOT NULL DEFAULT 0;";
-            await addClaimColumn.ExecuteNonQueryAsync(cancellationToken);
+            await ExecuteSqlAsync(
+                connection,
+                "ALTER TABLE MonitoringSnapshotQueueMetadata ADD COLUMN PendingCount INTEGER NOT NULL DEFAULT 0;",
+                cancellationToken);
         }
 
-        await using (var resetClaims = connection.CreateCommand())
-        {
-            resetClaims.CommandText = "UPDATE MonitoringSnapshotQueue SET IsClaimed = 0;";
-            await resetClaims.ExecuteNonQueryAsync(cancellationToken);
-        }
+        await ExecuteSqlAsync(
+            connection,
+            "INSERT OR IGNORE INTO MonitoringSnapshotQueueMetadata (Id, PendingCount, DroppedCount) VALUES (1, 0, 0);",
+            cancellationToken);
+
+        await ExecuteSqlAsync(
+            connection,
+            "CREATE INDEX IF NOT EXISTS IX_MonitoringSnapshotQueue_Unclaimed_Sequence ON MonitoringSnapshotQueue (Sequence) WHERE IsClaimed = 0; " +
+            "UPDATE MonitoringSnapshotQueue SET IsClaimed = 0; " +
+            "UPDATE MonitoringSnapshotQueueMetadata SET PendingCount = (SELECT COUNT(*) FROM MonitoringSnapshotQueue WHERE IsClaimed = 0) WHERE Id = 1;",
+            cancellationToken);
 
         await using var stateCommand = connection.CreateCommand();
-        stateCommand.CommandText = """
-            SELECT (SELECT COUNT(*) FROM MonitoringSnapshotQueue WHERE IsClaimed = 0), DroppedCount
-            FROM MonitoringSnapshotQueueMetadata WHERE Id = 1;
-            """;
+        stateCommand.CommandText = "SELECT PendingCount, DroppedCount FROM MonitoringSnapshotQueueMetadata WHERE Id = 1;";
         await using var reader = await stateCommand.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
         {
@@ -285,29 +279,40 @@ internal sealed class SqliteMonitoringSnapshotQueueStore(string databasePath) : 
                 await insert.ExecuteNonQueryAsync(cancellationToken);
             }
 
+            await ExecuteSqlAsync(
+                connection,
+                "UPDATE MonitoringSnapshotQueueMetadata SET PendingCount = PendingCount + 1 WHERE Id = 1;",
+                cancellationToken,
+                transaction);
+
             var droppedCount = 0;
-            await using (var trim = connection.CreateCommand())
+            var pendingCount = await ReadPendingCountAsync(connection, transaction, cancellationToken);
+            if (pendingCount > capacity)
             {
-                trim.Transaction = transaction;
-                trim.CommandText = """
+                var overflowCount = pendingCount - capacity;
+                await using (var trim = connection.CreateCommand())
+                {
+                    trim.Transaction = transaction;
+                    trim.CommandText = """
                     DELETE FROM MonitoringSnapshotQueue
-                    WHERE IsClaimed = 0 AND Sequence NOT IN (
+                    WHERE Sequence IN (
                         SELECT Sequence FROM MonitoringSnapshotQueue WHERE IsClaimed = 0
-                        ORDER BY Sequence DESC LIMIT $unclaimedCapacity
+                        ORDER BY Sequence ASC LIMIT $overflowCount
                     );
                     SELECT changes();
                     """;
-                trim.Parameters.AddWithValue("$unclaimedCapacity", capacity);
-                droppedCount = Convert.ToInt32(await trim.ExecuteScalarAsync(cancellationToken));
-            }
+                    trim.Parameters.AddWithValue("$overflowCount", overflowCount);
+                    droppedCount = Convert.ToInt32(await trim.ExecuteScalarAsync(cancellationToken));
+                }
 
-            if (droppedCount > 0)
-            {
-                await using var updateMetadata = connection.CreateCommand();
-                updateMetadata.Transaction = transaction;
-                updateMetadata.CommandText = "UPDATE MonitoringSnapshotQueueMetadata SET DroppedCount = DroppedCount + $dropped WHERE Id = 1;";
-                updateMetadata.Parameters.AddWithValue("$dropped", droppedCount);
-                await updateMetadata.ExecuteNonQueryAsync(cancellationToken);
+                if (droppedCount > 0)
+                {
+                    await using var updateMetadata = connection.CreateCommand();
+                    updateMetadata.Transaction = transaction;
+                    updateMetadata.CommandText = "UPDATE MonitoringSnapshotQueueMetadata SET PendingCount = PendingCount - $dropped, DroppedCount = DroppedCount + $dropped WHERE Id = 1;";
+                    updateMetadata.Parameters.AddWithValue("$dropped", droppedCount);
+                    await updateMetadata.ExecuteNonQueryAsync(cancellationToken);
+                }
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -355,6 +360,12 @@ internal sealed class SqliteMonitoringSnapshotQueueStore(string databasePath) : 
 
                 claim.CommandText = $"UPDATE MonitoringSnapshotQueue SET IsClaimed = 1 WHERE Sequence IN ({string.Join(",", parameters)});";
                 await claim.ExecuteNonQueryAsync(cancellationToken);
+
+                await using var updatePending = connection.CreateCommand();
+                updatePending.Transaction = transaction;
+                updatePending.CommandText = "UPDATE MonitoringSnapshotQueueMetadata SET PendingCount = PendingCount - $claimed WHERE Id = 1;";
+                updatePending.Parameters.AddWithValue("$claimed", records.Count);
+                await updatePending.ExecuteNonQueryAsync(cancellationToken);
             }
 
             var items = records
@@ -378,20 +389,46 @@ internal sealed class SqliteMonitoringSnapshotQueueStore(string databasePath) : 
         {
             await using var connection = await OpenConnectionAsync(cancellationToken);
             await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-            await using (var delete = connection.CreateCommand())
+            var parameterNames = new string[persistenceIds.Count];
+            for (var index = 0; index < persistenceIds.Count; index++)
             {
-                delete.Transaction = transaction;
-                var parameterNames = new string[persistenceIds.Count];
+                parameterNames[index] = $"$id{index}";
+            }
+
+            var unclaimedCount = 0;
+            await using (var countUnclaimed = connection.CreateCommand())
+            {
+                countUnclaimed.Transaction = transaction;
+                countUnclaimed.CommandText = $"SELECT COUNT(*) FROM MonitoringSnapshotQueue WHERE IsClaimed = 0 AND PersistenceId IN ({string.Join(",", parameterNames)});";
                 var index = 0;
                 foreach (var id in persistenceIds)
                 {
-                    var name = $"$id{index}";
-                    parameterNames[index++] = name;
-                    delete.Parameters.AddWithValue(name, id.ToString("D"));
+                    countUnclaimed.Parameters.AddWithValue(parameterNames[index++], id.ToString("D"));
+                }
+
+                unclaimedCount = Convert.ToInt32(await countUnclaimed.ExecuteScalarAsync(cancellationToken));
+            }
+
+            await using (var delete = connection.CreateCommand())
+            {
+                delete.Transaction = transaction;
+                var index = 0;
+                foreach (var id in persistenceIds)
+                {
+                    delete.Parameters.AddWithValue(parameterNames[index++], id.ToString("D"));
                 }
 
                 delete.CommandText = $"DELETE FROM MonitoringSnapshotQueue WHERE PersistenceId IN ({string.Join(",", parameterNames)});";
                 await delete.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            if (unclaimedCount > 0)
+            {
+                await using var updatePending = connection.CreateCommand();
+                updatePending.Transaction = transaction;
+                updatePending.CommandText = "UPDATE MonitoringSnapshotQueueMetadata SET PendingCount = MAX(0, PendingCount - $deleted) WHERE Id = 1;";
+                updatePending.Parameters.AddWithValue("$deleted", unclaimedCount);
+                await updatePending.ExecuteNonQueryAsync(cancellationToken);
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -432,13 +469,53 @@ internal sealed class SqliteMonitoringSnapshotQueueStore(string databasePath) : 
     private static async Task<MonitoringSnapshotQueueState> ReadStateAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT (SELECT COUNT(*) FROM MonitoringSnapshotQueue WHERE IsClaimed = 0), DroppedCount
-            FROM MonitoringSnapshotQueueMetadata WHERE Id = 1;
-            """;
+        command.CommandText = "SELECT PendingCount, DroppedCount FROM MonitoringSnapshotQueueMetadata WHERE Id = 1;";
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
             ? new MonitoringSnapshotQueueState(reader.GetInt32(0), reader.GetInt64(1))
             : new MonitoringSnapshotQueueState(0, 0);
+    }
+
+    private static async Task<int> ReadPendingCountAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT PendingCount FROM MonitoringSnapshotQueueMetadata WHERE Id = 1;";
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
+    }
+
+    private static async Task<bool> HasColumnAsync(
+        SqliteConnection connection,
+        string tableName,
+        string columnName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA table_info({tableName});";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            if (string.Equals(reader.GetString(1), columnName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static async Task ExecuteSqlAsync(
+        SqliteConnection connection,
+        string sql,
+        CancellationToken cancellationToken,
+        SqliteTransaction? transaction = null)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

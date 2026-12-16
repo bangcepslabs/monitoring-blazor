@@ -97,10 +97,12 @@ public sealed class MonitoringSnapshotQueueTests
             Assert.Equal(first.PersistenceId, claimed.PersistenceId);
             var thirdResult = await store.EnqueueAsync(third, 2, CancellationToken.None);
             Assert.Equal(0, thirdResult.DroppedCount);
+            Assert.Equal(2, thirdResult.PendingCount);
 
             Assert.Equal(2, await store.DeleteAsync([first.PersistenceId], CancellationToken.None));
             var fourthResult = await store.EnqueueAsync(fourth, 2, CancellationToken.None);
             Assert.Equal(1, fourthResult.DroppedCount);
+            Assert.Equal(2, fourthResult.PendingCount);
             var retained = await store.ReadBatchAsync(10, CancellationToken.None);
 
             Assert.Equal(["third", "fourth"], retained.Select(item => item.Info.Hostname));
@@ -124,6 +126,57 @@ public sealed class MonitoringSnapshotQueueTests
         store.ShouldFailWrites = false;
         Assert.True(await queue.EnqueueAsync(info, DateTime.UtcNow));
         Assert.True(queue.IsReady);
+    }
+
+    [Fact]
+    public async Task SqliteStore_MigratesExistingQueueMetadataWithoutLosingPendingRows()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"opseye-snapshot-queue-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var databasePath = Path.Combine(directory, "queue.db");
+            var pendingItem = CreateItem("legacy-pending");
+            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = databasePath,
+                Pooling = false
+            }.ToString()))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE MonitoringSnapshotQueue (
+                        Sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                        PersistenceId TEXT NOT NULL UNIQUE,
+                        Payload TEXT NOT NULL,
+                        IsClaimed INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE TABLE MonitoringSnapshotQueueMetadata (
+                        Id INTEGER PRIMARY KEY CHECK (Id = 1),
+                        DroppedCount INTEGER NOT NULL
+                    );
+                    INSERT INTO MonitoringSnapshotQueue (PersistenceId, Payload, IsClaimed) VALUES ($id, $payload, 1);
+                    INSERT INTO MonitoringSnapshotQueueMetadata (Id, DroppedCount) VALUES (1, 7);
+                    """;
+                command.Parameters.AddWithValue("$id", pendingItem.PersistenceId.ToString("D"));
+                command.Parameters.AddWithValue("$payload", System.Text.Json.JsonSerializer.Serialize(pendingItem));
+                await command.ExecuteNonQueryAsync();
+            }
+
+            var store = new SqliteMonitoringSnapshotQueueStore(databasePath);
+            var state = await store.InitializeAsync(CancellationToken.None);
+
+            Assert.Equal(1, state.PendingCount);
+            Assert.Equal(7, state.DroppedCount);
+            Assert.Equal(pendingItem.PersistenceId,
+                Assert.Single(await store.ReadBatchAsync(10, CancellationToken.None)).PersistenceId);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     private static MonitoringSnapshotQueueItem CreateItem(string hostname) => new(

@@ -18,6 +18,7 @@ public partial class AdminChangeReport : IDisposable
     private int _restoreCount;
     private int _accessChangeCount;
     private long _reloadSequence;
+    private string? LoadError { get; set; }
 
     private string GetActionLabel(string action) => AuditActionLabelService.GetLabel(action, Language);
 
@@ -69,13 +70,20 @@ public partial class AdminChangeReport : IDisposable
 
     private async Task LoadAsync()
     {
-        var summary = await AuditQuery.GetChangeReportSummaryAsync();
-        _configurationChangeCount = summary.ConfigurationChanges;
-        _securityChangeCount = summary.SecurityChanges;
-        _restoreCount = summary.Restores;
-        _accessChangeCount = summary.AccessChanges;
-        _currentPage = 1;
-        await ReloadAsync();
+        try
+        {
+            var summary = await AuditQuery.GetChangeReportSummaryAsync();
+            _configurationChangeCount = summary.ConfigurationChanges;
+            _securityChangeCount = summary.SecurityChanges;
+            _restoreCount = summary.Restores;
+            _accessChangeCount = summary.AccessChanges;
+            _currentPage = 1;
+            await ReloadAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowLoadError("summary", exception);
+        }
     }
 
     private async Task ReloadAsync(bool resetPage = false, CancellationToken cancellationToken = default)
@@ -84,23 +92,39 @@ public partial class AdminChangeReport : IDisposable
         var requestedPage = resetPage ? 1 : _currentPage;
         var fromUtc = _fromDate?.Date.ToUniversalTime();
         var toUtc = _toDate?.Date.AddDays(1).ToUniversalTime();
-        var result = await AuditQuery.GetChangeReportPageAsync(
-            _searchText,
-            _categoryFilter,
-            fromUtc,
-            toUtc,
-            requestedPage,
-            cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (reloadSequence != Interlocked.Read(ref _reloadSequence))
+        try
         {
-            return;
+            var result = await AuditQuery.GetChangeReportPageAsync(
+                _searchText,
+                _categoryFilter,
+                fromUtc,
+                toUtc,
+                requestedPage,
+                cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (reloadSequence != Interlocked.Read(ref _reloadSequence))
+            {
+                return;
+            }
+
+            _totalCount = result.TotalCount;
+            _currentPage = result.CurrentPage;
+            _logs.Clear();
+            _logs.AddRange(result.Items);
+            LoadError = null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            if (reloadSequence == Interlocked.Read(ref _reloadSequence))
+            {
+                ShowLoadError("records", exception);
+            }
         }
 
-        _totalCount = result.TotalCount;
-        _currentPage = result.CurrentPage;
-        _logs.Clear();
-        _logs.AddRange(result.Items);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -123,7 +147,7 @@ public partial class AdminChangeReport : IDisposable
         }
         catch (Exception exception)
         {
-            Logger.LogWarning("Change report filter update failed ({ErrorType}).", exception.GetType().Name);
+            ShowLoadError("filter update", exception);
         }
     }
 
@@ -158,6 +182,15 @@ public partial class AdminChangeReport : IDisposable
         _fromDate = null;
         _toDate = null;
         QueueFilterUpdate();
+    }
+
+    private void ShowLoadError(string operation, Exception exception)
+    {
+        Logger.LogWarning("Change report {Operation} failed ({ErrorType}).", operation, exception.GetType().Name);
+        LoadError = Language.T("변경 내역을 불러오지 못했습니다.", "Could not load change report data.");
+        _logs.Clear();
+        _totalCount = 0;
+        _currentPage = 1;
     }
 
     public void Dispose() => _filterDebouncer.Dispose();

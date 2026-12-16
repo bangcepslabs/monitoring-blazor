@@ -81,7 +81,11 @@
                 </div>
             </div>
 
-            @if (_logs.Count == 0)
+            @if (LoadError is not null)
+            {
+                <div class="alert alert-danger" role="alert" aria-atomic="true">@Language.Localize(LoadError)</div>
+            }
+            else if (_logs.Count == 0)
             {
                 <div class="text-muted">@Language.T("변경 내역이 없습니다.", "No changes found.")</div>
             }

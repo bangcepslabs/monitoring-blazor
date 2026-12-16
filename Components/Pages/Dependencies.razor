@@ -21,7 +21,11 @@
                 }
                 @(_isLoading ? Language.T("확인 중", "Checking") : Language.T("새로고침", "Refresh"))
             </button>
-            <span class="align-self-center text-muted small">@Language.T("자동 새로고침", "Auto refresh"): @( _autoRefresh ? Language.T("켜짐", "On") : Language.T("꺼짐", "Off"))</span>
+            <button class="btn btn-outline-secondary" type="button" @onclick="ToggleAutoRefresh" aria-pressed="@_autoRefresh">
+                @(_autoRefresh
+                    ? Language.T("자동 새로고침 끄기", "Turn auto refresh off")
+                    : Language.T("자동 새로고침 켜기", "Turn auto refresh on"))
+            </button>
             <a class="btn btn-outline-primary" href="/">@Language.T("대시보드로 돌아가기", "Back to dashboard")</a>
         </div>
     </div>
@@ -77,6 +81,18 @@
         await ReloadAsync(_lifetimeCts.Token);
     }
 
+    private void ToggleAutoRefresh()
+    {
+        _autoRefresh = !_autoRefresh;
+        if (_autoRefresh)
+        {
+            StartRefreshLoop();
+            return;
+        }
+
+        StopRefreshLoop();
+    }
+
     private async Task ReloadAsync(CancellationToken cancellationToken)
     {
         if (!await _reloadGate.WaitAsync(0, cancellationToken))
@@ -113,14 +129,22 @@
 
     private void StartRefreshLoop()
     {
-        _refreshCts?.Cancel();
-        _refreshCts?.Dispose();
+        StopRefreshLoop();
         _refreshCts = new CancellationTokenSource();
         _refreshTimer?.Dispose();
         var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
         _refreshTimer = timer;
 
         _ = RefreshLoopAsync(timer, _refreshCts.Token);
+    }
+
+    private void StopRefreshLoop()
+    {
+        _refreshCts?.Cancel();
+        _refreshTimer?.Dispose();
+        _refreshCts?.Dispose();
+        _refreshCts = null;
+        _refreshTimer = null;
     }
 
     private async Task RefreshLoopAsync(PeriodicTimer timer, CancellationToken cancellationToken)
@@ -149,8 +173,6 @@
         _isDisposed = true;
         _autoRefresh = false;
         _lifetimeCts.Cancel();
-        _refreshCts?.Cancel();
-        _refreshTimer?.Dispose();
-        _refreshCts?.Dispose();
+        StopRefreshLoop();
     }
 }

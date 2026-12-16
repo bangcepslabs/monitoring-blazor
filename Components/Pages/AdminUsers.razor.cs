@@ -228,7 +228,6 @@ public partial class AdminUsers : IDisposable
 
             SetSuccess(Language.T("사용자 정보를 수정했습니다.", "User details have been updated."));
             await LoadMembersAsync();
-            await LoadSelectedMemberSecurityAsync();
         }
         catch (Exception ex)
         {
@@ -263,7 +262,6 @@ public partial class AdminUsers : IDisposable
             _selectedPasswordConfirm = string.Empty;
             SetSuccess(Language.T("비밀번호를 재설정했습니다.", "The password has been reset."));
             await LoadMembersAsync();
-            await LoadSelectedMemberSecurityAsync();
         }
         catch (Exception ex)
         {
@@ -403,7 +401,6 @@ public partial class AdminUsers : IDisposable
             await MemberAdministrationService.LockMemberAsync(_selectedMember.Id, "manual admin lock");
             SetSuccess(Language.T("계정을 잠갔습니다.", "The account has been locked."));
             await LoadMembersAsync();
-            await LoadSelectedMemberSecurityAsync();
         }
         catch (Exception ex)
         {
@@ -430,7 +427,6 @@ public partial class AdminUsers : IDisposable
             await MemberAdministrationService.UnlockMemberAsync(_selectedMember.Id);
             SetSuccess(Language.T("계정 잠금을 해제했습니다.", "The account has been unlocked."));
             await LoadMembersAsync();
-            await LoadSelectedMemberSecurityAsync();
         }
         catch (Exception ex)
         {
@@ -457,7 +453,6 @@ public partial class AdminUsers : IDisposable
             await MemberTwoFactorService.DisableAsync(_selectedMember.Id);
             SetSuccess(Language.T("2차 인증을 해제했습니다.", "Two-factor authentication has been disabled."));
             await LoadMembersAsync();
-            await LoadSelectedMemberSecurityAsync();
         }
         catch (Exception ex)
         {

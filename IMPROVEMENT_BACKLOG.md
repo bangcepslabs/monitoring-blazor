@@ -513,3 +513,5 @@
 - System status refresh failures now render a safe alert, clear stale dependency/backup/count data, and show unavailable markers for unknown database counts. Refreshing after backup creation no longer overwrites the backup success or failure message.
 
 - Alert acknowledge, bulk acknowledge, and undo actions now show a safe inline failure message instead of allowing a database or audit operation error to escape the page; failures log only operation and exception type.
+
+- Registration now catches failures while checking bootstrap availability, logs only the exception type, and disables form submission until the database result is known so it never guesses whether to create the first administrator.

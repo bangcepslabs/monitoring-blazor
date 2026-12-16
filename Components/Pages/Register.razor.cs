@@ -7,6 +7,7 @@ namespace Monitoring.Blazor.Components.Pages;
 public partial class Register
 {
     private bool _isBootstrap;
+    private bool _registrationAvailabilityKnown;
     private string _returnUrl = "/";
     private string? _message;
 
@@ -48,16 +49,28 @@ public partial class Register
             return;
         }
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        _isBootstrap = !await db.Members.AnyAsync();
-        if (_isBootstrap)
+        try
         {
-            _message ??= Language.T("아직 회원이 없습니다. 첫 관리자 계정을 생성하세요.", "No members exist yet. Create the first admin account.");
-        }
+            await using var db = await DbFactory.CreateDbContextAsync();
+            _isBootstrap = !await db.Members.AnyAsync();
 
-        var baseSettings = Configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
-        var emailSettings = EmailSettingsRepository.Load(baseSettings);
-        _emailAddressRequired = emailSettings.Enabled && (emailSettings.VerificationEnabled || emailSettings.PasswordResetEnabled);
+            var baseSettings = Configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
+            var emailSettings = EmailSettingsRepository.Load(baseSettings);
+            _emailAddressRequired = emailSettings.Enabled && (emailSettings.VerificationEnabled || emailSettings.PasswordResetEnabled);
+            _registrationAvailabilityKnown = true;
+
+            if (_isBootstrap)
+            {
+                _message ??= Language.T("아직 회원이 없습니다. 첫 관리자 계정을 생성하세요.", "No members exist yet. Create the first admin account.");
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Registration availability check failed ({ErrorType}).", exception.GetType().Name);
+            _isBootstrap = false;
+            _registrationAvailabilityKnown = false;
+            _message = Language.T("\uD68C\uC6D0 \uB4F1\uB85D \uAC00\uB2A5 \uC5EC\uBD80\uB97C \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC7A0\uC2DC \uD6C4 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.", "Could not verify registration availability. Please try again later.");
+        }
     }
 
     private bool _emailAddressRequired;

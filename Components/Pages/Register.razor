@@ -10,6 +10,7 @@
 @inject EmailSettingsRepository EmailSettingsRepository
 @inject IConfiguration Configuration
 @inject NavigationManager NavigationManager
+@inject ILogger<Register> Logger
 
 <PageTitle>OpsEye | @Language.T("회원가입", "Register")</PageTitle>
 
@@ -92,7 +93,7 @@
                     }
 
                     <div class="d-grid gap-2">
-                        <button type="submit" class="btn btn-primary btn-lg">
+                        <button type="submit" class="btn btn-primary btn-lg" disabled="@(!_registrationAvailabilityKnown)">
                             <i class="bi bi-person-check-fill me-2" aria-hidden="true"></i>@(_isBootstrap ? Language.T("관리자 생성", "Create Admin") : Language.T("계정 생성", "Create Account"))
                         </button>
                         <a class="btn btn-outline-secondary" href="/login">@Language.T("로그인으로 돌아가기", "Back to login")</a>

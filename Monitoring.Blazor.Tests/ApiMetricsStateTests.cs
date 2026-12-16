@@ -1,4 +1,5 @@
 using System.Reflection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Services;
@@ -66,6 +67,47 @@ public sealed class ApiMetricsStateTests
         Assert.Equal(2, snapshot.Requests);
         Assert.Equal(1, snapshot.Errors);
         Assert.Equal(20, snapshot.AverageMs);
+    }
+
+    [Fact]
+    public async Task ApiMetricsMiddleware_RecordsUnhandledApiExceptionsAsServerErrors()
+    {
+        var metrics = new ApiMetricsState();
+        var context = new DefaultHttpContext();
+        context.Request.Method = "GET";
+        context.Request.Path = "/api/test";
+        var middleware = new ApiMetricsMiddleware(
+            _ => Task.FromException(new InvalidOperationException("test failure")),
+            metrics,
+            NullLogger<ApiMetricsMiddleware>.Instance);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => middleware.InvokeAsync(context));
+
+        var snapshot = Assert.Single(metrics.GetSnapshot());
+        Assert.Equal("/api/_unmatched", snapshot.Path);
+        Assert.Equal(1, snapshot.Requests);
+        Assert.Equal(1, snapshot.Errors);
+    }
+
+    [Fact]
+    public async Task ApiMetricsMiddleware_RecordsCompletedResponseStatus()
+    {
+        var metrics = new ApiMetricsState();
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/test";
+        var middleware = new ApiMetricsMiddleware(
+            httpContext =>
+            {
+                httpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return Task.CompletedTask;
+            },
+            metrics,
+            NullLogger<ApiMetricsMiddleware>.Instance);
+
+        await middleware.InvokeAsync(context);
+
+        var snapshot = Assert.Single(metrics.GetSnapshot());
+        Assert.Equal(1, snapshot.Errors);
     }
 
     [Fact]

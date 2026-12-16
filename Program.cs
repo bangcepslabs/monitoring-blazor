@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Routing;
 using System.Globalization;
-using System.Diagnostics;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 
@@ -298,54 +297,7 @@ app.Use(async (context, next) =>
 });
 app.UseMiddleware<SameOriginWriteProtectionMiddleware>();
 app.UseRateLimiter();
-app.Use(async (context, next) =>
-{
-    if (!context.Request.Path.StartsWithSegments("/api"))
-    {
-        await next();
-        return;
-    }
-
-    var stopwatch = Stopwatch.StartNew();
-    var metricPath = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "/api/_unmatched";
-    context.Response.OnStarting(() =>
-    {
-        context.Response.Headers["Server-Timing"] = $"app;dur={stopwatch.Elapsed.TotalMilliseconds:0.0}";
-        return Task.CompletedTask;
-    });
-    try
-    {
-        await next();
-    }
-    finally
-    {
-        stopwatch.Stop();
-        var elapsedMs = stopwatch.Elapsed.TotalMilliseconds;
-        var statusCode = context.Response.StatusCode;
-        if (statusCode >= StatusCodes.Status500InternalServerError)
-        {
-            app.Logger.LogError(
-                "API request {Method} {Path} completed with {StatusCode} in {ElapsedMs} ms. TraceId={TraceId}",
-                context.Request.Method,
-                metricPath,
-                statusCode,
-                elapsedMs,
-                context.TraceIdentifier);
-        }
-        else
-        {
-            app.Logger.LogDebug(
-                "API request {Method} {Path} completed with {StatusCode} in {ElapsedMs} ms. TraceId={TraceId}",
-                context.Request.Method,
-                metricPath,
-                statusCode,
-                elapsedMs,
-                context.TraceIdentifier);
-        }
-
-        context.RequestServices.GetRequiredService<ApiMetricsState>().Record(metricPath, statusCode, elapsedMs);
-    }
-});
+app.UseMiddleware<ApiMetricsMiddleware>();
 app.UseMiddleware<ApiAccessMiddleware>();
 app.Use(async (context, next) =>
 {

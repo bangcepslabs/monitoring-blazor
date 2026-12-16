@@ -19,7 +19,7 @@ public sealed class MonitoringSnapshotQueueTests
         var queue = MonitoringSnapshotQueueTestFactory.Create();
         var collectedUtc = new DateTime(2026, 12, 11, 3, 15, 0, DateTimeKind.Utc);
 
-        Assert.True(await queue.EnqueueAsync(new MonitoringInfo { Hostname = "node-1" }, collectedUtc));
+        Assert.True(await queue.EnqueueAsync(CreateValidInfo("node-1"), collectedUtc));
         var item = Assert.Single(await queue.ReadBatchAsync(1, CancellationToken.None));
 
         Assert.Equal(collectedUtc, item!.CollectedUtc);
@@ -32,10 +32,10 @@ public sealed class MonitoringSnapshotQueueTests
         var queue = MonitoringSnapshotQueueTestFactory.Create();
         for (var i = 0; i < MonitoringSnapshotQueue.BufferCapacity; i++)
         {
-            Assert.True(await queue.EnqueueAsync(new MonitoringInfo { Hostname = $"node-{i}" }, DateTime.UtcNow));
+            Assert.True(await queue.EnqueueAsync(CreateValidInfo($"node-{i}"), DateTime.UtcNow));
         }
 
-        Assert.True(await queue.EnqueueAsync(new MonitoringInfo { Hostname = "newest" }, DateTime.UtcNow));
+        Assert.True(await queue.EnqueueAsync(CreateValidInfo("newest"), DateTime.UtcNow));
 
         Assert.Equal(MonitoringSnapshotQueue.BufferCapacity, queue.PendingCount);
         Assert.Equal(1, queue.DroppedCount);
@@ -54,7 +54,7 @@ public sealed class MonitoringSnapshotQueueTests
             var firstQueue = new MonitoringSnapshotQueue(new SqliteMonitoringSnapshotQueueStore(databasePath));
             var collectedUtc = new DateTime(2026, 12, 11, 3, 15, 0, DateTimeKind.Utc);
 
-            Assert.True(await firstQueue.EnqueueAsync(new MonitoringInfo { Hostname = "node-1" }, collectedUtc));
+            Assert.True(await firstQueue.EnqueueAsync(CreateValidInfo("node-1"), collectedUtc));
             Assert.Equal(1, firstQueue.PendingCount);
 
             var firstRecoveryQueue = new MonitoringSnapshotQueue(new SqliteMonitoringSnapshotQueueStore(databasePath));
@@ -193,11 +193,14 @@ public sealed class MonitoringSnapshotQueueTests
             await store.EnqueueAsync(item, 10, CancellationToken.None);
             var invalidInfo = new MonitoringInfo { Hostname = item.Info.Hostname };
             invalidInfo.Dynamic.CpuInfo = null!;
+            var invalidMetricInfo = CreateValidInfo(item.Info.Hostname);
+            invalidMetricInfo.Dynamic.CpuInfo.Processor = 0;
             var invalidPayloads = new[]
             {
                 "null",
                 System.Text.Json.JsonSerializer.Serialize(new MonitoringSnapshotQueueItem(null!, item.CollectedUtc, item.PersistenceId)),
                 System.Text.Json.JsonSerializer.Serialize(item with { Info = invalidInfo }),
+                System.Text.Json.JsonSerializer.Serialize(item with { Info = invalidMetricInfo }),
                 System.Text.Json.JsonSerializer.Serialize(item with { PersistenceId = Guid.NewGuid() })
             };
 
@@ -261,8 +264,14 @@ public sealed class MonitoringSnapshotQueueTests
         }
     }
 
+    private static MonitoringInfo CreateValidInfo(string hostname) => new()
+    {
+        Hostname = hostname,
+        Dynamic = new DynamicInfo { CpuInfo = new CpuInfo { Processor = 1 } }
+    };
+
     private static MonitoringSnapshotQueueItem CreateItem(string hostname) => new(
-        new MonitoringInfo { Hostname = hostname },
+        CreateValidInfo(hostname),
         DateTime.UtcNow,
         Guid.NewGuid());
 }

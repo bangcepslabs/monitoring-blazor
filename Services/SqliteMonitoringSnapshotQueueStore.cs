@@ -176,15 +176,7 @@ internal sealed class SqliteMonitoringSnapshotQueueStore(string databasePath) : 
                     item.PersistenceId == Guid.Empty ||
                     !Guid.TryParse(records[index].PersistenceId, out var rowPersistenceId) ||
                     item.PersistenceId != rowPersistenceId ||
-                    item.Info is null ||
-                    string.IsNullOrWhiteSpace(item.Info.Hostname) ||
-                    item.Info.Ip is null ||
-                    item.Info.Os is null ||
-                    item.Info.Dynamic is null ||
-                    item.Info.Dynamic.CpuInfo is null ||
-                    item.Info.Dynamic.MemoryInfo is null ||
-                    item.Info.Dynamic.DiskInfo is null ||
-                    item.Info.Dynamic.NetworkInfo is null)
+                    !MonitoringInfoValidator.IsPersistable(item.Info))
                 {
                     throw new System.Text.Json.JsonException("A queued monitoring snapshot payload has an invalid shape.");
                 }

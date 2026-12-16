@@ -4,6 +4,7 @@
 @using Monitoring.Blazor.Models
 @using Monitoring.Blazor.Services
 @inject IDbContextFactory<MonitoringDbContext> DbFactory
+@inject ILogger<AdminChangeReport> Logger
 
 <PageTitle>OpsEye | @Language.T("변경 보고서", "Change Report")</PageTitle>
 
@@ -25,7 +26,7 @@
             <div class="card shadow-sm h-100">
                 <div class="card-body">
                     <div class="text-muted small">@Language.T("구성 변경", "Configuration changes")</div>
-                    <div class="fs-4 fw-semibold">@_logs.Count(x => IsConfigAction(x.Action))</div>
+                    <div class="fs-4 fw-semibold">@_configurationChangeCount</div>
                 </div>
             </div>
         </div>
@@ -33,7 +34,7 @@
             <div class="card shadow-sm h-100">
                 <div class="card-body">
                     <div class="text-muted small">@Language.T("보안 변경", "Security changes")</div>
-                    <div class="fs-4 fw-semibold">@_logs.Count(x => IsSecurityAction(x.Action))</div>
+                    <div class="fs-4 fw-semibold">@_securityChangeCount</div>
                 </div>
             </div>
         </div>
@@ -41,7 +42,7 @@
             <div class="card shadow-sm h-100">
                 <div class="card-body">
                     <div class="text-muted small">@Language.T("복원", "Restores")</div>
-                    <div class="fs-4 fw-semibold">@_logs.Count(x => x.Action == "settings_restore")</div>
+                    <div class="fs-4 fw-semibold">@_restoreCount</div>
                 </div>
             </div>
         </div>
@@ -49,7 +50,7 @@
             <div class="card shadow-sm h-100">
                 <div class="card-body">
                     <div class="text-muted small">@Language.T("역할 / 접근 변경", "Role / access changes")</div>
-                    <div class="fs-4 fw-semibold">@_logs.Count(x => x.Action is "member_role" or "member_active" or "member_update")</div>
+                    <div class="fs-4 fw-semibold">@_accessChangeCount</div>
                 </div>
             </div>
         </div>
@@ -59,7 +60,7 @@
         <div class="card-body">
             <div class="row g-2 mb-3">
                 <div class="col-12 col-md-4">
-                    <input class="form-control" aria-label="@Language.T("작업·수행자·세부 내용 검색", "Search action, actor, or details")" placeholder="Search action / actor / details" @bind="SearchText" @bind:event="oninput" />
+                    <input class="form-control" maxlength="200" aria-label="@Language.T("작업·수행자·세부 내용 검색", "Search action, actor, or details")" placeholder="@Language.T("작업·수행자·세부 내용 검색", "Search action / actor / details")" @bind="SearchText" @bind:event="oninput" />
                 </div>
                 <div class="col-6 col-md-2">
                     <select class="form-select" aria-label="@Language.T("변경 유형 필터", "Change category filter")" @bind="CategoryFilter">
@@ -81,7 +82,7 @@
                 </div>
             </div>
 
-            @if (FilteredLogs.Count == 0)
+            @if (_logs.Count == 0)
             {
                 <div class="text-muted">@Language.T("변경 내역이 없습니다.", "No changes found.")</div>
             }
@@ -100,7 +101,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var log in FilteredLogs)
+                            @foreach (var log in _logs)
                             {
                                 <tr>
                                     <td>@log.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
@@ -124,6 +125,17 @@
                     </table>
                 </div>
             }
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+                <div class="text-secondary small">
+                    @Language.T($"{DisplayRangeStart}-{DisplayRangeEnd}개 표시 (전체 {_totalCount}개)", $"Showing {DisplayRangeStart}-{DisplayRangeEnd} of {_totalCount} change records")
+                </div>
+                <div class="btn-group" role="group" aria-label="@Language.T("페이지 이동", "Pagination")">
+                    <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="PreviousPageAsync" disabled="@(_currentPage <= 1)">@Language.T("이전", "Previous")</button>
+                    <span class="btn btn-outline-secondary btn-sm" aria-current="page">@Language.T($"페이지 {_currentPage}/{TotalPages}", $"Page {_currentPage} of {TotalPages}")</span>
+                    <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="NextPageAsync" disabled="@(_currentPage >= TotalPages)">@Language.T("다음", "Next")</button>
+                </div>
+            </div>
         </div>
     </div>
 </div>

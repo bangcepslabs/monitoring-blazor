@@ -30,7 +30,7 @@ public sealed class AlertEvaluator(
         }
 
         var now = DateTime.UtcNow;
-        if (IsMaintenanceWindowActive(settings, now))
+        if (AlertMaintenanceWindowPolicy.IsActive(settings, now))
         {
             logger.LogDebug("Alert evaluation skipped for {Host} because maintenance window is active.", info.Hostname);
             return;
@@ -280,33 +280,6 @@ public sealed class AlertEvaluator(
             MaintenanceWindowStart = overrideSettings.MaintenanceWindowStart ?? baseSettings.MaintenanceWindowStart,
             MaintenanceWindowEnd = overrideSettings.MaintenanceWindowEnd ?? baseSettings.MaintenanceWindowEnd
         });
-    }
-
-    private static bool IsMaintenanceWindowActive(AlertSettings settings, DateTime nowUtc)
-    {
-        if (!settings.MaintenanceWindowEnabled)
-        {
-            return false;
-        }
-
-        if (!TimeSpan.TryParse(settings.MaintenanceWindowStart, out var start) ||
-            !TimeSpan.TryParse(settings.MaintenanceWindowEnd, out var end))
-        {
-            return false;
-        }
-
-        if (start == end)
-        {
-            return false;
-        }
-
-        var localTime = nowUtc.ToLocalTime().TimeOfDay;
-        if (start < end)
-        {
-            return localTime >= start && localTime < end;
-        }
-
-        return localTime >= start || localTime < end;
     }
 
     private void EvaluateAnomaly(string metric, double value, RollingMetricHistory history, AlertSettings settings, MonitoringInfo info, DateTime now)

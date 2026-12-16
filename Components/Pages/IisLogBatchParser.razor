@@ -137,7 +137,7 @@
                 </div>
                 @if (WorkspaceFilteredCount > 1_048_575)
                 {
-                    <div class="alert alert-warning py-2 mt-3 mb-0" role="status">@Language.T($"CSV에는 전체 {WorkspaceFilteredCount:N0}행이 포함되지만, Excel 한 시트는 헤더 포함 최대 1,048,576행까지만 표시합니다.", $"The CSV contains all {WorkspaceFilteredCount:N0} rows, but Excel displays at most 1,048,576 rows per worksheet including the header.")</div>
+                    <div class="alert alert-warning py-2 mt-3 mb-0" role="status" aria-live="polite" aria-atomic="true">@Language.T($"CSV에는 전체 {WorkspaceFilteredCount:N0}행이 포함되지만, Excel 한 시트는 헤더 포함 최대 1,048,576행까지만 표시합니다.", $"The CSV contains all {WorkspaceFilteredCount:N0} rows, but Excel displays at most 1,048,576 rows per worksheet including the header.")</div>
                 }
             </div>
         </div>

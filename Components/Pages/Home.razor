@@ -46,11 +46,11 @@
 
 @if (IsDashboardLoading)
 {
-    <div class="alert alert-info dashboard-load-state" role="status">@Language.T("대시보드 데이터를 불러오는 중입니다...", "Loading dashboard data...")</div>
+    <div class="alert alert-info dashboard-load-state" role="status" aria-atomic="true">@Language.T("대시보드 데이터를 불러오는 중입니다...", "Loading dashboard data...")</div>
 }
 else if (!string.IsNullOrWhiteSpace(DashboardError))
 {
-    <div class="alert alert-danger dashboard-load-state" role="alert">
+    <div class="alert alert-danger dashboard-load-state" role="alert" aria-atomic="true">
         <span>@Language.Localize(DashboardError)</span>
         <button class="btn btn-sm btn-outline-danger ms-2" @onclick="RetryDashboardAsync">@Language.T("다시 시도", "Retry")</button>
     </div>

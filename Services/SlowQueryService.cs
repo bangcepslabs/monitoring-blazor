@@ -85,7 +85,7 @@ ORDER BY r.total_elapsed_time DESC;";
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to fetch slow queries for {Host}", hostname);
+            LogQueryFailure("slow queries", ex);
             return SlowQueryResult.Fail(BuildFriendlyError(ex, "slow queries"));
         }
     }
@@ -274,7 +274,7 @@ ORDER BY r.total_elapsed_time DESC;";
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to fetch blocking queries for {Host}", hostname);
+            LogQueryFailure("blocking queries", ex);
             return BlockingQueryResult.Fail(BuildFriendlyError(ex, "blocking sessions"));
         }
     }
@@ -336,9 +336,18 @@ ORDER BY qs.total_logical_reads DESC;";
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to fetch top IO queries for {Host}", hostname);
+            LogQueryFailure("top IO queries", ex);
             return TopIoQueryResult.Fail(BuildFriendlyError(ex, "top IO queries"));
         }
+    }
+
+    private void LogQueryFailure(string queryType, Exception exception)
+    {
+        logger.LogWarning(
+            "Failed to fetch {QueryType} ({ErrorType}, SQL error {SqlErrorNumber}).",
+            queryType,
+            exception.GetType().Name,
+            exception is SqlException sqlException ? sqlException.Number : null);
     }
 }
 

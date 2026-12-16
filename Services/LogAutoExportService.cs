@@ -121,15 +121,11 @@ public sealed class LogAutoExportService(
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         using var reader = new StreamReader(stream);
 
-        while (true)
+        await foreach (var line in BoundedTextLineReader.ReadLinesAsync(
+            reader,
+            BoundedTextLineReader.DefaultMaxLineCharacters,
+            ct))
         {
-            ct.ThrowIfCancellationRequested();
-            var line = await reader.ReadLineAsync();
-            if (line is null)
-            {
-                break;
-            }
-
             buffer.Add(line);
             if (buffer.Count < batchSize)
             {

@@ -124,6 +124,19 @@ public sealed class LogAutoServiceLoggingTests
         Assert.Equal(1, handler.RequestCount);
     }
 
+    [Fact]
+    public async Task ExportLogs_RejectsAnIisLogLineThatExceedsTheSharedLimit()
+    {
+        await using var fixture = await ExportFixture.CreateAsync();
+        var logPath = Path.Combine(fixture.RootPath, "logs", $"u_ex{DateTime.Today:yyMMdd}.log");
+        await File.WriteAllTextAsync(logPath, new string('x', 1_048_577));
+
+        await Assert.ThrowsAsync<TextLineLimitExceededException>(
+            () => fixture.Service.RunOnceAsync(CancellationToken.None));
+
+        Assert.False(File.Exists(Path.Combine(fixture.OutputFolder, $"iis-log-{DateTime.Today:yyyyMMdd}.csv")));
+    }
+
     private sealed class ImportFixture(string rootPath, string logFolder, LogAutoImportService service, RecordingLogger<LogAutoImportService> logger) : IAsyncDisposable
     {
         public string RootPath { get; } = rootPath;

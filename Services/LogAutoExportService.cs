@@ -73,7 +73,7 @@ public sealed class LogAutoExportService(
         }, ct);
         state.LastRunDate = DateOnly.FromDateTime(targetDate);
         SaveState(options.OutputFolder, state);
-        logger.LogInformation("IIS log export completed: {Path}", outputPath);
+        logger.LogInformation("IIS log export completed: {Path}", outputName);
 
         await TryAutoAnalyzeAsync(targetDate, stats, ct);
 

@@ -1,0 +1,157 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Monitoring.Blazor.Services;
+using Xunit;
+
+namespace Monitoring.Blazor.Tests;
+
+public sealed class LogAutoServiceLoggingTests
+{
+    [Fact]
+    public async Task ImportLogs_FileNameWithoutAbsoluteDirectory()
+    {
+        await using var fixture = await ImportFixture.CreateAsync();
+        var logName = $"u_ex{DateTime.Today:yyMMdd}.log";
+        var logPath = Path.Combine(fixture.LogFolder, logName);
+        await File.WriteAllTextAsync(logPath, string.Empty);
+
+        await fixture.Service.RunOnceAsync(CancellationToken.None);
+        await File.AppendAllTextAsync(logPath, "revised");
+        await fixture.Service.RunOnceAsync(CancellationToken.None);
+
+        Assert.Contains(fixture.Logger.Messages, message => message.Contains(logName, StringComparison.Ordinal));
+        Assert.Contains(fixture.Logger.Messages, message => message.Contains("Skipped changed IIS log file", StringComparison.Ordinal));
+        Assert.All(fixture.Logger.Messages, message => Assert.DoesNotContain(fixture.RootPath, message, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ExportLogs_FileNameWithoutAbsoluteDirectory()
+    {
+        await using var fixture = await ExportFixture.CreateAsync();
+
+        await fixture.Service.RunOnceAsync(CancellationToken.None);
+
+        var outputName = $"iis-log-{DateTime.Today:yyyyMMdd}.csv";
+        Assert.Contains(fixture.Logger.Messages, message => message.Contains(outputName, StringComparison.Ordinal));
+        Assert.All(fixture.Logger.Messages, message => Assert.DoesNotContain(fixture.RootPath, message, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private sealed class ImportFixture(string rootPath, string logFolder, LogAutoImportService service, RecordingLogger<LogAutoImportService> logger) : IAsyncDisposable
+    {
+        public string RootPath { get; } = rootPath;
+        public string LogFolder { get; } = logFolder;
+        public LogAutoImportService Service { get; } = service;
+        public RecordingLogger<LogAutoImportService> Logger { get; } = logger;
+
+        public static Task<ImportFixture> CreateAsync()
+        {
+            var root = Path.Combine(Path.GetTempPath(), $"opseye-private-log-root-{Guid.NewGuid():N}");
+            var logFolder = Path.Combine(root, "logs");
+            Directory.CreateDirectory(logFolder);
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:DataDirectory"] = Path.Combine(root, "data"),
+                ["Monitoring:LogImport:Enabled"] = "true",
+                ["Monitoring:LogImport:LogFolder"] = logFolder,
+                ["Monitoring:LogImport:StateFilePath"] = Path.Combine(root, "state", "import.json"),
+                ["Monitoring:LogImport:TargetDateOffsetDays"] = "0"
+            }).Build();
+            var logger = new RecordingLogger<LogAutoImportService>();
+            var service = new LogAutoImportService(
+                configuration,
+                new RuntimeSettingsRepository(configuration),
+                new EmptyDbContextFactory(),
+                logger);
+            return Task.FromResult(new ImportFixture(root, logFolder, service, logger));
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            if (Directory.Exists(RootPath))
+            {
+                Directory.Delete(RootPath, recursive: true);
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class ExportFixture(string rootPath, LogAutoExportService service, RecordingLogger<LogAutoExportService> logger) : IAsyncDisposable
+    {
+        public string RootPath { get; } = rootPath;
+        public LogAutoExportService Service { get; } = service;
+        public RecordingLogger<LogAutoExportService> Logger { get; } = logger;
+
+        public static Task<ExportFixture> CreateAsync()
+        {
+            var root = Path.Combine(Path.GetTempPath(), $"opseye-private-export-root-{Guid.NewGuid():N}");
+            var logFolder = Path.Combine(root, "logs");
+            var outputFolder = Path.Combine(root, "private-output");
+            Directory.CreateDirectory(logFolder);
+            File.WriteAllText(Path.Combine(logFolder, $"u_ex{DateTime.Today:yyMMdd}.log"), string.Empty);
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:DataDirectory"] = Path.Combine(root, "data"),
+                ["Monitoring:LogExport:Enabled"] = "true",
+                ["Monitoring:LogExport:LogFolder"] = logFolder,
+                ["Monitoring:LogExport:OutputFolder"] = outputFolder,
+                ["Monitoring:LogExport:TargetDateOffsetDays"] = "0",
+                ["Monitoring:Ollama:Enabled"] = "false"
+            }).Build();
+            var logger = new RecordingLogger<LogAutoExportService>();
+            var settingsRepository = new RuntimeSettingsRepository(configuration);
+            var service = new LogAutoExportService(
+                configuration,
+                settingsRepository,
+                logger,
+                new OllamaClient(new EmptyHttpClientFactory(), configuration, settingsRepository),
+                new OllamaAnalysisStore(configuration, settingsRepository, new RecordingLogger<OllamaAnalysisStore>()));
+            return Task.FromResult(new ExportFixture(root, service, logger));
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            if (Directory.Exists(RootPath))
+            {
+                Directory.Delete(RootPath, recursive: true);
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Messages.Add(formatter(state, exception));
+        }
+    }
+
+    private sealed class EmptyDbContextFactory : IDbContextFactory<MonitoringDbContext>
+    {
+        private readonly DbContextOptions<MonitoringDbContext> _options = new DbContextOptionsBuilder<MonitoringDbContext>()
+            .UseInMemoryDatabase($"log-import-{Guid.NewGuid():N}")
+            .Options;
+
+        public MonitoringDbContext CreateDbContext() => new(_options);
+
+        public Task<MonitoringDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(CreateDbContext());
+        }
+    }
+
+    private sealed class EmptyHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new();
+    }
+}

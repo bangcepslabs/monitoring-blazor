@@ -80,7 +80,7 @@ public sealed class LogAutoImportService(
                 changedFiles++;
                 logger.LogWarning(
                     "Skipped changed IIS log file {Path}; reimporting it would add duplicate daily aggregates. Reconcile the existing aggregates before importing the revised file.",
-                    file.FullName);
+                    file.Name);
                 continue;
             }
 
@@ -93,7 +93,7 @@ public sealed class LogAutoImportService(
             {
                 logger.LogWarning(
                     "Skipped IIS log file {Path} because it exceeded the {GroupLimit:N0} date/IP aggregate limit.",
-                    file.FullName,
+                    file.Name,
                     exception.Limit);
                 var importedSummary = importedFiles == 0
                     ? string.Empty
@@ -104,7 +104,7 @@ public sealed class LogAutoImportService(
             {
                 logger.LogWarning(
                     "Skipped IIS log file {Path} because it contains a line longer than {CharacterLimit:N0} characters.",
-                    file.FullName,
+                    file.Name,
                     exception.Limit);
                 var importedSummary = importedFiles == 0
                     ? string.Empty
@@ -121,7 +121,7 @@ public sealed class LogAutoImportService(
                 ProcessedAtUtc = nowUtc
             };
             SaveState(options.StateFilePath, state);
-            logger.LogInformation("Imported IIS log file {Path}", file.FullName);
+            logger.LogInformation("Imported IIS log file {Path}", file.Name);
         }
 
         if (importedFiles == 0 && changedFiles == 0)

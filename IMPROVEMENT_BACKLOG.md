@@ -509,3 +509,5 @@
 - Admin user-list query failures now stay within the page, clear stale rows and counts, and show the existing generic safe feedback. This covers initial load, search, sort, pagination, and refresh failures without exposing database details.
 
 - Alert history queries now report database failures in-page, clear stale rows, selected IDs and summary counts, and continue with default filters if browser preferences are unavailable.
+
+- System status refresh failures now render a safe alert, clear stale dependency/backup/count data, and show unavailable markers for unknown database counts. Refreshing after backup creation no longer overwrites the backup success or failure message.

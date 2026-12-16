@@ -47,7 +47,7 @@ public sealed class MemberAuditLogQueryService(IDbContextFactory<MonitoringDbCon
         "member_register"
     ];
 
-    private static readonly string[] RestoreActions = ["settings_backup", "settings_restore"];
+    private static readonly string[] RestoreActions = ["settings_restore"];
 
     public async Task<MemberAuditLogPage> GetAuditPageAsync(
         string? searchText,
@@ -122,8 +122,8 @@ public sealed class MemberAuditLogQueryService(IDbContextFactory<MonitoringDbCon
         return new ChangeReportSummary(
             counts.Where(item => ConfigActions.Contains(item.Action, StringComparer.Ordinal)).Sum(item => item.Count),
             counts.Where(item => SecurityActions.Contains(item.Action, StringComparer.Ordinal)).Sum(item => item.Count),
-            counts.Where(item => item.Action == "settings_restore").Sum(item => item.Count),
-            counts.Where(item => item.Action is "member_role" or "member_active" or "member_update").Sum(item => item.Count));
+            counts.Where(item => RestoreActions.Contains(item.Action, StringComparer.Ordinal)).Sum(item => item.Count),
+            counts.Where(item => AccessActions.Contains(item.Action, StringComparer.Ordinal)).Sum(item => item.Count));
     }
 
     public static string NormalizeSearch(string? value)

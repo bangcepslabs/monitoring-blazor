@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Services;
 using Xunit;
 
@@ -23,6 +24,48 @@ public sealed class LogAutoServiceLoggingTests
         Assert.Contains(fixture.Logger.Messages, message => message.Contains(logName, StringComparison.Ordinal));
         Assert.Contains(fixture.Logger.Messages, message => message.Contains("Skipped changed IIS log file", StringComparison.Ordinal));
         Assert.All(fixture.Logger.Messages, message => Assert.DoesNotContain(fixture.RootPath, message, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ImportLogs_ConcurrentRunsProcessTheSameFileOnlyOnce()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"opseye-concurrent-log-import-{Guid.NewGuid():N}");
+        var logFolder = Path.Combine(root, "logs");
+        Directory.CreateDirectory(logFolder);
+        var logName = $"u_ex{DateTime.Today:yyMMdd}.log";
+        await File.WriteAllTextAsync(Path.Combine(logFolder, logName), string.Empty);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Monitoring:DataDirectory"] = Path.Combine(root, "data"),
+            ["Monitoring:LogImport:Enabled"] = "true",
+            ["Monitoring:LogImport:LogFolder"] = logFolder,
+            ["Monitoring:LogImport:StateFilePath"] = Path.Combine(root, "state", "import.json"),
+            ["Monitoring:LogImport:TargetDateOffsetDays"] = "0"
+        }).Build();
+        var factory = new BlockingDbContextFactory();
+        var service = new LogAutoImportService(
+            configuration,
+            new RuntimeSettingsRepository(configuration),
+            factory,
+            NullLogger<LogAutoImportService>.Instance);
+
+        try
+        {
+            var firstRun = service.RunOnceAsync(CancellationToken.None);
+            await factory.FirstCreateStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var concurrentRun = service.RunOnceAsync(CancellationToken.None);
+            factory.ReleaseFirstCreate();
+
+            var results = await Task.WhenAll(firstRun, concurrentRun);
+
+            Assert.Contains(results, result => result.StartsWith("Imported 1 file", StringComparison.Ordinal));
+            Assert.Contains(results, result => result.StartsWith("No new IIS log files", StringComparison.Ordinal));
+        }
+        finally
+        {
+            factory.ReleaseFirstCreate();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
@@ -147,6 +190,33 @@ public sealed class LogAutoServiceLoggingTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(CreateDbContext());
+        }
+    }
+
+    private sealed class BlockingDbContextFactory : IDbContextFactory<MonitoringDbContext>
+    {
+        private readonly DbContextOptions<MonitoringDbContext> _options = new DbContextOptionsBuilder<MonitoringDbContext>()
+            .UseInMemoryDatabase($"concurrent-log-import-{Guid.NewGuid():N}")
+            .Options;
+        private readonly TaskCompletionSource _firstCreateStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _releaseFirstCreate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _createAttempts;
+
+        public TaskCompletionSource FirstCreateStarted => _firstCreateStarted;
+
+        public void ReleaseFirstCreate() => _releaseFirstCreate.TrySetResult();
+
+        public MonitoringDbContext CreateDbContext() => new(_options);
+
+        public async Task<MonitoringDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _createAttempts) == 1)
+            {
+                _firstCreateStarted.TrySetResult();
+                await _releaseFirstCreate.Task.WaitAsync(cancellationToken);
+            }
+
+            return new MonitoringDbContext(_options);
         }
     }
 

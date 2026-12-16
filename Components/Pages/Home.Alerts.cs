@@ -18,17 +18,27 @@ public partial class Home
         try
         {
             AlertSettingsRepository.Save(AlertSettings);
-            await AuditLogService.WriteAsync(
-                "alert_settings_update",
-                null,
-                true,
-                "Alert settings updated from the dashboard.",
-                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Alert rule settings save failed ({ErrorType}).", exception.GetType().Name);
+            await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("알림 규칙 저장에 실패했습니다.", "Alert rules could not be saved."), "danger");
+            return;
+        }
+
+        await AuditLogService.WriteAsync(
+            "alert_settings_update",
+            null,
+            true,
+            "Alert settings updated from the dashboard.",
+            CancellationToken.None);
+        try
+        {
             await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("알림 규칙을 저장했습니다.", "Alert rules saved."), "success");
         }
-        catch
+        catch (JSException)
         {
-            await JS.InvokeVoidAsync("monitorSettings.showToast", Language.T("알림 규칙 저장에 실패했습니다.", "Alert rules could not be saved."), "danger");
+            // The settings are already persisted; the browser toast is supplementary feedback.
         }
     }
 
@@ -43,8 +53,9 @@ public partial class Home
                 .Take(5)
                 .ToListAsync();
         }
-        catch
+        catch (Exception exception)
         {
+            Logger.LogWarning("Recent alert history load failed ({ErrorType}).", exception.GetType().Name);
             RecentAlerts = [];
         }
         finally
@@ -66,8 +77,9 @@ public partial class Home
                 .Take(5)
                 .ToListAsync();
         }
-        catch
+        catch (Exception exception)
         {
+            Logger.LogWarning("Recent login failure history load failed ({ErrorType}).", exception.GetType().Name);
             RecentLoginFailures = [];
         }
         finally

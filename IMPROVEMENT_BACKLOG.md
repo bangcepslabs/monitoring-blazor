@@ -525,3 +525,4 @@
 - `AdminUsers.razor.cs`에서 사용자 생성·수정·선택 작업과 계정 잠금·2차 인증 작업을 각각 `AdminUsers.Members.cs`, `AdminUsers.Security.cs`로 분리했습니다. 동작을 바꾸지 않고 책임 경계를 정리했으며 Release 앱 빌드 경고·오류 0개를 확인했습니다. 테스트와 브라우저 QA는 실행하지 않았습니다.
 - `AlertHistory.razor.cs`에서 브라우저 필터 환경설정 저장·복원과 알림 확인·되돌리기 작업을 `AlertHistory.Preferences.cs`, `AlertHistory.Actions.cs`로 분리했습니다. 기존 이벤트와 처리 흐름을 유지하며 Release 앱 빌드 경고·오류 0개를 확인했습니다. 테스트와 브라우저 QA는 실행하지 않았습니다.
 - 공통 JSON 요청 reader가 JSON이 아닌 `Content-Type`을 역직렬화 예외로 처리하던 경로를 사전 검사하도록 바꿨습니다. 잘못된 형식은 호출 엔드포인트의 기존 입력 오류 응답으로 흐르고 요청 취소는 계속 전파됩니다. Release 앱 빌드 경고·오류 0개와 `git diff --check`를 확인했고 테스트는 실행하지 않았습니다.
+- 비동기 Ollama 분석 큐는 항목 수가 10개로 제한되어도 각 요청 본문이 16 MiB까지 허용되어 요청 10개가 큰 메모리를 점유할 수 있었습니다. 해당 경로에 1 MiB 본문 한도와 공용 Ollama 동시성 제한을 적용했습니다. Release 앱 빌드 경고·오류 0개와 `git diff --check`를 확인했고 테스트는 실행하지 않았습니다.

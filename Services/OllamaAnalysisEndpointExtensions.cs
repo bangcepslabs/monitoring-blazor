@@ -54,7 +54,8 @@ public static class OllamaAnalysisEndpointExtensions
             }
 
             return Results.Accepted();
-        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.DefaultMaxBytes));
+        }).WithMetadata(new RequestSizeLimitAttribute(ApiRequestBodyLimits.QueuedAnalysisMaxBytes))
+            .RequireRateLimiting("ollama");
 
         app.MapPost("/api/ollama/stream", async (HttpRequest request, OllamaClient client, OllamaAnalysisStore store, CancellationToken ct) =>
         {

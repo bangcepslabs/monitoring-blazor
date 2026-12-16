@@ -2,7 +2,7 @@
 .login-auth-panel { display: grid; align-items: center; padding: 6rem clamp(2rem, 6vw, 7rem); }
 .login-shell { width: min(100%, 400px); justify-self: center; display: grid; gap: 2.4rem; }
 .login-brand { display: flex; align-items: center; gap: .8rem; }
-.login-brand-mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; color: #fff; background: var(--accent); font-size: 1.2rem; }
+.login-brand-mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; color: var(--text-inverse); background: var(--accent); font-size: 1.2rem; }
 .login-brand-name { font-size: 1.5rem; font-weight: 750; color: var(--text-primary); letter-spacing: -.05em; }
 .login-brand-sub { margin-top: .15rem; color: var(--text-secondary); font-size: .8rem; }
 .login-card { border: 0; border-radius: 0; background: transparent; box-shadow: none; }

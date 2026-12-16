@@ -74,7 +74,7 @@
                     </div>
                     @if (StaleHostCount > 0)
                     {
-                        <div class="alert alert-warning mt-3 mb-0" role="alert">
+                        <div class="alert alert-warning mt-3 mb-0" role="alert" aria-atomic="true">
                             <div>@Language.T($"{StaleHostCount}개 호스트에서 15초 넘게 데이터가 들어오지 않았습니다:", $"{StaleHostCount} host{(StaleHostCount == 1 ? "" : "s")} have not sent data for more than 15 seconds:")</div>
                             <div>@string.Join(", ", StaleHosts)</div>
                             @if (StaleHostCount > StaleHosts.Count)
@@ -108,7 +108,7 @@
                     else if (!string.IsNullOrWhiteSpace(LoadError))
                     {
                         <div class="p-4">
-                            <div class="alert alert-danger mb-2" role="alert">@Language.Localize(LoadError)</div>
+                            <div class="alert alert-danger mb-2" role="alert" aria-atomic="true">@Language.Localize(LoadError)</div>
                             <button class="btn btn-sm btn-outline-danger" @onclick="LoadAsync">@Language.T("다시 시도", "Retry")</button>
                         </div>
                     }

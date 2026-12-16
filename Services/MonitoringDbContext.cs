@@ -34,6 +34,9 @@ public sealed class MonitoringDbContext(DbContextOptions<MonitoringDbContext> op
         modelBuilder.Entity<HostSnapshotEntity>(entity =>
         {
             entity.HasKey(x => x.Id);
+            entity.HasIndex(x => x.PersistenceId)
+                .IsUnique()
+                .HasFilter("[PersistenceId] IS NOT NULL");
             entity.HasIndex(x => new { x.Hostname, x.CreatedUtc });
             entity.HasIndex(x => x.CreatedUtc);
             entity.Property(x => x.Hostname).HasMaxLength(MonitoringInfoLimits.Hostname);

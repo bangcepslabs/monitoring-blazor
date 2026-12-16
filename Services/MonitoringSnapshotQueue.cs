@@ -3,7 +3,7 @@ using Monitoring.Blazor.Models;
 
 namespace Monitoring.Blazor.Services;
 
-public sealed record MonitoringSnapshotQueueItem(MonitoringInfo Info, DateTime CollectedUtc);
+public sealed record MonitoringSnapshotQueueItem(MonitoringInfo Info, DateTime CollectedUtc, Guid PersistenceId);
 
 public sealed class MonitoringSnapshotQueue
 {
@@ -27,7 +27,7 @@ public sealed class MonitoringSnapshotQueue
     }
 
     public bool Enqueue(MonitoringInfo info, DateTime collectedUtc) =>
-        _channel.Writer.TryWrite(new MonitoringSnapshotQueueItem(info, collectedUtc));
+        _channel.Writer.TryWrite(new MonitoringSnapshotQueueItem(info, collectedUtc, Guid.NewGuid()));
 
     public ChannelReader<MonitoringSnapshotQueueItem> Reader => _channel.Reader;
 

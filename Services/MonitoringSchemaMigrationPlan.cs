@@ -68,7 +68,11 @@ internal static class MonitoringSchemaMigrationPlan
         new(
             10,
             "member-audit-action-index",
-            [SqlScripts.EnsureMemberAuditLogActionIndex])
+            [SqlScripts.EnsureMemberAuditLogActionIndex]),
+        new(
+            11,
+            "host-snapshot-idempotency-key",
+            [SqlScripts.EnsureHostSnapshotPersistenceId])
     ];
 
     public static int GetCurrentVersion(IReadOnlyList<int> appliedVersions)

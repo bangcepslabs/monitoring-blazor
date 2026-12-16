@@ -54,6 +54,38 @@ BEGIN
 END;
 """;
 
+    internal const string EnsureHostSnapshotPersistenceId = """
+IF OBJECT_ID(N'dbo.HostSnapshots', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.HostSnapshots', N'PersistenceId') IS NULL
+BEGIN
+    EXEC(N'ALTER TABLE [dbo].[HostSnapshots] ADD [PersistenceId] uniqueidentifier NULL;');
+END;
+
+IF OBJECT_ID(N'dbo.HostSnapshots', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.HostSnapshots', N'PersistenceId') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM sys.default_constraints
+       WHERE parent_object_id = OBJECT_ID(N'dbo.HostSnapshots')
+         AND parent_column_id = COLUMNPROPERTY(OBJECT_ID(N'dbo.HostSnapshots'), N'PersistenceId', 'ColumnId')
+   )
+BEGIN
+    EXEC(N'ALTER TABLE [dbo].[HostSnapshots] ADD CONSTRAINT [DF_HostSnapshots_PersistenceId] DEFAULT (NEWID()) FOR [PersistenceId];');
+END;
+
+IF OBJECT_ID(N'dbo.HostSnapshots', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.HostSnapshots', N'PersistenceId') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM sys.indexes
+       WHERE object_id = OBJECT_ID(N'dbo.HostSnapshots')
+         AND name = N'IX_HostSnapshots_PersistenceId'
+   )
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_HostSnapshots_PersistenceId] ON [dbo].[HostSnapshots] ([PersistenceId]) WHERE [PersistenceId] IS NOT NULL;');
+END;
+""";
+
     internal const string EnsureApiMetricBucketsTable = """
 IF OBJECT_ID(N'[dbo].[ApiMetricBuckets]', N'U') IS NULL
 BEGIN

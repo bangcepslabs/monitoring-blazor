@@ -5,6 +5,7 @@ namespace Monitoring.Blazor.Models;
 public sealed class HostSnapshotEntity
 {
     public long Id { get; set; }
+    public Guid? PersistenceId { get; set; }
     public string Hostname { get; set; } = string.Empty;
     public string Ip { get; set; } = string.Empty;
     public string Os { get; set; } = string.Empty;

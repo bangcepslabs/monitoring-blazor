@@ -12,6 +12,7 @@ public sealed class MemberAdministrationService(
     IPasswordHasher<MemberEntity> passwordHasher,
     AuditLogService auditLogService)
 {
+    private const int MaxMemberSearchLength = 200;
     private const int MaxFailedLoginAttempts = 5;
 
     public async Task<MemberCreationResult> CreateBootstrapMemberAsync(
@@ -64,7 +65,13 @@ public sealed class MemberAdministrationService(
         var query = db.Members.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(searchText))
         {
-            var search = searchText.ToUpperInvariant();
+            var search = searchText.Trim();
+            if (search.Length > MaxMemberSearchLength)
+            {
+                search = search[..MaxMemberSearchLength];
+            }
+
+            search = search.ToUpperInvariant();
             query = query.Where(member =>
                 member.UserName.ToUpper().Contains(search) ||
                 member.DisplayName.ToUpper().Contains(search) ||

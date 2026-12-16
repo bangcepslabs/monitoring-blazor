@@ -7,7 +7,12 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class Home
 {
-    private string SqlHostSearch { get; set; } = string.Empty;
+    private string _sqlHostSearch = string.Empty;
+    private string SqlHostSearch
+    {
+        get => _sqlHostSearch;
+        set => _sqlHostSearch = LimitHostSearch(value);
+    }
     private int _sqlHostPage = 1;
 
     private int CountSqlFilteredHosts()

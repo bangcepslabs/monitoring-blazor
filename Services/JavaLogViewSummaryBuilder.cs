@@ -14,6 +14,8 @@ internal sealed record JavaLogViewSummary(
 
 internal static class JavaLogViewSummaryBuilder
 {
+    private const int MaxSearchLength = 200;
+
     internal static JavaLogViewSummary Build(
         IEnumerable<JavaLogEntry> rows,
         string? levelFilter,
@@ -23,6 +25,10 @@ internal static class JavaLogViewSummaryBuilder
     {
         var hasLevelFilter = !string.IsNullOrWhiteSpace(levelFilter);
         var searchTerm = string.IsNullOrWhiteSpace(searchText) ? null : searchText.Trim();
+        if (searchTerm is not null && searchTerm.Length > MaxSearchLength)
+        {
+            searchTerm = searchTerm[..MaxSearchLength];
+        }
         var levelCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         var loggerCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         var uniqueLoggers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

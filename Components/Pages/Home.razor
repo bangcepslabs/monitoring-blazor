@@ -386,7 +386,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
     <div class="row g-2 mb-3" role="search" aria-label="@Language.T("호스트 필터", "Host filters")">
         <div class="col-12 col-md-7">
             <label class="visually-hidden" for="host-search">@Language.T("호스트 검색", "Search hosts")</label>
-            <input id="host-search" class="form-control" type="search" placeholder="@Language.T("호스트 검색...", "Search hosts...")" @bind="HostSearch" @bind:event="oninput" @bind:after="ResetHostPage" />
+            <input id="host-search" class="form-control" type="search" maxlength="200" placeholder="@Language.T("호스트 검색...", "Search hosts...")" @bind="HostSearch" @bind:event="oninput" @bind:after="ResetHostPage" />
         </div>
         <div class="col-12 col-md-5">
             <label class="visually-hidden" for="host-filter">@Language.T("호스트 필터", "Filter hosts")</label>
@@ -682,7 +682,7 @@ else
         <div class="row g-3">
             <div class="col-12 col-xl-4">
                 <label class="visually-hidden" for="sql-host-search">@Language.T("SQL 설정 호스트 검색", "Search SQL hosts")</label>
-                <input id="sql-host-search" class="form-control mb-2" type="search" placeholder="@Language.T("호스트 이름 또는 IP 검색", "Search host name or IP")" @bind="SqlHostSearch" @bind:event="oninput" @bind:after="ResetSqlHostPage" />
+                <input id="sql-host-search" class="form-control mb-2" type="search" maxlength="200" placeholder="@Language.T("호스트 이름 또는 IP 검색", "Search host name or IP")" @bind="SqlHostSearch" @bind:event="oninput" @bind:after="ResetSqlHostPage" />
                 <div class="small text-secondary mb-2" role="status" aria-live="polite" aria-atomic="true">
                     @if (sqlFilteredHostCount == 0)
                     {

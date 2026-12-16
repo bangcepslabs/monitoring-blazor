@@ -9,12 +9,20 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class AdminUsers : IDisposable
 {
+    private const int MaxMemberSearchLength = 200;
     private long? _currentMemberId;
     private readonly List<AdminMemberSummary> _members = new();
     private readonly List<AdminLoginAttemptSummary> _loginAttempts = new();
     private AdminMemberSummary? _selectedMember;
     private AdminMemberSummary? _selectedMemberOriginal;
     private string _searchText = string.Empty;
+    private string SearchText
+    {
+        get => _searchText;
+        set => _searchText = string.IsNullOrEmpty(value) || value.Length <= MaxMemberSearchLength
+            ? value ?? string.Empty
+            : value[..MaxMemberSearchLength];
+    }
     private int _currentMemberPage = 1;
     private int _totalMemberCount;
     private CancellationTokenSource? _memberLoadCancellation;

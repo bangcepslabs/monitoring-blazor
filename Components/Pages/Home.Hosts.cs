@@ -5,11 +5,17 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class Home
 {
+    private const int MaxHostSearchLength = 200;
     private List<HostState> _orderedHosts = [];
     private readonly Dictionary<string, HostState> _hostsByName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, HostOrderKey> _hostOrderingKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _staleHistoryHostnames = [];
-    private string HostSearch { get; set; } = string.Empty;
+    private string _hostSearch = string.Empty;
+    private string HostSearch
+    {
+        get => _hostSearch;
+        set => _hostSearch = LimitHostSearch(value);
+    }
     private string HostFilter { get; set; } = "all";
     private int _currentHostPage = 1;
 
@@ -24,6 +30,9 @@ public partial class Home
         DashboardHostPagination.GetFilteredPage(_orderedHosts, page, MatchesHostFilter);
 
     private void ResetHostPage() => _currentHostPage = 1;
+
+    private static string LimitHostSearch(string? value) =>
+        string.IsNullOrEmpty(value) || value.Length <= MaxHostSearchLength ? value ?? string.Empty : value[..MaxHostSearchLength];
 
     private void SetHostPage(int page)
     {

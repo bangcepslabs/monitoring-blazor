@@ -6,6 +6,7 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class JavaLogParser
 {
+    private const int MaxSearchLength = 200;
     private readonly List<IBrowserFile> SelectedFiles = [];
     private readonly List<JavaLogEntry> ParsedRows = [];
     private readonly AsyncDebouncer _summaryDebouncer = new(TimeSpan.FromMilliseconds(250));
@@ -14,7 +15,14 @@ public partial class JavaLogParser
     private bool StatusMessageIsError { get; set; }
     private bool IsSummaryUpdating { get; set; }
     private string LevelFilter { get; set; } = string.Empty;
-    private string SearchText { get; set; } = string.Empty;
+    private string _searchText = string.Empty;
+    private string SearchText
+    {
+        get => _searchText;
+        set => _searchText = string.IsNullOrEmpty(value) || value.Length <= MaxSearchLength
+            ? value ?? string.Empty
+            : value[..MaxSearchLength];
+    }
     private bool IsParsing { get; set; }
 
     private void HandleFiles(InputFileChangeEventArgs args)

@@ -58,6 +58,8 @@ public sealed class SecurityHeadersMiddlewareTests
     public async Task InvokeAsync_AddsBrowserSecurityHeadersAndContinuesPipeline()
     {
         var context = new DefaultHttpContext();
+        context.Request.Method = HttpMethods.Get;
+        context.Request.Headers.Accept = "text/html";
         var nextCalled = false;
         var middleware = new SecurityHeadersMiddleware(_ =>
         {
@@ -80,6 +82,24 @@ public sealed class SecurityHeadersMiddlewareTests
         Assert.Equal(
             "camera=(), microphone=(), geolocation=()",
             context.Response.Headers["Permissions-Policy"]);
+    }
+
+    [Theory]
+    [InlineData("/api/monitor/all", "application/json")]
+    [InlineData("/_framework/blazor.web.js", "text/javascript")]
+    public async Task InvokeAsync_DoesNotCreateHtmlNonceForNonHtmlResponses(string path, string accept)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = path;
+        context.Request.Headers.Accept = accept;
+        var middleware = new SecurityHeadersMiddleware(_ => Task.CompletedTask);
+
+        await middleware.InvokeAsync(context);
+
+        var contentSecurityPolicy = context.Response.Headers["Content-Security-Policy"].ToString();
+        Assert.DoesNotContain(SecurityHeadersMiddleware.CspNonceItemKey, context.Items.Keys);
+        Assert.Contains("script-src 'self';", contentSecurityPolicy);
+        Assert.DoesNotContain("'nonce-", contentSecurityPolicy);
     }
 
     [Theory]

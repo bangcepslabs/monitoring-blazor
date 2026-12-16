@@ -47,7 +47,7 @@
 
                 @if (!string.IsNullOrWhiteSpace(_message))
                 {
-                    <div class="alert alert-warning" role="alert">@Language.Localize(_message)</div>
+                    <div class="alert alert-warning" role="alert" aria-atomic="true">@Language.Localize(_message)</div>
                 }
 
                 <form method="post" action="/auth/register" class="d-grid gap-3">

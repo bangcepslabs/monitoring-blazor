@@ -32,6 +32,7 @@ public static class MonitoringHealthEndpointExtensions
                 var databaseInitialized = databaseInitializationHealth.IsReady;
                 var hostCount = monitorState.GetSnapshot(TimeSpan.FromSeconds(15)).Count;
                 var serverMonitorReady = healthState.IsReady("server-monitor", TimeSpan.FromMinutes(1));
+                var snapshotPersistenceReady = !healthState.Get("snapshot-persistence").HasUnresolvedFailure;
                 var agentKeyConfigured = !string.IsNullOrWhiteSpace(configuration["Monitoring:Ingest:ApiKey"]);
                 var emailFallbackSettings = configuration.GetSection("Monitoring:Email").Get<EmailSettings>() ?? new EmailSettings();
                 var fallbackEmailLinksEnabled = emailFallbackSettings.Enabled &&
@@ -54,7 +55,7 @@ public static class MonitoringHealthEndpointExtensions
                 var emailLinksReady = emailSettingsReadable
                     ? !emailLinksEnabled || emailLinkOriginReady
                     : !fallbackEmailLinksEnabled;
-                var ready = databaseReady && databaseInitialized && serverMonitorReady && agentKeyConfigured && emailLinksReady;
+                var ready = databaseReady && databaseInitialized && serverMonitorReady && snapshotPersistenceReady && agentKeyConfigured && emailLinksReady;
                 if (!ready)
                 {
                     if (context.User.IsInRole("Admin") != true)
@@ -76,7 +77,7 @@ public static class MonitoringHealthEndpointExtensions
                         emailSettingsReadable,
                         emailLinkOriginReady,
                         hosts = hostCount,
-                        workers = new { serverMonitorReady }
+                        workers = new { serverMonitorReady, snapshotPersistenceReady }
                     }, statusCode: StatusCodes.Status503ServiceUnavailable);
                 }
 
@@ -99,7 +100,7 @@ public static class MonitoringHealthEndpointExtensions
                     emailSettingsReadable,
                     emailLinkOriginReady,
                     hosts = hostCount,
-                    workers = new { serverMonitorReady }
+                    workers = new { serverMonitorReady, snapshotPersistenceReady }
                 });
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

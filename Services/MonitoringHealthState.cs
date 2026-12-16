@@ -5,7 +5,8 @@ namespace Monitoring.Blazor.Services;
 public sealed record WorkerHealthSnapshot(
     DateTime? LastSuccessUtc,
     DateTime? LastFailureUtc,
-    string? LastError);
+    string? LastError,
+    bool HasUnresolvedFailure);
 
 public sealed class MonitoringHealthState
 {
@@ -15,22 +16,27 @@ public sealed class MonitoringHealthState
     {
         _workers.AddOrUpdate(
             workerName,
-            _ => new WorkerHealthSnapshot(DateTime.UtcNow, null, null),
-            (_, current) => current with { LastSuccessUtc = DateTime.UtcNow });
+            _ => new WorkerHealthSnapshot(DateTime.UtcNow, null, null, false),
+            (_, current) => current with { LastSuccessUtc = DateTime.UtcNow, HasUnresolvedFailure = false });
     }
 
     public void MarkFailure(string workerName, Exception exception)
     {
         _workers.AddOrUpdate(
             workerName,
-            _ => new WorkerHealthSnapshot(null, DateTime.UtcNow, exception.GetType().Name),
-            (_, current) => current with { LastFailureUtc = DateTime.UtcNow, LastError = exception.GetType().Name });
+            _ => new WorkerHealthSnapshot(null, DateTime.UtcNow, exception.GetType().Name, true),
+            (_, current) => current with
+            {
+                LastFailureUtc = DateTime.UtcNow,
+                LastError = exception.GetType().Name,
+                HasUnresolvedFailure = true
+            });
     }
 
     public WorkerHealthSnapshot Get(string workerName) =>
         _workers.TryGetValue(workerName, out var snapshot)
             ? snapshot
-            : new WorkerHealthSnapshot(null, null, null);
+            : new WorkerHealthSnapshot(null, null, null, false);
 
     public bool IsReady(string workerName, TimeSpan maximumSuccessAge)
     {

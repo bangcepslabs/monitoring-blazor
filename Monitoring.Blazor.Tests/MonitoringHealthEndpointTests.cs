@@ -47,6 +47,22 @@ public sealed class MonitoringHealthEndpointTests
     }
 
     [Fact]
+    public async Task Ready_Returns503WhenSnapshotPersistenceHasAnUnresolvedFailure()
+    {
+        await using var server = await ReadinessServer.StartAsync(
+            "Production",
+            "https://monitor.example.com",
+            emailLinksEnabled: false,
+            snapshotPersistenceFailed: true);
+
+        using var response = await server.Client.GetAsync("/health/ready");
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        AssertMinimalPublicReadiness(body.RootElement, "not_ready");
+    }
+
+    [Fact]
     public async Task Ready_DoesNotRequireOriginWhenEmailLinksAreDisabled()
     {
         await using var server = await ReadinessServer.StartAsync(
@@ -92,8 +108,26 @@ public sealed class MonitoringHealthEndpointTests
         Assert.Equal("ready", body.RootElement.GetProperty("status").GetString());
         Assert.True(body.RootElement.GetProperty("emailLinksEnabled").GetBoolean());
         Assert.True(body.RootElement.GetProperty("emailLinkOriginReady").GetBoolean());
+        Assert.True(body.RootElement.GetProperty("workers").GetProperty("snapshotPersistenceReady").GetBoolean());
         Assert.Equal(Environment.ProcessId, body.RootElement.GetProperty("processId").GetInt32());
         Assert.True(body.RootElement.GetProperty("processStartedUtc").GetDateTimeOffset() <= DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public async Task Ready_ReportsSnapshotPersistenceFailureToAdministrator()
+    {
+        await using var server = await ReadinessServer.StartAsync(
+            "Production",
+            "https://monitor.example.com",
+            emailLinksEnabled: false,
+            administrator: true,
+            snapshotPersistenceFailed: true);
+
+        using var response = await server.Client.GetAsync("/health/ready");
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.False(body.RootElement.GetProperty("workers").GetProperty("snapshotPersistenceReady").GetBoolean());
     }
 
     private static void AssertMinimalPublicReadiness(JsonElement body, string expectedStatus)
@@ -110,7 +144,8 @@ public sealed class MonitoringHealthEndpointTests
             string environmentName,
             string? publicBaseUrl,
             bool emailLinksEnabled,
-            bool administrator = false)
+            bool administrator = false,
+            bool snapshotPersistenceFailed = false)
         {
             var dataDirectory = Path.Combine(Path.GetTempPath(), $"opseye-health-{Guid.NewGuid():N}");
             Directory.CreateDirectory(dataDirectory);
@@ -148,6 +183,10 @@ public sealed class MonitoringHealthEndpointTests
 
             var monitoringHealth = new MonitoringHealthState();
             monitoringHealth.MarkSuccess("server-monitor");
+            if (snapshotPersistenceFailed)
+            {
+                monitoringHealth.MarkFailure("snapshot-persistence", new InvalidOperationException("snapshot write failed"));
+            }
             appBuilder.Services.AddSingleton(monitoringHealth);
             var databaseHealth = new DatabaseInitializationHealthState();
             databaseHealth.MarkSucceeded();

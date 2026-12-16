@@ -16,6 +16,7 @@ public sealed class MonitoringHealthStateTests
         Assert.NotNull(snapshot.LastSuccessUtc);
         Assert.Null(snapshot.LastFailureUtc);
         Assert.Null(snapshot.LastError);
+        Assert.False(snapshot.HasUnresolvedFailure);
     }
 
     [Fact]
@@ -29,6 +30,22 @@ public sealed class MonitoringHealthStateTests
         Assert.NotNull(snapshot.LastSuccessUtc);
         Assert.NotNull(snapshot.LastFailureUtc);
         Assert.Equal(nameof(InvalidOperationException), snapshot.LastError);
+        Assert.True(snapshot.HasUnresolvedFailure);
+    }
+
+    [Fact]
+    public void MarkSuccess_ResolvesWorkerFailureWhileKeepingItsHistory()
+    {
+        var state = new MonitoringHealthState();
+        state.MarkFailure("snapshot-persistence", new InvalidOperationException("database unavailable"));
+
+        state.MarkSuccess("snapshot-persistence");
+
+        var snapshot = state.Get("snapshot-persistence");
+        Assert.NotNull(snapshot.LastFailureUtc);
+        Assert.NotNull(snapshot.LastSuccessUtc);
+        Assert.Equal(nameof(InvalidOperationException), snapshot.LastError);
+        Assert.False(snapshot.HasUnresolvedFailure);
     }
 
     [Fact]
@@ -43,6 +60,7 @@ public sealed class MonitoringHealthStateTests
 
         state.MarkFailure("server-monitor", new InvalidOperationException("private connection details"));
         Assert.Equal(nameof(InvalidOperationException), state.Get("server-monitor").LastError);
+        Assert.True(state.Get("server-monitor").HasUnresolvedFailure);
         Assert.True(state.IsReady("server-monitor", TimeSpan.FromMinutes(1)));
     }
 }

@@ -11,7 +11,7 @@ namespace Monitoring.Blazor.Tests;
 public sealed class AlertEvaluatorConcurrencyTests
 {
     [Fact]
-    public async Task Evaluate_EmitsOnlyOneAnomalyForConcurrentUpdatesToOneHost()
+    public async Task Evaluate_EmitsOneAnomalyPerHostForConcurrentUpdates()
     {
         var settings = new Dictionary<string, string?>
         {
@@ -49,18 +49,24 @@ public sealed class AlertEvaluatorConcurrencyTests
         start.Set();
         await Task.WhenAll(concurrentUpdates);
 
+        evaluator.Evaluate(CreateHost(0, "node-2"));
+        evaluator.Evaluate(CreateHost(100, "node-2"));
+
         var alerts = new List<AlertMessage>();
         while (dispatcher.Reader.TryRead(out var alert))
         {
             alerts.Add(alert);
         }
 
-        Assert.Single(alerts, alert => alert.Type == AlertType.Anomaly);
+        var anomalies = alerts.Where(alert => alert.Type == AlertType.Anomaly).ToArray();
+        Assert.Equal(2, anomalies.Length);
+        Assert.Contains(anomalies, alert => alert.Hostname == "node-1");
+        Assert.Contains(anomalies, alert => alert.Hostname == "node-2");
     }
 
-    private static MonitoringInfo CreateHost(double cpuUsage) => new()
+    private static MonitoringInfo CreateHost(double cpuUsage, string hostname = "node-1") => new()
     {
-        Hostname = "node-1",
+        Hostname = hostname,
         Dynamic = new DynamicInfo
         {
             CpuInfo = new CpuInfo { Usage = cpuUsage },

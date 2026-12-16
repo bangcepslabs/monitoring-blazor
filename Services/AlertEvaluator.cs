@@ -309,11 +309,11 @@ public sealed class AlertEvaluator(
         return localTime >= start || localTime < end;
     }
 
-    private void EvaluateAnomaly(string metric, double value, Queue<double> history, AlertSettings settings, MonitoringInfo info, DateTime now)
+    private void EvaluateAnomaly(string metric, double value, RollingMetricHistory history, AlertSettings settings, MonitoringInfo info, DateTime now)
     {
         if (history.Count >= settings.AnomalyWindow)
         {
-            var stats = ComputeStats(history);
+            var stats = history.GetStats();
             var threshold = stats.Mean + settings.AnomalyStdDev * stats.StdDev;
             var delta = value - stats.Mean;
             if (value > threshold && delta >= settings.AnomalyMinDelta &&
@@ -334,7 +334,7 @@ public sealed class AlertEvaluator(
         history.Enqueue(value);
         while (history.Count > settings.AnomalyWindow)
         {
-            history.Dequeue();
+            _ = history.Dequeue();
         }
     }
 
@@ -375,24 +375,6 @@ public sealed class AlertEvaluator(
         }
     }
 
-    internal static (double Mean, double StdDev) ComputeStats(Queue<double> values)
-    {
-        var count = 0;
-        var mean = 0d;
-        var squaredDeviationTotal = 0d;
-        foreach (var value in values)
-        {
-            count++;
-            var deviationFromMean = value - mean;
-            mean += deviationFromMean / count;
-            squaredDeviationTotal += deviationFromMean * (value - mean);
-        }
-
-        return count == 0
-            ? (0, 0)
-            : (mean, Math.Sqrt(squaredDeviationTotal / count));
-    }
-
     private sealed class AlertState
     {
         public DateTime? CpuBreachStartUtc { get; set; }
@@ -408,9 +390,9 @@ public sealed class AlertEvaluator(
         public DateTime? LastDiskAnomalyUtc { get; set; }
         public bool RamBreached { get; set; }
         public bool DiskBreached { get; set; }
-        public Queue<double> CpuHistory { get; } = new();
-        public Queue<double> RamHistory { get; } = new();
-        public Queue<double> DiskHistory { get; } = new();
+        public RollingMetricHistory CpuHistory { get; } = new();
+        public RollingMetricHistory RamHistory { get; } = new();
+        public RollingMetricHistory DiskHistory { get; } = new();
     }
 
     private sealed record CachedAlertSettings(long Revision, AlertSettings Settings);

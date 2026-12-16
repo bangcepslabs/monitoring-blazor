@@ -6,26 +6,35 @@ namespace Monitoring.Blazor.Tests;
 public sealed class AlertAnomalyStatisticsTests
 {
     [Fact]
-    public void ComputeStats_ReturnsPopulationMeanAndStandardDeviation()
+    public void RollingHistory_ReturnsPopulationMeanAndStandardDeviation()
     {
-        var stats = AlertEvaluator.ComputeStats(new Queue<double>([1, 3, 5, 7]));
+        var history = new RollingMetricHistory();
+        foreach (var value in new[] { 1d, 3, 5, 7 })
+        {
+            history.Enqueue(value);
+        }
+        var stats = history.GetStats();
 
         Assert.Equal(4, stats.Mean, 10);
         Assert.Equal(Math.Sqrt(5), stats.StdDev, 10);
     }
 
     [Fact]
-    public void ComputeStats_ReturnsZeroesForAnEmptyHistory()
+    public void RollingHistory_ReturnsZeroesForAnEmptyHistory()
     {
-        var stats = AlertEvaluator.ComputeStats(new Queue<double>());
+        var stats = new RollingMetricHistory().GetStats();
 
-        Assert.Equal((0, 0), stats);
+        Assert.Equal((0d, 0d), stats);
     }
 
     [Fact]
-    public void ComputeStats_ReturnsZeroDeviationForConstantHistory()
+    public void RollingHistory_ReturnsZeroDeviationForConstantHistory()
     {
-        var stats = AlertEvaluator.ComputeStats(new Queue<double>([12.5, 12.5, 12.5]));
+        var history = new RollingMetricHistory();
+        history.Enqueue(12.5);
+        history.Enqueue(12.5);
+        history.Enqueue(12.5);
+        var stats = history.GetStats();
 
         Assert.Equal(12.5, stats.Mean, 10);
         Assert.Equal(0, stats.StdDev, 10);

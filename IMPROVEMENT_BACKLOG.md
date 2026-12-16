@@ -164,7 +164,6 @@
 ### P2 — Release 정적 자산 용량
 
 - 앱은 Bootstrap 최소 CSS만 직접 참조하지만 전체 RTL·grid·utilities CSS와 사용하지 않는 Bootstrap JavaScript도 정적 자산으로 포함하고 있었습니다.
-- 진행: Bootstrap 배포 폴더에서 앱이 참조하는 `bootstrap.min.css`와 연결된 소스 맵만 남기고 나머지 42개 CSS·JavaScript 파일을 제거했습니다. 프로젝트 전체에서 제거 대상 경로 참조가 없는 것을 확인했고, `wwwroot` 포함 자산 7,921,448바이트를 줄였습니다. Release 빌드와 `git diff --check`로 게시 구성을 확인합니다.
 - 진행: 소스 공급 파일은 보존하면서 static asset 입력에서 미사용 CSS·JS를 제외했습니다. Release publish manifest에는 최소 CSS와 gzip/Brotli 압축본 3개만 남고 총 286,562바이트로 확인했습니다.
 - 검증: Release 빌드 경고·오류 0, Release 테스트 380/380. 화면에서 Bootstrap JavaScript나 data-bs 동작을 사용하는 참조는 없음을 확인했습니다.
 

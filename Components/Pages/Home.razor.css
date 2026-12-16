@@ -680,13 +680,13 @@
 
 .host-state-online {
   background: rgba(25, 135, 84, 0.12) !important;
-  color: #166534 !important;
+  color: var(--success) !important;
   border-color: rgba(25, 135, 84, 0.18) !important;
 }
 
 .host-state-offline {
   background: rgba(220, 53, 69, 0.12) !important;
-  color: #b42318 !important;
+  color: var(--danger) !important;
   border-color: rgba(220, 53, 69, 0.18) !important;
 }
 

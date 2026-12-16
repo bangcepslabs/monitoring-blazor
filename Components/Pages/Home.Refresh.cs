@@ -31,8 +31,9 @@ public partial class Home
             await LoadRecentLoginFailuresAsync();
             RefreshSnapshot();
         }
-        catch
+        catch (Exception exception)
         {
+            Logger.LogWarning("Dashboard initialization failed ({ErrorType}).", exception.GetType().Name);
             DashboardError = "Dashboard data could not be loaded.";
         }
         finally

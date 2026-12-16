@@ -28,6 +28,7 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Equal(6, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6 }]));
         Assert.Equal(7, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7 }]));
         Assert.Equal(8, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7, 8 }]));
+        Assert.Equal(9, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }]));
         var exception = Assert.Throws<TargetInvocationException>(() => getCurrentVersion.Invoke(null, [new[] { 1, 3 }]));
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
@@ -157,7 +158,8 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.NotNull(getPending);
 
         var pending = Assert.IsAssignableFrom<IEnumerable>(getPending!.Invoke(null, [7]));
-        var migration = Assert.Single(pending.Cast<object>());
+        var migrations = pending.Cast<object>().ToArray();
+        var migration = Assert.Single(migrations, item => (int)item.GetType().GetProperty("Version")!.GetValue(item)! == 8);
 
         Assert.Equal(8, migration.GetType().GetProperty("Version")!.GetValue(migration));
         Assert.Equal("log-ip-daily-stats-retention-index", migration.GetType().GetProperty("Name")!.GetValue(migration));
@@ -165,6 +167,12 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Contains(commands, command =>
             command.Contains("IX_LogIpDailyStats_LogDate", StringComparison.Ordinal) &&
             command.Contains("[LogDate]", StringComparison.Ordinal));
+
+        var hostHistoryMigration = Assert.Single(migrations, item => (int)item.GetType().GetProperty("Version")!.GetValue(item)! == 9);
+        Assert.Equal("monitoring-host-history-indexes", hostHistoryMigration.GetType().GetProperty("Name")!.GetValue(hostHistoryMigration));
+        var hostHistoryCommands = (IEnumerable<string>)hostHistoryMigration.GetType().GetProperty("Commands")!.GetValue(hostHistoryMigration)!;
+        Assert.Contains(hostHistoryCommands, command => command.Contains("IX_HostSnapshots_Hostname_CreatedUtc", StringComparison.Ordinal));
+        Assert.Contains(hostHistoryCommands, command => command.Contains("IX_AlertEvents_Hostname_TimestampUtc", StringComparison.Ordinal));
     }
 
     [Fact]

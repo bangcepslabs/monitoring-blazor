@@ -28,6 +28,32 @@ BEGIN
 END;
 """;
 
+    internal const string EnsureMonitoringHostHistoryIndexes = """
+IF OBJECT_ID(N'dbo.HostSnapshots', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.HostSnapshots', N'Hostname') IS NOT NULL
+   AND COL_LENGTH(N'dbo.HostSnapshots', N'CreatedUtc') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM sys.indexes
+       WHERE object_id = OBJECT_ID(N'dbo.HostSnapshots')
+         AND name = N'IX_HostSnapshots_Hostname_CreatedUtc')
+BEGIN
+    CREATE INDEX [IX_HostSnapshots_Hostname_CreatedUtc]
+        ON [dbo].[HostSnapshots] ([Hostname], [CreatedUtc]);
+END;
+
+IF OBJECT_ID(N'dbo.AlertEvents', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.AlertEvents', N'Hostname') IS NOT NULL
+   AND COL_LENGTH(N'dbo.AlertEvents', N'TimestampUtc') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM sys.indexes
+       WHERE object_id = OBJECT_ID(N'dbo.AlertEvents')
+         AND name = N'IX_AlertEvents_Hostname_TimestampUtc')
+BEGIN
+    CREATE INDEX [IX_AlertEvents_Hostname_TimestampUtc]
+        ON [dbo].[AlertEvents] ([Hostname], [TimestampUtc]);
+END;
+""";
+
     internal const string EnsureApiMetricBucketsTable = """
 IF OBJECT_ID(N'[dbo].[ApiMetricBuckets]', N'U') IS NULL
 BEGIN

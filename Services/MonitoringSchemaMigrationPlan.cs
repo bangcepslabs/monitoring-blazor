@@ -60,7 +60,11 @@ internal static class MonitoringSchemaMigrationPlan
         new(
             8,
             "log-ip-daily-stats-retention-index",
-            [SqlScripts.EnsureLogIpDailyStatsRetentionIndex])
+            [SqlScripts.EnsureLogIpDailyStatsRetentionIndex]),
+        new(
+            9,
+            "monitoring-host-history-indexes",
+            [SqlScripts.EnsureMonitoringHostHistoryIndexes])
     ];
 
     public static int GetCurrentVersion(IReadOnlyList<int> appliedVersions)

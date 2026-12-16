@@ -14,20 +14,30 @@
             <p class="text-secondary mb-0">@Language.T("이 대시보드가 의존하는 서비스의 상태를 확인합니다.", "Check the services this dashboard depends on.")</p>
         </div>
         <div class="d-flex gap-2">
-            <button class="btn btn-outline-secondary" @onclick="ReloadAsync">@Language.T("새로고침", "Refresh")</button>
+            <button class="btn btn-outline-secondary" @onclick="ReloadAsync" disabled="@_isLoading">
+                @if (_isLoading)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                }
+                @(_isLoading ? Language.T("확인 중", "Checking") : Language.T("새로고침", "Refresh"))
+            </button>
             <span class="align-self-center text-muted small">@Language.T("자동 새로고침", "Auto refresh"): @( _autoRefresh ? Language.T("켜짐", "On") : Language.T("꺼짐", "Off"))</span>
             <a class="btn btn-outline-primary" href="/">@Language.T("대시보드로 돌아가기", "Back to dashboard")</a>
         </div>
     </div>
 
-    @if (_items.Count == 0)
+    @if (_isLoading && _items.Count == 0)
     {
-        <div class="alert alert-info" role="status">
+        <div class="alert alert-info" role="status" aria-live="polite" aria-busy="true" aria-atomic="true">
             <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
             @Language.T("연결 서비스 상태를 확인하고 있습니다. 잠시 기다려 주세요.", "Checking connected services. Please wait.")
         </div>
     }
-    <div class="row g-3">
+    @if (!string.IsNullOrWhiteSpace(_loadError))
+    {
+        <div class="alert alert-danger" role="alert" aria-live="assertive" aria-atomic="true">@Language.Localize(_loadError)</div>
+    }
+    <div class="row g-3" aria-busy="@_isLoading">
         @foreach (var item in _items)
         {
             <div class="col-12 col-md-6 col-xl-4">
@@ -47,9 +57,14 @@
 
 @code {
     private List<DependencyStatusEntry> _items = [];
+    private readonly SemaphoreSlim _reloadGate = new(1, 1);
+    private readonly CancellationTokenSource _lifetimeCts = new();
     private PeriodicTimer? _refreshTimer;
     private CancellationTokenSource? _refreshCts;
     private bool _autoRefresh = true;
+    private bool _isLoading;
+    private bool _isDisposed;
+    private string? _loadError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -59,17 +74,41 @@
 
     private async Task ReloadAsync()
     {
-        await ReloadAsync(CancellationToken.None);
+        await ReloadAsync(_lifetimeCts.Token);
     }
 
     private async Task ReloadAsync(CancellationToken cancellationToken)
     {
-        var items = await DependencyStatusService.GetStatusesAsync(cancellationToken);
-        await InvokeAsync(() =>
+        if (!await _reloadGate.WaitAsync(0, cancellationToken))
         {
-            _items = items;
-            StateHasChanged();
-        });
+            return;
+        }
+
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+            var items = await DependencyStatusService.GetStatusesAsync(cancellationToken);
+            await InvokeAsync(() => _items = items);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Dependency status query failed ({ErrorType}).", exception.GetType().Name);
+            _loadError = Language.T("연결 서비스 상태를 불러오지 못했습니다. 다시 시도해 주세요.", "Could not load dependency status. Please try again.");
+        }
+        finally
+        {
+            _isLoading = false;
+            _reloadGate.Release();
+            if (!_isDisposed)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
     }
 
     private void StartRefreshLoop()
@@ -107,7 +146,9 @@
 
     public void Dispose()
     {
+        _isDisposed = true;
         _autoRefresh = false;
+        _lifetimeCts.Cancel();
         _refreshCts?.Cancel();
         _refreshTimer?.Dispose();
         _refreshCts?.Dispose();

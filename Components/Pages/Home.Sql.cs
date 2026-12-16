@@ -342,4 +342,31 @@ public partial class Home
             // Component disposal can race a finishing browser request.
         }
     }
+
+    private string SqlIntegratedSecurityChoice
+    {
+        get => SqlTargetSettings.IntegratedSecurity ? "Y" : "N";
+        set => SqlTargetSettings.IntegratedSecurity = string.Equals(value, "Y", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string SqlEncryptChoice
+    {
+        get => SqlTargetSettings.Encrypt ? "Y" : "N";
+        set => SqlTargetSettings.Encrypt = string.Equals(value, "Y", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string SqlTrustCertificateChoice
+    {
+        get => SqlTargetSettings.TrustServerCertificate ? "Y" : "N";
+        set => SqlTargetSettings.TrustServerCertificate = string.Equals(value, "Y", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task SelectSqlHost(string host)
+    {
+        SelectedSqlHost = host;
+        SqlTargetSettings = SqlTargetSettingsService.GetSettings(host);
+        SqlTargetStatusMessage = Language.T($"{host}의 SQL 접근 설정을 불러왔습니다.", $"Loaded SQL access for {host}.");
+        ShowSqlAccessPanel = true;
+        await InvokeAsync(StateHasChanged);
+    }
 }

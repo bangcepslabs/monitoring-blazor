@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { readHomeCodeBehind } from './helpers/home-codebehind.mjs';
 
 const markup = await readFile(new URL('../../Components/Pages/Home.razor', import.meta.url), 'utf8');
-const codeBehind = await readFile(new URL('../../Components/Pages/Home.razor.cs', import.meta.url), 'utf8');
+const codeBehind = await readHomeCodeBehind();
 const layout = await readFile(new URL('../../Components/Layout/MainLayout.razor', import.meta.url), 'utf8');
 
 test('alert summary cards use native links for navigation', () => {

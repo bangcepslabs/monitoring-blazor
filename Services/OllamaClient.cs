@@ -173,6 +173,7 @@ public sealed class OllamaClient(
 
         await using var stream = await response.Content.ReadAsStreamAsync(requestToken);
         using var reader = new StreamReader(stream);
+        var totalResponseBytes = 0;
 
         await foreach (var line in BoundedTextLineReader.ReadLinesAsync(reader, MaxStreamLineCharacters, requestToken))
         {
@@ -204,6 +205,13 @@ public sealed class OllamaClient(
 
             if (!string.IsNullOrEmpty(chunk))
             {
+                var chunkBytes = Encoding.UTF8.GetByteCount(chunk);
+                if (chunkBytes > MaxResponseBytes - totalResponseBytes)
+                {
+                    throw new InvalidDataException($"Ollama response exceeded the {MaxResponseBytes:N0}-byte limit.");
+                }
+
+                totalResponseBytes += chunkBytes;
                 yield return chunk;
             }
 

@@ -629,13 +629,13 @@
 
 .sql-status-online {
   background: rgba(25, 135, 84, 0.18);
-  color: #0f5132;
+  color: var(--success);
   border-color: rgba(25, 135, 84, 0.45);
 }
 
 .sql-status-offline {
   background: rgba(220, 53, 69, 0.18);
-  color: #842029;
+  color: var(--danger);
   border-color: rgba(220, 53, 69, 0.45);
 }
 

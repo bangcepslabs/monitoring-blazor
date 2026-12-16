@@ -1,4 +1,6 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
+using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
 using Xunit;
 
@@ -80,6 +82,54 @@ public sealed class IisLogWorkspaceStorageLimitTests
             Assert.IsType<IOException>(exception);
 
             await store.DeleteAsync(firstId, ownerId: "member-1");
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task WorkspaceWriter_RejectsDataBeyondReservedWorkspaceSizeAndRemovesPartialWorkspace()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"iis-quota-page-limit-test-{Guid.NewGuid():N}");
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:DataDirectory"] = directory,
+                ["Monitoring:LogWorkspace:MaxTotalBytes"] = (2L * 1024 * 1024).ToString()
+            })
+            .Build();
+        var store = new IisLogWorkspaceStore(configuration);
+        string? workspaceId = null;
+
+        try
+        {
+            var exception = await Record.ExceptionAsync(async () =>
+            {
+                await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None, "member-1");
+                workspaceId = writer.Id;
+                var rows = Enumerable.Range(0, 100)
+                    .Select(index => new ParsedLogRow
+                    {
+                        Date = "2026-12-16",
+                        Time = "12:00:00",
+                        Ip = "192.0.2.1",
+                        Method = "GET",
+                        Uri = $"/{index}/{new string('x', 16 * 1024)}",
+                        Status = "200",
+                        Referrer = string.Empty,
+                        UserAgent = string.Empty
+                    })
+                    .ToArray();
+
+                await writer.AppendAsync(rows, CancellationToken.None);
+            });
+
+            var sqliteException = Assert.IsType<SqliteException>(exception);
+            Assert.Equal(13, sqliteException.SqliteErrorCode);
+            Assert.NotNull(workspaceId);
+            Assert.False(File.Exists(Path.Combine(directory, "iis-log-workspaces", $"{workspaceId}.sqlite")));
         }
         finally
         {

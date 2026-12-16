@@ -83,13 +83,16 @@ public sealed partial class IisLogWorkspaceStore
 
             var id = Guid.NewGuid().ToString("N");
             var path = GetPath(id);
+            var maxPageCount = IisLogWorkspaceCapacityPolicy.GetMaxWorkspacePageCount(reservedBytes);
             SqliteConnection? connection = null;
             try
             {
                 connection = await OpenConnectionAsync(path, cancellationToken);
                 await using (var command = connection.CreateCommand())
                 {
-                    command.CommandText = """
+                    command.CommandText = $"""
+                        PRAGMA page_size = {IisLogWorkspaceCapacityPolicy.WorkspacePageSize};
+                        PRAGMA max_page_count = {maxPageCount};
                         PRAGMA journal_mode=WAL;
                         PRAGMA synchronous=NORMAL;
                         CREATE TABLE WorkspaceMetadata (OwnerId TEXT NOT NULL, ReservedBytes INTEGER NOT NULL);

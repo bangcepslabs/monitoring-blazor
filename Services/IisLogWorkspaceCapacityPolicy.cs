@@ -5,6 +5,8 @@ namespace Monitoring.Blazor.Services;
 
 internal sealed class IisLogWorkspaceCapacityPolicy(string root, long maxTotalBytes)
 {
+    internal const int WorkspacePageSize = 4096;
+
     internal void EnsureAvailableSpace(long sourceBytes)
     {
         var driveRoot = Path.GetPathRoot(Path.GetFullPath(root)) ?? root;
@@ -32,7 +34,10 @@ internal sealed class IisLogWorkspaceCapacityPolicy(string root, long maxTotalBy
     }
 
     internal static long EstimateWorkspaceStorageBytes(long sourceBytes) =>
-        Math.Max(1L * 1024 * 1024, checked(sourceBytes * 2 + 1L * 1024 * 1024));
+        Math.Max(1L * 1024 * 1024, checked(sourceBytes * 4 + 1L * 1024 * 1024));
+
+    internal static long GetMaxWorkspacePageCount(long reservedBytes) =>
+        Math.Max(1, reservedBytes / WorkspacePageSize);
 
     private static long GetReservedBytes(string path)
     {

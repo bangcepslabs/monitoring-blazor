@@ -91,17 +91,18 @@ public static class LogAnalysisPresentationService
 
     public static List<string> ParseBlockCandidateIps(string? report)
     {
-        return ParseActionCandidateIps(report, rateLimit: false);
+        return ParseActionCandidateIps(report).BlockCandidates;
     }
 
     public static List<string> ParseRateLimitCandidateIps(string? report)
     {
-        return ParseActionCandidateIps(report, rateLimit: true);
+        return ParseActionCandidateIps(report).RateLimitCandidates;
     }
 
-    private static List<string> ParseActionCandidateIps(string? report, bool rateLimit)
+    public static (List<string> BlockCandidates, List<string> RateLimitCandidates) ParseActionCandidateIps(string? report)
     {
-        var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var blockCandidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var rateLimitCandidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var section in ParseSections(report))
         {
             var candidateSection = section.Title is "차단 후보" or "Block candidates";
@@ -118,21 +119,24 @@ public static class LogAnalysisPresentationService
                     var hasBlock = ContainsAny(segment, "즉시 차단", "차단 검토", "차단 후보", "차단 대상", "차단 IP", "Block", "Consider blocking");
                     var hasRateLimit = ContainsAny(segment, "속도 제한", "RateLimit", "rate limiting", "rate-limit", "rate limit");
                     var hasMonitor = ContainsAny(segment, "모니터링", "Monitor");
-                    var matches = rateLimit
-                        ? hasRateLimit && !hasBlock && !hasMonitor
-                        : hasBlock && !hasRateLimit && !hasMonitor || candidateSection && !hasRateLimit && !hasMonitor;
-                    if (!matches) continue;
+                    var matchesBlock = !hasRateLimit && !hasMonitor && (hasBlock || candidateSection);
+                    var matchesRateLimit = hasRateLimit && !hasBlock && !hasMonitor;
+                    if (!matchesBlock && !matchesRateLimit) continue;
 
                     foreach (var token in segment.Split([',', ' ', '\t', '(', ')', '[', ']', '·'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     {
                         var value = token.TrimStart('-', '*').TrimEnd('.', ':');
-                        if ((value.Contains('.') || value.Contains(':')) && IPAddress.TryParse(value, out var address)) candidates.Add(address.ToString());
+                        if ((value.Contains('.') || value.Contains(':')) && IPAddress.TryParse(value, out var address))
+                        {
+                            if (matchesBlock) blockCandidates.Add(address.ToString());
+                            if (matchesRateLimit) rateLimitCandidates.Add(address.ToString());
+                        }
                     }
                 }
             }
         }
 
-        return candidates.ToList();
+        return (blockCandidates.ToList(), rateLimitCandidates.ToList());
     }
 
     private static bool ContainsAny(string text, params string[] terms) =>

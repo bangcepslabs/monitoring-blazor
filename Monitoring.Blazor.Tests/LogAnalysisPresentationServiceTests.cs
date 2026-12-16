@@ -125,6 +125,17 @@ public sealed class LogAnalysisPresentationServiceTests
     }
 
     [Fact]
+    public void ParseActionCandidateIps_ReturnsBothActionListsTogether()
+    {
+        const string report = "[Recommended actions]\nConsider blocking: 192.0.2.30(Block)\nConsider rate limiting: 192.0.2.31(RateLimit)";
+
+        var result = LogAnalysisPresentationService.ParseActionCandidateIps(report);
+
+        Assert.Equal(["192.0.2.30"], result.BlockCandidates);
+        Assert.Equal(["192.0.2.31"], result.RateLimitCandidates);
+    }
+
+    [Fact]
     public void CandidateIpCache_ReusesResultsForSameReportAndRefreshesForNewReport()
     {
         var cache = new LogAnalysisCandidateIpCache();

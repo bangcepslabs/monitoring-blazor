@@ -26,7 +26,8 @@ public sealed class LogAnalysisCandidateIpCache
         }
 
         _report = report;
-        _blockCandidates = LogAnalysisPresentationService.ParseBlockCandidateIps(report);
-        _rateLimitCandidates = LogAnalysisPresentationService.ParseRateLimitCandidateIps(report);
+        var candidates = LogAnalysisPresentationService.ParseActionCandidateIps(report);
+        _blockCandidates = candidates.BlockCandidates;
+        _rateLimitCandidates = candidates.RateLimitCandidates;
     }
 }

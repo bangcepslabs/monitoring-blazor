@@ -7,6 +7,11 @@ internal static class HttpRequestJsonExtensions
 {
     public static async ValueTask<T?> ReadJsonOrNullAsync<T>(this HttpRequest request)
     {
+        if (!request.HasJsonContentType())
+        {
+            return default;
+        }
+
         try
         {
             return await request.ReadFromJsonAsync<T>(request.HttpContext.RequestAborted);

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Hosting;
 using Monitoring.Blazor.Models;
@@ -24,8 +25,17 @@ public sealed class SystemInfoCollector(
         cancellationToken.ThrowIfCancellationRequested();
 
         var hostName = Dns.GetHostName();
-        var addresses = await Dns.GetHostAddressesAsync(hostName, cancellationToken);
-        var ip = addresses.FirstOrDefault(x => x.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)?.ToString() ?? "unknown";
+        var ip = "unknown";
+        try
+        {
+            var addresses = await Dns.GetHostAddressesAsync(hostName, cancellationToken);
+            ip = addresses.FirstOrDefault(x => x.AddressFamily == AddressFamily.InterNetwork)?.ToString() ?? ip;
+        }
+        catch (SocketException)
+        {
+            // DNS is not required for collecting local resource metrics.
+        }
+
         var os = RuntimeInformation.OSDescription;
 
         int? status = null;

@@ -32,6 +32,7 @@ public partial class AlertHistory : IDisposable
     private bool _preferencesLoaded;
     private long _reloadSequence;
     private string? LoadError { get; set; }
+    private string? ActionError { get; set; }
     private const string SearchKey = "alertHistory.searchText";
     private const string HostKey = "alertHistory.hostFilter";
     private const string TypeKey = "alertHistory.typeFilter";
@@ -198,6 +199,7 @@ public partial class AlertHistory : IDisposable
             _alerts.Clear();
             _alerts.AddRange(alerts);
             LoadError = null;
+            ActionError = null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -366,16 +368,23 @@ public partial class AlertHistory : IDisposable
 
     private async Task AcknowledgeAsync(AlertMessage alert)
     {
-        await using var db = await DbFactory.CreateDbContextAsync();
-        var entity = await db.AlertEvents.SingleOrDefaultAsync(x => x.Id == alert.Id);
-        if (entity is null) return;
-        entity.AcknowledgedUtc = DateTime.UtcNow;
-        var user = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-        entity.AcknowledgedBy = user.User.Identity?.Name ?? "admin";
-        await db.SaveChangesAsync();
-        await AuditLogService.WriteAsync("alert_acknowledge", null, true, $"Alert {alert.Id} acknowledged.");
-        await InvokeAsync(StateHasChanged);
-        await ReloadAsync(false);
+        ActionError = null;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var entity = await db.AlertEvents.SingleOrDefaultAsync(x => x.Id == alert.Id);
+            if (entity is null) return;
+            entity.AcknowledgedUtc = DateTime.UtcNow;
+            var user = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            entity.AcknowledgedBy = user.User.Identity?.Name ?? "admin";
+            await db.SaveChangesAsync();
+            await AuditLogService.WriteAsync("alert_acknowledge", null, true, $"Alert {alert.Id} acknowledged.");
+            await ReloadAsync(false);
+        }
+        catch (Exception exception)
+        {
+            ShowActionError("acknowledge", exception);
+        }
     }
 
     private bool IsSelected(AlertMessage alert) => SelectedAlertIds.Contains(alert.Id);
@@ -391,30 +400,52 @@ public partial class AlertHistory : IDisposable
     private async Task AcknowledgeSelectedAsync()
     {
         if (SelectedAlertIds.Count == 0) return;
-        await using var db = await DbFactory.CreateDbContextAsync();
-        var user = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-        var username = user.User.Identity?.Name ?? "admin";
-        var acknowledgedUtc = DateTime.UtcNow;
-        var acknowledgedCount = await db.AlertEvents
-            .Where(x => SelectedAlertIds.Contains(x.Id))
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(x => x.AcknowledgedUtc, acknowledgedUtc)
-                .SetProperty(x => x.AcknowledgedBy, username));
-        await AuditLogService.WriteAsync("alert_acknowledge_bulk", null, true, $"{acknowledgedCount} alert(s) acknowledged.");
-        SelectedAlertIds.Clear();
-        await ReloadAsync(false);
+        ActionError = null;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var user = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var username = user.User.Identity?.Name ?? "admin";
+            var acknowledgedUtc = DateTime.UtcNow;
+            var acknowledgedCount = await db.AlertEvents
+                .Where(x => SelectedAlertIds.Contains(x.Id))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.AcknowledgedUtc, acknowledgedUtc)
+                    .SetProperty(x => x.AcknowledgedBy, username));
+            await AuditLogService.WriteAsync("alert_acknowledge_bulk", null, true, $"{acknowledgedCount} alert(s) acknowledged.");
+            SelectedAlertIds.Clear();
+            await ReloadAsync(false);
+        }
+        catch (Exception exception)
+        {
+            ShowActionError("bulk acknowledge", exception);
+        }
     }
 
     private async Task UnacknowledgeAsync(AlertMessage alert)
     {
-        await using var db = await DbFactory.CreateDbContextAsync();
-        var entity = await db.AlertEvents.SingleOrDefaultAsync(x => x.Id == alert.Id);
-        if (entity is null) return;
-        entity.AcknowledgedUtc = null;
-        entity.AcknowledgedBy = null;
-        await db.SaveChangesAsync();
-        await AuditLogService.WriteAsync("alert_acknowledge_undo", null, true, $"Alert {alert.Id} acknowledgement removed.");
-        await ReloadAsync(false);
+        ActionError = null;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var entity = await db.AlertEvents.SingleOrDefaultAsync(x => x.Id == alert.Id);
+            if (entity is null) return;
+            entity.AcknowledgedUtc = null;
+            entity.AcknowledgedBy = null;
+            await db.SaveChangesAsync();
+            await AuditLogService.WriteAsync("alert_acknowledge_undo", null, true, $"Alert {alert.Id} acknowledgement removed.");
+            await ReloadAsync(false);
+        }
+        catch (Exception exception)
+        {
+            ShowActionError("undo acknowledge", exception);
+        }
+    }
+
+    private void ShowActionError(string operation, Exception exception)
+    {
+        Logger.LogWarning("Alert history {Operation} failed ({ErrorType}).", operation, exception.GetType().Name);
+        ActionError = Language.T("\uC54C\uB9BC \uC0C1\uD0DC\uB97C \uBCC0\uACBD\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.", "Could not update alert status.");
     }
 
     public void Dispose()

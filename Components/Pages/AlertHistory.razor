@@ -109,6 +109,10 @@
             {
                 <div class="alert alert-danger" role="alert" aria-atomic="true">@Language.Localize(LoadError)</div>
             }
+            @if (ActionError is not null)
+            {
+                <div class="alert alert-danger" role="alert" aria-atomic="true">@Language.Localize(ActionError)</div>
+            }
 
             <div class="table-responsive">
                 <table class="table table-hover align-middle alert-history-table" aria-label="@Language.T("알림 이력", "Alert history")">

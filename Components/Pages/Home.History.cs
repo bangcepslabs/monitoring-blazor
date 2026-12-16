@@ -104,9 +104,9 @@ public partial class Home
             ChartHistories[host] = history;
             _currentHistoryWindowMinutes = windowMinutes;
         }
-        catch
+        catch (Exception exception)
         {
-            // ignore history load failures
+            Logger.LogWarning("Monitoring history load failed ({ErrorType}).", exception.GetType().Name);
         }
     }
 

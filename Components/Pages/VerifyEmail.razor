@@ -24,7 +24,7 @@
             <div class="card-body p-4 p-md-5">
                 @if (_isDone)
                 {
-                    <div class="alert @( _isError ? "alert-danger" : "alert-success")" role="alert">
+                    <div class="alert @( _isError ? "alert-danger" : "alert-success")" role="@(_isError ? "alert" : "status")" aria-live="@(_isError ? "assertive" : "polite")" aria-atomic="true">
                         @_message
                     </div>
                     <a class="btn btn-primary w-100" href="/login">@Language.T("로그인으로 이동", "Go to sign in")</a>

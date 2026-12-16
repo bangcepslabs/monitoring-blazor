@@ -280,11 +280,11 @@
                         <div class="col-12 col-lg-4">
                             <div class="d-grid gap-2">
                                 <button type="button" class="btn btn-outline-primary" @onclick="LoadLatestIisReportAsync">@Language.T("최신 IIS 보고서 불러오기", "Load latest IIS report")</button>
-                                <button type="button" class="btn btn-outline-secondary" @onclick="ToggleIisReportJsonView" disabled="@string.IsNullOrWhiteSpace(_iisReportRawJson)">
+                                <button type="button" class="btn btn-outline-secondary" @onclick="ToggleIisReportJsonView" disabled="@(_iisReportEntry is null)">
                                     @(ShowIisReportJson ? Language.T("JSON 숨기기", "Hide JSON") : Language.T("JSON 보기", "View JSON"))
                                 </button>
                                 <button type="button" class="btn btn-outline-success" @onclick="RunLogExportNowAsync">@Language.T("로그 내보내기 실행", "Run log export")</button>
-                                <button type="button" class="btn btn-outline-dark" @onclick="DownloadIisReportAsync" disabled="@string.IsNullOrWhiteSpace(_iisReportRawJson)">@Language.T("JSON 다운로드", "Download JSON")</button>
+                                <button type="button" class="btn btn-outline-dark" @onclick="DownloadIisReportAsync" disabled="@(_iisReportEntry is null)">@Language.T("JSON 다운로드", "Download JSON")</button>
                             </div>
                             <div class="text-muted small mt-2">
                                 @Language.T("JSON 보기는 복사, 다운로드 또는 문제 해결을 위한 용도입니다.", "Use the JSON view to copy, download, or troubleshoot the report.")

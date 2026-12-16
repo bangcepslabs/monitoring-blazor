@@ -6,15 +6,16 @@ namespace Monitoring.Blazor.Components.Layout;
 
 public partial class SettingsPanel
 {
+    private static readonly JsonSerializerOptions IisReportJsonOptions = new() { WriteIndented = true };
+
     private async Task LoadLatestIisReportAsync()
     {
         try
         {
             var latest = await ReadJsonAsync<OllamaAnalysisEntry>("api/ollama/latest");
+            _iisReportEntry = latest;
             _iisReportSummary = latest?.Response ?? string.Empty;
-            _iisReportRawJson = latest is null
-                ? string.Empty
-                : JsonSerializer.Serialize(latest, new JsonSerializerOptions { WriteIndented = true });
+            _iisReportRawJson = null;
             ShowIisReportJson = false;
             SetStatusMessage(latest is null
                 ? Language.T("저장된 IIS 분석 결과가 없습니다.", "No IIS analysis found.")
@@ -30,7 +31,8 @@ public partial class SettingsPanel
 
     private async Task DownloadIisReportAsync()
     {
-        if (string.IsNullOrWhiteSpace(_iisReportRawJson))
+        var json = GetIisReportJson();
+        if (json is null)
         {
             SetStatusMessage(Language.T("내려받을 IIS 보고서가 없습니다.", "No IIS report is available to download."));
             await InvokeAsync(StateHasChanged);
@@ -38,15 +40,38 @@ public partial class SettingsPanel
         }
 
         var fileName = $"iis-report-{DateTime.Now:yyyyMMdd-HHmmss}.json";
-        await JS.InvokeVoidAsync("monitorSettings.downloadText", fileName, _iisReportRawJson, "application/json");
+        await JS.InvokeVoidAsync("monitorSettings.downloadText", fileName, json, "application/json");
+        if (!ShowIisReportJson)
+        {
+            _iisReportRawJson = null;
+        }
         SetStatusMessage(Language.T($"다운로드를 시작했습니다: {fileName}", $"Download started: {fileName}."));
         await InvokeAsync(StateHasChanged);
     }
 
     private Task ToggleIisReportJsonView()
     {
-        ShowIisReportJson = !ShowIisReportJson;
+        if (ShowIisReportJson)
+        {
+            ShowIisReportJson = false;
+            _iisReportRawJson = null;
+        }
+        else if (GetIisReportJson() is not null)
+        {
+            ShowIisReportJson = true;
+        }
+
         return InvokeAsync(StateHasChanged);
+    }
+
+    private string? GetIisReportJson()
+    {
+        if (_iisReportEntry is null)
+        {
+            return null;
+        }
+
+        return _iisReportRawJson ??= JsonSerializer.Serialize(_iisReportEntry, IisReportJsonOptions);
     }
 
     private async Task RunLogExportNowAsync()

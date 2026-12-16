@@ -24,8 +24,9 @@ public partial class SettingsPanel
     private LogImportRuntimeSettings LogImportSettings { get; set; } = new();
     private LogAnalysisRuntimeSettings LogAnalysisSettings { get; set; } = new();
     private string _backupJson = string.Empty;
+    private OllamaAnalysisEntry? _iisReportEntry;
     private string _iisReportSummary = string.Empty;
-    private string _iisReportRawJson = string.Empty;
+    private string? _iisReportRawJson;
     private bool ShowIisReportJson { get; set; }
 
     private string AlertEnabledChoice

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Services;
+using System.Text.Json;
 using Xunit;
 
 namespace Monitoring.Blazor.Tests;
@@ -61,6 +62,53 @@ public sealed class OllamaAnalysisStoreTests
             () => fixture.Store.SaveAsync(CreateEntry("cancelled result", DateTime.UtcNow), cancellation.Token));
     }
 
+    [Fact]
+    public async Task LoadRecent_PrunesExistingHistoryToTheFiftyMostRecentFiles()
+    {
+        await using var fixture = await AnalysisStoreFixture.CreateAsync();
+        var firstWrite = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        Directory.CreateDirectory(fixture.AnalysisFolder);
+        for (var index = 0; index < 60; index++)
+        {
+            var path = Path.Combine(fixture.AnalysisFolder, $"iis-analysis-history-{index:D2}.json");
+            var entry = CreateEntry($"history-result-{index:D2}", firstWrite.AddMinutes(index));
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(entry));
+            File.SetLastWriteTimeUtc(path, firstWrite.AddMinutes(index));
+        }
+
+        fixture.Store.PruneHistory();
+        var recent = fixture.Store.LoadRecent(50);
+        var historyFiles = Directory.GetFiles(fixture.AnalysisFolder, "iis-analysis-*.json")
+            .Where(path => !Path.GetFileName(path).Equals("iis-analysis-latest.json", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        Assert.Equal(50, recent.Count);
+        Assert.Equal(50, historyFiles.Length);
+        Assert.DoesNotContain(historyFiles, path => path.EndsWith("history-00.json", StringComparison.Ordinal));
+        Assert.Contains(historyFiles, path => path.EndsWith("history-59.json", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SaveAsync_KeepsAtMostFiftyDatedHistoryFiles()
+    {
+        await using var fixture = await AnalysisStoreFixture.CreateAsync();
+        var firstTimestamp = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        for (var index = 0; index < 55; index++)
+        {
+            await fixture.Store.SaveAsync(
+                CreateEntry($"saved-result-{index:D2}", firstTimestamp.AddMinutes(index)),
+                CancellationToken.None);
+        }
+
+        var historyFiles = Directory.GetFiles(fixture.AnalysisFolder, "iis-analysis-*.json")
+            .Where(path => !Path.GetFileName(path).Equals("iis-analysis-latest.json", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        Assert.Equal(50, historyFiles.Length);
+        Assert.Equal("saved-result-54", fixture.Store.LoadLatest()?.Response);
+    }
+
     private static OllamaAnalysisEntry CreateEntry(string response, DateTime timestamp) => new()
     {
         TimestampUtc = timestamp,
@@ -69,8 +117,9 @@ public sealed class OllamaAnalysisStoreTests
         Response = response
     };
 
-    private sealed class AnalysisStoreFixture(string rootPath, OllamaAnalysisStore store) : IAsyncDisposable
+    private sealed class AnalysisStoreFixture(string rootPath, string analysisFolder, OllamaAnalysisStore store) : IAsyncDisposable
     {
+        public string AnalysisFolder { get; } = analysisFolder;
         public OllamaAnalysisStore Store { get; } = store;
 
         public static Task<AnalysisStoreFixture> CreateAsync()
@@ -88,7 +137,7 @@ public sealed class OllamaAnalysisStoreTests
                 configuration,
                 new RuntimeSettingsRepository(configuration),
                 NullLogger<OllamaAnalysisStore>.Instance);
-            return Task.FromResult(new AnalysisStoreFixture(rootPath, store));
+            return Task.FromResult(new AnalysisStoreFixture(rootPath, analysisFolder, store));
         }
 
         public ValueTask DisposeAsync()

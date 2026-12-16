@@ -210,6 +210,7 @@ builder.Services.AddHostedService<PasswordResetEmailOutboxWorker>();
 builder.Services.AddHostedService<OllamaAnalysisWorker>();
 
 var app = builder.Build();
+app.Services.GetRequiredService<OllamaAnalysisStore>().PruneHistory();
 
 if (!app.Environment.IsDevelopment())
 {

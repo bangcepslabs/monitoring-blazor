@@ -8,14 +8,15 @@ public sealed class OllamaAnalysisStore(
     ILogger<OllamaAnalysisStore> logger)
 {
     private const string LatestFileName = "iis-analysis-latest.json";
+    private const int MaximumHistoryFileCount = 50;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-    private readonly SemaphoreSlim _saveLock = new(1, 1);
+    private readonly SemaphoreSlim _storeGate = new(1, 1);
 
     public async Task SaveAsync(OllamaAnalysisEntry entry, CancellationToken ct)
     {
         try
         {
-            await _saveLock.WaitAsync(ct);
+            await _storeGate.WaitAsync(ct);
             try
             {
                 var folder = ResolveFolder();
@@ -34,10 +35,12 @@ public sealed class OllamaAnalysisStore(
                 {
                     await WriteAtomicallyAsync(latestPath, entryToSave, ct);
                 }
+
+                PruneHistoryFiles(folder);
             }
             finally
             {
-                _saveLock.Release();
+                _storeGate.Release();
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -76,10 +79,13 @@ public sealed class OllamaAnalysisStore(
     }
 
     public IReadOnlyList<OllamaAnalysisEntry> LoadRecent(int take = 10)
+        => LoadRecentCore(take);
+
+    private IReadOnlyList<OllamaAnalysisEntry> LoadRecentCore(int take)
     {
         try
         {
-            take = Math.Clamp(take, 1, 50);
+            take = Math.Clamp(take, 1, MaximumHistoryFileCount);
             var folder = ResolveFolder();
             if (!Directory.Exists(folder))
             {
@@ -140,6 +146,77 @@ public sealed class OllamaAnalysisStore(
         {
             logger.LogWarning("Failed to load recent Ollama analysis results ({ErrorType}).", ex.GetType().Name);
             return [];
+        }
+    }
+
+    public void PruneHistory()
+    {
+        _storeGate.Wait();
+        try
+        {
+            PruneHistoryFiles(ResolveFolder());
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning("Ollama analysis history retention failed ({ErrorType}).", exception.GetType().Name);
+        }
+        finally
+        {
+            _storeGate.Release();
+        }
+    }
+
+    private void PruneHistoryFiles(string folder)
+    {
+        try
+        {
+            if (!Directory.Exists(folder))
+            {
+                return;
+            }
+
+            var retainedFiles = GetNewestHistoryFiles(folder, MaximumHistoryFileCount, out var totalFileCount);
+            if (totalFileCount <= MaximumHistoryFileCount)
+            {
+                return;
+            }
+
+            var retainedPaths = retainedFiles
+                .Select(file => file.FullName)
+                .ToHashSet(StringComparer.Ordinal);
+            var deletedCount = 0;
+            var failedCount = 0;
+            foreach (var file in EnumerateHistoryFiles(folder))
+            {
+                if (retainedPaths.Contains(file.FullName))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    file.Delete();
+                    deletedCount++;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    failedCount++;
+                }
+            }
+
+            if (deletedCount > 0)
+            {
+                logger.LogInformation("Pruned {DeletedCount} old Ollama analysis history files.", deletedCount);
+            }
+
+            if (failedCount > 0)
+            {
+                logger.LogWarning("Could not prune {FailedCount} old Ollama analysis history files.", failedCount);
+            }
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning("Ollama analysis history retention failed ({ErrorType}).", exception.GetType().Name);
         }
     }
 

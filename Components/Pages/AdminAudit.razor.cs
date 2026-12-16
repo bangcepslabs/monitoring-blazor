@@ -22,6 +22,7 @@ public partial class AdminAudit : IDisposable
     private int _currentPage = 1;
     private int _totalCount;
     private long _reloadSequence;
+    private string? LoadError { get; set; }
     private const string SearchKey = "adminAudit.searchText";
     private const string ActionKey = "adminAudit.actionFilter";
     private const string StatusKey = "adminAudit.statusFilter";
@@ -97,7 +98,14 @@ public partial class AdminAudit : IDisposable
             return;
         }
 
-        await LoadPreferencesAsync();
+        try
+        {
+            await LoadPreferencesAsync();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning("Admin audit preferences could not be loaded ({ErrorType}).", exception.GetType().Name);
+        }
         _preferencesLoaded = true;
         await ReloadAsync();
         await InvokeAsync(StateHasChanged);
@@ -113,24 +121,40 @@ public partial class AdminAudit : IDisposable
     {
         var reloadSequence = Interlocked.Increment(ref _reloadSequence);
         var requestedPage = resetPage ? 1 : _currentPage;
-        var result = await AuditQuery.GetAuditPageAsync(
-            _searchText,
-            _actionFilter,
-            _statusFilter,
-            _fromDateUtc,
-            _toDateUtc,
-            requestedPage,
-            cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (reloadSequence != Interlocked.Read(ref _reloadSequence))
+        try
         {
-            return;
+            var result = await AuditQuery.GetAuditPageAsync(
+                _searchText,
+                _actionFilter,
+                _statusFilter,
+                _fromDateUtc,
+                _toDateUtc,
+                requestedPage,
+                cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (reloadSequence != Interlocked.Read(ref _reloadSequence))
+            {
+                return;
+            }
+
+            _totalCount = result.TotalCount;
+            _currentPage = result.CurrentPage;
+            _logs.Clear();
+            _logs.AddRange(result.Items);
+            LoadError = null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            if (reloadSequence == Interlocked.Read(ref _reloadSequence))
+            {
+                ShowLoadError(exception);
+            }
         }
 
-        _totalCount = result.TotalCount;
-        _currentPage = result.CurrentPage;
-        _logs.Clear();
-        _logs.AddRange(result.Items);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -158,7 +182,7 @@ public partial class AdminAudit : IDisposable
         }
         catch (Exception exception)
         {
-            Logger.LogWarning("Admin audit filter update failed ({ErrorType}).", exception.GetType().Name);
+            ShowLoadError(exception);
         }
     }
 
@@ -248,6 +272,15 @@ public partial class AdminAudit : IDisposable
     {
         var value = await JS.InvokeAsync<string>("monitorSettings.get", key, null);
         return DateTime.TryParse(value, out var parsed) ? parsed.Date : null;
+    }
+
+    private void ShowLoadError(Exception exception)
+    {
+        Logger.LogWarning("Admin audit query failed ({ErrorType}).", exception.GetType().Name);
+        LoadError = Language.T("조회에 실패했습니다.", "Could not load audit log data.");
+        _logs.Clear();
+        _totalCount = 0;
+        _currentPage = 1;
     }
 
     public void Dispose() => _filterDebouncer.Dispose();

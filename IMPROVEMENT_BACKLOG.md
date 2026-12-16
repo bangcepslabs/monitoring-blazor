@@ -503,3 +503,5 @@
 - 관리자 사용자 선택을 바꾸거나 목록을 새로 고치는 동안 이전 로그인 시도 조회가 늦게 끝나도 현재 선택한 계정 결과만 화면에 반영하도록 취소 토큰과 선택 ID 확인을 연결했습니다. 선택 해제와 컴포넌트 종료도 진행 중 조회를 취소합니다. 전체 Release 테스트 452/452, 솔루션 빌드 경고 0·오류 0, C# 서식 검사 통과.
 - 변경 보고서의 역할·접근 요약에서 `member_display_name`, 사용자 생성·가입 등 분류된 작업 네 가지가 빠져 있던 집계를 `AccessActions` 목록과 일치시켰습니다. 복원 필터도 백업 작업을 복원으로 잘못 포함하던 것을 `settings_restore`만 포함하도록 조정했습니다. 전용 회귀 테스트를 추가했고 전체 Release 테스트 453/453, 솔루션 빌드 경고 0·오류 0, 서식 검사와 `git diff --check`를 통과했습니다.
 - 관리자 변경 보고서는 DB 조회 실패가 초기 로드·새로고침·페이지 이동에서 처리되지 않아 페이지 예외로 이어지고, 필터 실패는 로그만 남겨 빈 결과와 구분되지 않았습니다. 조회 실패를 안전한 안내 배너와 예외 종류 로그로 처리하고 결과가 유효하지 않을 때 오래된 행을 지웁니다. 전체 Release 테스트 453/453, 솔루션 빌드 경고 0·오류 0, C# 서식 검사와 `git diff --check`를 통과했습니다.
+
+- Admin audit log DB query failures now render a safe inline alert, clear stale rows, and keep the page usable when browser-stored filters cannot be read. Release tests/build, format check, and diff check passed.

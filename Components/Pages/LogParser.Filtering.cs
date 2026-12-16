@@ -309,11 +309,19 @@ public partial class LogParser
 
     private void ResetPage() => CurrentPage = 1;
 
-    private void SetFilter(ref string field, string? value)
+    private void SetFilter(
+        ref string field,
+        string? value,
+        int maxLength = IisLogQueryService.MaxFilterTextLength,
+        bool resetPage = true)
     {
-        field = value ?? string.Empty;
+        var normalized = value ?? string.Empty;
+        field = normalized.Length <= maxLength ? normalized : normalized[..maxLength];
         FilterDirty = true;
-        ResetPage();
+        if (resetPage)
+        {
+            ResetPage();
+        }
     }
 
     private static string GetRowClass(ParsedLogRow row)

@@ -194,7 +194,7 @@ public partial class LogParser
     private string ExcludeIpQuery
     {
         get => _excludeIpQuery;
-        set => SetFilter(ref _excludeIpQuery, value);
+        set => SetFilter(ref _excludeIpQuery, value, IisLogQueryService.MaxExcludeIpQueryLength);
     }
     private string _dateFilter = string.Empty;
     private string _timeFilter = string.Empty;
@@ -208,49 +208,49 @@ public partial class LogParser
     private string DateFilter
     {
         get => _dateFilter;
-        set { _dateFilter = value; FilterDirty = true; }
+        set => SetFilter(ref _dateFilter, value, resetPage: false);
     }
 
     private string TimeFilter
     {
         get => _timeFilter;
-        set { _timeFilter = value; FilterDirty = true; }
+        set => SetFilter(ref _timeFilter, value, resetPage: false);
     }
 
     private string IpFilter
     {
         get => _ipFilter;
-        set { _ipFilter = value; FilterDirty = true; }
+        set => SetFilter(ref _ipFilter, value, resetPage: false);
     }
 
     private string MethodFilter
     {
         get => _methodFilter;
-        set { _methodFilter = value; FilterDirty = true; }
+        set => SetFilter(ref _methodFilter, value, resetPage: false);
     }
 
     private string UriFilter
     {
         get => _uriFilter;
-        set { _uriFilter = value; FilterDirty = true; }
+        set => SetFilter(ref _uriFilter, value, resetPage: false);
     }
 
     private string StatusFilter
     {
         get => _statusFilter;
-        set { _statusFilter = value; FilterDirty = true; }
+        set => SetFilter(ref _statusFilter, value, resetPage: false);
     }
 
     private string ReferrerFilter
     {
         get => _referrerFilter;
-        set { _referrerFilter = value; FilterDirty = true; }
+        set => SetFilter(ref _referrerFilter, value, resetPage: false);
     }
 
     private string AgentFilter
     {
         get => _agentFilter;
-        set { _agentFilter = value; FilterDirty = true; }
+        set => SetFilter(ref _agentFilter, value, resetPage: false);
     }
     private bool MultiSort { get; set; } = false;
     private List<LogRowSort> Sorts { get; } = new()

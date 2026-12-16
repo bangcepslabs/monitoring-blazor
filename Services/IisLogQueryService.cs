@@ -28,6 +28,9 @@ public sealed class LogRowSort(string column, bool ascending)
 
 public static class IisLogQueryService
 {
+    public const int MaxFilterTextLength = 200;
+    public const int MaxExcludeIpQueryLength = 8_192;
+
     public static List<ParsedLogRow> FilterAndSort(
         IEnumerable<ParsedLogRow> rows,
         IisLogFilterCriteria criteria,
@@ -35,28 +38,33 @@ public static class IisLogQueryService
     {
         IEnumerable<ParsedLogRow> query = rows;
 
-        if (!string.IsNullOrWhiteSpace(criteria.StatusGroup))
-            query = query.Where(row => !string.IsNullOrWhiteSpace(row.Status) && row.Status.StartsWith(criteria.StatusGroup, StringComparison.Ordinal));
-        if (!string.IsNullOrWhiteSpace(criteria.StatusCode))
-            query = query.Where(row => string.Equals(row.Status, criteria.StatusCode.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(criteria.UrlQuery))
-            query = query.Where(row => row.Uri.Contains(criteria.UrlQuery.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(criteria.MethodQuery))
-            query = query.Where(row => row.Method.Contains(criteria.MethodQuery.Trim(), StringComparison.OrdinalIgnoreCase));
+        var statusGroup = LimitFilterText(criteria.StatusGroup).Trim();
+        if (!string.IsNullOrWhiteSpace(statusGroup))
+            query = query.Where(row => !string.IsNullOrWhiteSpace(row.Status) && row.Status.StartsWith(statusGroup, StringComparison.Ordinal));
+        var statusCode = LimitFilterText(criteria.StatusCode).Trim();
+        if (!string.IsNullOrWhiteSpace(statusCode))
+            query = query.Where(row => string.Equals(row.Status, statusCode, StringComparison.OrdinalIgnoreCase));
+        var urlQuery = LimitFilterText(criteria.UrlQuery).Trim();
+        if (!string.IsNullOrWhiteSpace(urlQuery))
+            query = query.Where(row => row.Uri.Contains(urlQuery, StringComparison.OrdinalIgnoreCase));
+        var methodQuery = LimitFilterText(criteria.MethodQuery).Trim();
+        if (!string.IsNullOrWhiteSpace(methodQuery))
+            query = query.Where(row => row.Method.Contains(methodQuery, StringComparison.OrdinalIgnoreCase));
 
-        if (!string.IsNullOrWhiteSpace(criteria.TextQuery))
+        var textQuery = LimitFilterText(criteria.TextQuery).Trim();
+        if (!string.IsNullOrWhiteSpace(textQuery))
         {
-            var key = criteria.TextQuery.Trim();
             query = query.Where(row =>
-                row.Ip.Contains(key, StringComparison.OrdinalIgnoreCase) ||
-                row.Uri.Contains(key, StringComparison.OrdinalIgnoreCase) ||
-                row.Referrer.Contains(key, StringComparison.OrdinalIgnoreCase) ||
-                row.UserAgent.Contains(key, StringComparison.OrdinalIgnoreCase));
+                row.Ip.Contains(textQuery, StringComparison.OrdinalIgnoreCase) ||
+                row.Uri.Contains(textQuery, StringComparison.OrdinalIgnoreCase) ||
+                row.Referrer.Contains(textQuery, StringComparison.OrdinalIgnoreCase) ||
+                row.UserAgent.Contains(textQuery, StringComparison.OrdinalIgnoreCase));
         }
 
-        if (!string.IsNullOrWhiteSpace(criteria.ExcludeIpQuery))
+        var excludeIpQuery = LimitFilterText(criteria.ExcludeIpQuery, MaxExcludeIpQueryLength);
+        if (!string.IsNullOrWhiteSpace(excludeIpQuery))
         {
-            var excludedIps = ParseIpList(criteria.ExcludeIpQuery);
+            var excludedIps = ParseIpList(excludeIpQuery);
             if (excludedIps.Count > 0)
                 query = query.Where(row => !excludedIps.Contains(row.Ip));
         }
@@ -78,11 +86,17 @@ public static class IisLogQueryService
         string value,
         Func<ParsedLogRow, string> selector)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        var key = LimitFilterText(value).Trim();
+        if (string.IsNullOrWhiteSpace(key))
             return rows;
 
-        var key = value.Trim();
         return rows.Where(row => selector(row).Contains(key, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string LimitFilterText(string? value, int maxLength = MaxFilterTextLength)
+    {
+        var normalized = value ?? string.Empty;
+        return normalized.Length <= maxLength ? normalized : normalized[..maxLength];
     }
 
     private static HashSet<string> ParseIpList(string input) => input

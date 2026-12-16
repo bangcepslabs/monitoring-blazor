@@ -153,11 +153,11 @@
             </div>
             <div class="col-12 col-md-2">
                 <label class="form-label" for="status-code">@Language.T("상태 코드", "Status Code")</label>
-                <input id="status-code" class="form-control" @bind="StatusCode" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="@Language.T("예: 404", "e.g. 404")" />
+                <input id="status-code" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="StatusCode" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="@Language.T("예: 404", "e.g. 404")" />
             </div>
             <div class="col-12 col-md-3">
                 <label class="form-label" for="url-query">@Language.T("URL 포함", "URL Contains")</label>
-                <input id="url-query" class="form-control" @bind="UrlQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="/api/users" />
+                <input id="url-query" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="UrlQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="/api/users" />
             </div>
             <div class="col-12 col-md-2">
                 <label class="form-label" for="http-method">@Language.T("메서드", "Method")</label>
@@ -174,11 +174,11 @@
             </div>
             <div class="col-12 col-md-3">
                 <label class="form-label" for="text-query">@Language.T("IP / 텍스트 검색", "IP / Text Search")</label>
-                <input id="text-query" class="form-control" @bind="TextQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="@Language.T("192.168 또는 검색어", "192.168 or keyword")" />
+                <input id="text-query" class="form-control" maxlength="@IisLogQueryService.MaxFilterTextLength" @bind="TextQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="@Language.T("192.168 또는 검색어", "192.168 or keyword")" />
             </div>
             <div class="col-12 col-md-3">
                 <label class="form-label" for="exclude-ip-query">@Language.T("제외 IP", "Exclude IPs")</label>
-                <input id="exclude-ip-query" class="form-control" @bind="ExcludeIpQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="192.168.0.1, 10.0.0.2" />
+                <input id="exclude-ip-query" class="form-control" maxlength="@IisLogQueryService.MaxExcludeIpQueryLength" @bind="ExcludeIpQuery" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="192.168.0.1, 10.0.0.2" />
             </div>
             <div class="col-12 col-md-3">
                 <span class="form-label">@Language.T("프리셋", "Presets")</span>
@@ -676,14 +676,14 @@
                 <th scope="col" aria-sort="@SortAriaValue(nameof(ParsedLogRow.UserAgent))" class="cell-agent" data-column="agent"><div class="log-header-cell"><button class="btn btn-sm btn-link sort-btn" aria-pressed="@(Sorts.Any(sort => sort.Column == nameof(ParsedLogRow.UserAgent)))" @onclick="() => ToggleSort(nameof(ParsedLogRow.UserAgent))">User-Agent <span class="visually-hidden">@SortDirectionLabel(nameof(ParsedLogRow.UserAgent))</span><span class="sort-icon" aria-hidden="true"><i class="@SortIconClass(nameof(ParsedLogRow.UserAgent))" aria-hidden="true"></i></span></button><span class="column-resizer" data-column="agent" title="@Language.T("User-Agent 열 너비 조절", "Resize User-Agent column")"></span></div></th>
             </tr>
             <tr class="table-filter-row">
-                <td class="cell-compact"><input class="form-control form-control-sm" aria-label="@Language.T("날짜 필터", "Date filter")" @bind="DateFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="yyyy-mm-dd" /></td>
-                <td class="cell-compact"><input class="form-control form-control-sm" aria-label="@Language.T("시간 필터", "Time filter")" @bind="TimeFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="hh:mm" /></td>
-                <td class="cell-ip"><input class="form-control form-control-sm" aria-label="@Language.T("IP 필터", "IP filter")" @bind="IpFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="IP" /></td>
-                <td class="cell-compact"><input class="form-control form-control-sm" aria-label="@Language.T("메서드 필터", "Method filter")" @bind="MethodFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="GET" /></td>
-                <td class="cell-wide"><input class="form-control form-control-sm" aria-label="@Language.T("URI 필터", "URI filter")" @bind="UriFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="/api" /></td>
-                <td class="cell-compact"><input class="form-control form-control-sm" aria-label="@Language.T("상태 코드 필터", "Status code filter")" @bind="StatusFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="200" /></td>
-                <td class="cell-medium"><input class="form-control form-control-sm" aria-label="@Language.T("리퍼러 필터", "Referrer filter")" @bind="ReferrerFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="ref" /></td>
-                <td class="cell-agent"><input class="form-control form-control-sm" aria-label="@Language.T("User-Agent 필터", "User-Agent filter")" @bind="AgentFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="agent" /></td>
+                <td class="cell-compact"><input class="form-control form-control-sm" maxlength="@IisLogQueryService.MaxFilterTextLength" aria-label="@Language.T("날짜 필터", "Date filter")" @bind="DateFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="yyyy-mm-dd" /></td>
+                <td class="cell-compact"><input class="form-control form-control-sm" maxlength="@IisLogQueryService.MaxFilterTextLength" aria-label="@Language.T("시간 필터", "Time filter")" @bind="TimeFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="hh:mm" /></td>
+                <td class="cell-ip"><input class="form-control form-control-sm" maxlength="@IisLogQueryService.MaxFilterTextLength" aria-label="@Language.T("IP 필터", "IP filter")" @bind="IpFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="IP" /></td>
+                <td class="cell-compact"><input class="form-control form-control-sm" maxlength="@IisLogQueryService.MaxFilterTextLength" aria-label="@Language.T("메서드 필터", "Method filter")" @bind="MethodFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="GET" /></td>
+                <td class="cell-wide"><input class="form-control form-control-sm" maxlength="@IisLogQueryService.MaxFilterTextLength" aria-label="@Language.T("URI 필터", "URI filter")" @bind="UriFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="/api" /></td>
+                <td class="cell-compact"><input class="form-control form-control-sm" maxlength="@IisLogQueryService.MaxFilterTextLength" aria-label="@Language.T("상태 코드 필터", "Status code filter")" @bind="StatusFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="200" /></td>
+                <td class="cell-medium"><input class="form-control form-control-sm" maxlength="@IisLogQueryService.MaxFilterTextLength" aria-label="@Language.T("리퍼러 필터", "Referrer filter")" @bind="ReferrerFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="ref" /></td>
+                <td class="cell-agent"><input class="form-control form-control-sm" maxlength="@IisLogQueryService.MaxFilterTextLength" aria-label="@Language.T("User-Agent 필터", "User-Agent filter")" @bind="AgentFilter" @bind:event="oninput" @bind:after="QueueWorkspaceFilterSearch" placeholder="agent" /></td>
             </tr>
             </thead>
             <tbody @key="CurrentPage">

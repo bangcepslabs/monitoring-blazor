@@ -55,7 +55,7 @@ public partial class AlertHistory : IDisposable
         get => _hostFilter;
         set
         {
-            _hostFilter = value.Trim();
+            _hostFilter = LimitSearchText(value?.Trim());
             _currentPage = 1;
             QueueFilterUpdate();
         }
@@ -266,7 +266,7 @@ public partial class AlertHistory : IDisposable
     private async Task LoadPreferencesAsync()
     {
         _searchText = LimitSearchText(await JS.InvokeAsync<string>("monitorSettings.get", SearchKey, _searchText));
-        _hostFilter = await JS.InvokeAsync<string>("monitorSettings.get", HostKey, _hostFilter) ?? string.Empty;
+        _hostFilter = LimitSearchText((await JS.InvokeAsync<string>("monitorSettings.get", HostKey, _hostFilter))?.Trim());
         _typeFilter = await JS.InvokeAsync<string>("monitorSettings.get", TypeKey, _typeFilter) ?? string.Empty;
         _statusFilter = await JS.InvokeAsync<string>("monitorSettings.get", StatusKey, _statusFilter) ?? string.Empty;
         _fromDate = await LoadDateAsync(FromDateKey);

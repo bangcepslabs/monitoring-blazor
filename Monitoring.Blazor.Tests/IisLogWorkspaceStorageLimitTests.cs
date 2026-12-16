@@ -136,4 +136,53 @@ public sealed class IisLogWorkspaceStorageLimitTests
             if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task CreateAsync_AccountsForLegacyWorkspaceFilesLargerThanTheirReservation()
+    {
+        const long megabyte = 1024 * 1024;
+        var directory = Path.Combine(Path.GetTempPath(), $"iis-quota-legacy-workspace-test-{Guid.NewGuid():N}");
+        var workspaceDirectory = Path.Combine(directory, "iis-log-workspaces");
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Monitoring:DataDirectory"] = directory,
+                ["Monitoring:LogWorkspace:MaxTotalBytes"] = (2_500L * 1024).ToString()
+            })
+            .Build();
+        var store = new IisLogWorkspaceStore(configuration);
+        Directory.CreateDirectory(workspaceDirectory);
+        var legacyPath = Path.Combine(workspaceDirectory, $"{Guid.NewGuid():N}.sqlite");
+
+        try
+        {
+            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = legacyPath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                Pooling = false
+            }.ToString()))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = "CREATE TABLE WorkspaceMetadata (ReservedBytes INTEGER NOT NULL); INSERT INTO WorkspaceMetadata VALUES ($reserved); CREATE TABLE LegacyPayload (Value TEXT NOT NULL); INSERT INTO LegacyPayload VALUES ($payload);";
+                command.Parameters.AddWithValue("$reserved", megabyte);
+                command.Parameters.AddWithValue("$payload", new string('x', 2 * (int)megabyte));
+                await command.ExecuteNonQueryAsync();
+            }
+
+            Assert.True(new FileInfo(legacyPath).Length > 2 * megabyte);
+            var exception = await Record.ExceptionAsync(async () =>
+            {
+                await using var writer = await store.CreateAsync(0, DateTime.UtcNow, CancellationToken.None, "member-1");
+            });
+
+            Assert.IsType<IOException>(exception);
+            Assert.Single(Directory.EnumerateFiles(workspaceDirectory, "*.sqlite"));
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
 }

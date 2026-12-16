@@ -41,6 +41,7 @@ internal sealed class IisLogWorkspaceCapacityPolicy(string root, long maxTotalBy
 
     private static long GetReservedBytes(string path)
     {
+        var physicalBytes = GetFileSize(path) + GetFileSize(path + "-wal") + GetFileSize(path + "-shm");
         try
         {
             using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -52,11 +53,12 @@ internal sealed class IisLogWorkspaceCapacityPolicy(string root, long maxTotalBy
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = "SELECT ReservedBytes FROM WorkspaceMetadata LIMIT 1;";
-            return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+            var reservedBytes = Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+            return Math.Max(reservedBytes, physicalBytes);
         }
         catch (SqliteException)
         {
-            return GetFileSize(path) + GetFileSize(path + "-wal") + GetFileSize(path + "-shm");
+            return physicalBytes;
         }
     }
 

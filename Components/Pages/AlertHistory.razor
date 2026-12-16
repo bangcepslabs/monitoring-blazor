@@ -64,7 +64,7 @@
         <div class="card-body">
             <div class="row g-2 mb-3">
                 <div class="col-12 col-md-3">
-                    <input class="form-control" aria-label="@Language.T("호스트 / 지표 / 메시지 검색", "Search host / metric / message")" placeholder="@Language.T("호스트 / 지표 / 메시지 검색", "Search host / metric / message")" @bind="SearchText" @bind:event="oninput" />
+                    <input class="form-control" maxlength="200" aria-label="@Language.T("호스트 / 지표 / 메시지 검색", "Search host / metric / message")" placeholder="@Language.T("호스트 / 지표 / 메시지 검색", "Search host / metric / message")" @bind="SearchText" @bind:event="oninput" />
                 </div>
                 <div class="col-6 col-md-2">
                     <input type="search" class="form-control" aria-label="@Language.T("호스트 필터", "Host filter")" placeholder="@Language.T("호스트 이름", "Host name")" @bind="HostFilter" @bind:event="oninput" />

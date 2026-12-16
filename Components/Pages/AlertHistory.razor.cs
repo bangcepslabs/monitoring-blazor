@@ -24,6 +24,7 @@ public partial class AlertHistory : IDisposable
     private int _recoveryCount;
     private int _anomalyCount;
     private HashSet<long> SelectedAlertIds { get; } = [];
+    private const int MaxSearchLength = 200;
     private int TotalAlertCount => _totalAlertCount;
     private int ThresholdCount => _thresholdCount;
     private int RecoveryCount => _recoveryCount;
@@ -43,7 +44,7 @@ public partial class AlertHistory : IDisposable
         get => _searchText;
         set
         {
-            _searchText = value;
+            _searchText = LimitSearchText(value);
             _currentPage = 1;
             QueueFilterUpdate();
         }
@@ -264,7 +265,7 @@ public partial class AlertHistory : IDisposable
 
     private async Task LoadPreferencesAsync()
     {
-        _searchText = await JS.InvokeAsync<string>("monitorSettings.get", SearchKey, _searchText) ?? string.Empty;
+        _searchText = LimitSearchText(await JS.InvokeAsync<string>("monitorSettings.get", SearchKey, _searchText));
         _hostFilter = await JS.InvokeAsync<string>("monitorSettings.get", HostKey, _hostFilter) ?? string.Empty;
         _typeFilter = await JS.InvokeAsync<string>("monitorSettings.get", TypeKey, _typeFilter) ?? string.Empty;
         _statusFilter = await JS.InvokeAsync<string>("monitorSettings.get", StatusKey, _statusFilter) ?? string.Empty;
@@ -300,6 +301,12 @@ public partial class AlertHistory : IDisposable
     {
         var value = await JS.InvokeAsync<string>("monitorSettings.get", key, null);
         return DateTime.TryParse(value, out var parsed) ? parsed.Date : null;
+    }
+
+    private static string LimitSearchText(string? value)
+    {
+        var searchText = value ?? string.Empty;
+        return searchText.Length <= MaxSearchLength ? searchText : searchText[..MaxSearchLength];
     }
 
     private static string GetAlertTypeBadge(AlertType type) => type switch

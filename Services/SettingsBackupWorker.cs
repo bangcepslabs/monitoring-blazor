@@ -6,16 +6,14 @@ public sealed class SettingsBackupWorker(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await CreateBackupIfNeededAsync(stoppingToken);
-
-        using var timer = new PeriodicTimer(TimeSpan.FromHours(24));
-        while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))
+        while (!stoppingToken.IsCancellationRequested)
         {
-            await CreateBackupIfNeededAsync(stoppingToken);
+            var succeeded = await CreateBackupIfNeededAsync(stoppingToken);
+            await Task.Delay(SettingsBackupRetrySchedule.GetDelay(succeeded), stoppingToken);
         }
     }
 
-    private async Task CreateBackupIfNeededAsync(CancellationToken ct)
+    private async Task<bool> CreateBackupIfNeededAsync(CancellationToken ct)
     {
         try
         {
@@ -23,28 +21,33 @@ public sealed class SettingsBackupWorker(
             if (latest is not null && latest.CreatedUtc >= DateTime.UtcNow.AddHours(-20))
             {
                 archiveService.CleanupOldArchives();
-                return;
+                return true;
             }
 
             var created = await archiveService.CreateArchiveAsync(ct);
-            if (created is not null)
+            if (created is null)
             {
-                logger.LogInformation("Created automatic settings backup {FileName}", created.FileName);
+                return false;
             }
+
+            logger.LogInformation("Created automatic settings backup {FileName}", created.FileName);
 
             var removed = archiveService.CleanupOldArchives();
             if (removed > 0)
             {
                 logger.LogInformation("Removed {Count} old backup archive(s).", removed);
             }
+
+            return true;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            return;
+            throw;
         }
         catch (Exception ex)
         {
             logger.LogWarning("Failed to create automatic settings backup ({ErrorType}).", ex.GetType().Name);
+            return false;
         }
     }
 }

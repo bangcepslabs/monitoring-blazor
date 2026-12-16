@@ -26,6 +26,20 @@ public sealed class ForwardedHeadersSetupTests
     }
 
     [Fact]
+    public async Task Configure_AcceptsForwardedHeadersFromIpv4MappedConfiguredProxy()
+    {
+        var pipeline = CreatePipeline("10.20.30.40");
+        var context = CreateContext("::ffff:10.20.30.40");
+        context.Request.Headers["X-Forwarded-For"] = "203.0.113.25";
+        context.Request.Headers["X-Forwarded-Proto"] = "https";
+
+        await pipeline(context);
+
+        Assert.Equal("https", context.Request.Scheme);
+        Assert.Equal(IPAddress.Parse("203.0.113.25"), context.Connection.RemoteIpAddress);
+    }
+
+    [Fact]
     public async Task Configure_IgnoresForwardedHeadersFromUntrustedPeer()
     {
         var pipeline = CreatePipeline("10.20.30.40");

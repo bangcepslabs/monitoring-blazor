@@ -1,4 +1,5 @@
 using Microsoft.JSInterop;
+using Microsoft.AspNetCore.Components.Web;
 
 namespace Monitoring.Blazor.Components.Pages;
 
@@ -51,5 +52,16 @@ public partial class Home
     private void CloseManageMenu()
     {
         ShowManageMenu = false;
+    }
+
+    private void HandleManageMenuKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key != "Escape" || !ShowManageMenu)
+        {
+            return;
+        }
+
+        ShowManageMenu = false;
+        _restoreManageMenuFocus = true;
     }
 }

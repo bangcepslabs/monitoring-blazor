@@ -64,8 +64,8 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             <span class="status-dot @(AutoRefresh ? "status-online" : "status-offline")" aria-hidden="true"></span>@Language.T("자동 새로고침", "Auto Refresh"): @(AutoRefresh ? Language.T("켜짐", "On") : Language.T("꺼짐", "Off"))
         </button>
         <button class="btn btn-outline-primary" @onclick="ManualRefreshAsync"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>@Language.T("지금 새로고침", "Refresh Now")</button>
-        <div class="dashboard-menu">
-            <button type="button" class="btn btn-outline-secondary" aria-expanded="@ShowManageMenu" aria-controls="dashboard-manage-menu" @onclick="ToggleManageMenu">@Language.T("관리", "Manage") <i class="bi bi-chevron-down ms-1" aria-hidden="true"></i></button>
+        <div class="dashboard-menu" @onkeydown="HandleManageMenuKeyDown">
+            <button @ref="_manageMenuToggle" type="button" class="btn btn-outline-secondary" aria-expanded="@ShowManageMenu" aria-controls="dashboard-manage-menu" @onclick="ToggleManageMenu">@Language.T("관리", "Manage") <i class="bi bi-chevron-down ms-1" aria-hidden="true"></i></button>
             <div class="dashboard-menu-backdrop" hidden="@(!ShowManageMenu)" @onclick="CloseManageMenu"></div>
             <div class="dashboard-menu-popover" id="dashboard-manage-menu" role="group" aria-label="@Language.T("관리 메뉴", "Manage menu")" hidden="@(!ShowManageMenu)" @onclick:stopPropagation="true">
                 <AuthorizeView Roles="Admin">

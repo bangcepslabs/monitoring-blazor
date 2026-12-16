@@ -1,4 +1,6 @@
 using Microsoft.JSInterop;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components;
 
 namespace Monitoring.Blazor.Components.Pages;
 
@@ -28,6 +30,12 @@ public partial class Home
 
         await JS.InvokeVoidAsync("accessibleDialog.sync", _alertDialog, ShowAlertPanel);
         await JS.InvokeVoidAsync("accessibleDialog.sync", _sqlAccessDialog, ShowSqlAccessPanel);
+
+        if (_restoreManageMenuFocus)
+        {
+            _restoreManageMenuFocus = false;
+            await _manageMenuToggle.FocusAsync();
+        }
 
         if (!_settingsLoaded)
         {

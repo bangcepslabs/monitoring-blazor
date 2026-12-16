@@ -31,6 +31,8 @@ public partial class Home
     private ElementReference _sqlAccessDialog;
     private DotNetObjectReference<Home>? _sqlDialogRef;
     private bool ShowManageMenu { get; set; } = false;
+    private ElementReference _manageMenuToggle;
+    private bool _restoreManageMenuFocus;
     private bool IsLoadingSlowQueries { get; set; }
     private bool IsLoadingBlockingQueries { get; set; }
     private bool IsLoadingTopIoQueries { get; set; }

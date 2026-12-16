@@ -20,7 +20,11 @@ test('alert rules panel uses a persistent native dialog controlled by its trigge
 });
 
 test('manage actions use a persistent disclosure group with a live control target', () => {
-  assert.match(markup, /aria-expanded="@ShowManageMenu" aria-controls="dashboard-manage-menu"/);
+  assert.match(markup, /@ref="_manageMenuToggle" type="button" class="btn btn-outline-secondary" aria-expanded="@ShowManageMenu" aria-controls="dashboard-manage-menu"/);
+  assert.match(markup, /<div class="dashboard-menu" @onkeydown="HandleManageMenuKeyDown">/);
   assert.match(markup, /<div class="dashboard-menu-popover" id="dashboard-manage-menu" role="group"[^>]*hidden="@\(!ShowManageMenu\)"/);
   assert.doesNotMatch(markup, /role="menu"/);
+  assert.match(codeBehind, /args\.Key != "Escape" \|\| !ShowManageMenu/);
+  assert.match(codeBehind, /_restoreManageMenuFocus = true/);
+  assert.match(codeBehind, /if \(_restoreManageMenuFocus\)[\s\S]*?_manageMenuToggle\.FocusAsync\(\)/);
 });

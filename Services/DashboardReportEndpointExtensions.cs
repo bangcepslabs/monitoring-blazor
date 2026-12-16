@@ -1,24 +1,29 @@
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace Monitoring.Blazor.Services;
 
 public static class DashboardReportEndpointExtensions
 {
+    private static readonly JsonSerializerOptions ReportJsonOptions = new() { WriteIndented = true };
+
     public static WebApplication MapDashboardReportEndpoints(this WebApplication app)
     {
         app.MapGet("/api/reports/dashboard", async (
             MonitorStateService state,
             ServerCatalogRepository serverCatalogRepository,
             IDbContextFactory<MonitoringDbContext> dbFactory,
+            HttpContext context,
             CancellationToken ct) =>
         {
+            var generatedUtc = DateTime.UtcNow;
             var hosts = state.GetSnapshot(TimeSpan.FromSeconds(15));
             var catalog = serverCatalogRepository.LoadAll();
             await using var db = await dbFactory.CreateDbContextAsync(ct);
 
             var report = new DashboardReportDto
             {
-                GeneratedUtc = DateTime.UtcNow,
+                GeneratedUtc = generatedUtc,
                 HostCount = hosts.Count,
                 OnlineCount = hosts.Count(x => x.IsOnline),
                 CriticalCount = hosts.Count(x => x.Info.Dynamic.CpuInfo.Usage >= 85 || x.Info.Dynamic.MemoryInfo.Usage >= 90 || x.Info.Dynamic.DiskInfo.Percent >= 95),
@@ -57,8 +62,7 @@ public static class DashboardReportEndpointExtensions
                 }).ToListAsync(ct)
             };
 
-            var json = System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-            return Results.File(System.Text.Encoding.UTF8.GetBytes(json), "application/json", $"dashboard-report-{DateTime.UtcNow:yyyyMMdd-HHmmss}.json");
+            return CreateReportFileResult(report, generatedUtc, context.Response);
         });
 
         app.MapGet("/api/sql/slow-queries", async (string hostname, SlowQueryService service, CancellationToken ct) =>
@@ -109,6 +113,16 @@ public static class DashboardReportEndpointExtensions
             return Results.Ok(result.Rows);
         });
         return app;
+    }
+
+    internal static IResult CreateReportFileResult(
+        DashboardReportDto report,
+        DateTime generatedUtc,
+        HttpResponse response)
+    {
+        response.Headers.ContentDisposition =
+            $"attachment; filename=\"dashboard-report-{generatedUtc:yyyyMMdd-HHmmss}.json\"";
+        return Results.Json(report, ReportJsonOptions, "application/json");
     }
 
     internal sealed class DashboardReportDto

@@ -76,9 +76,29 @@ public sealed class SecurityHeadersMiddlewareTests
         Assert.Contains("default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'", contentSecurityPolicy);
         Assert.Contains($"script-src 'self' 'nonce-{nonce}'", contentSecurityPolicy);
         Assert.Contains("style-src 'self' 'unsafe-inline'", contentSecurityPolicy);
-        Assert.EndsWith("connect-src 'self' ws: wss:", contentSecurityPolicy);
+        Assert.EndsWith("connect-src 'self'", contentSecurityPolicy);
         Assert.Equal(
             "camera=(), microphone=(), geolocation=()",
             context.Response.Headers["Permissions-Policy"]);
+    }
+
+    [Theory]
+    [InlineData("http", "localhost", 5081, "ws://localhost:5081")]
+    [InlineData("https", "monitor.example.com", 8443, "wss://monitor.example.com:8443")]
+    public async Task InvokeAsync_AllowsOnlyTheRequestHostForWebSocketConnections(
+        string scheme,
+        string host,
+        int port,
+        string expectedWebSocketSource)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Scheme = scheme;
+        context.Request.Host = new HostString(host, port);
+        var middleware = new SecurityHeadersMiddleware(_ => Task.CompletedTask);
+
+        await middleware.InvokeAsync(context);
+
+        var contentSecurityPolicy = context.Response.Headers["Content-Security-Policy"].ToString();
+        Assert.Equal($"connect-src 'self' {expectedWebSocketSource}", contentSecurityPolicy.Split("; ").Last());
     }
 }

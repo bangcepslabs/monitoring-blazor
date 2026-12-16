@@ -347,7 +347,7 @@ ORDER BY qs.total_logical_reads DESC;";
             "Failed to fetch {QueryType} ({ErrorType}, SQL error {SqlErrorNumber}).",
             queryType,
             exception.GetType().Name,
-            exception is SqlException sqlException ? sqlException.Number : null);
+            SqlErrorDiagnostics.FindErrorNumber(exception));
     }
 }
 

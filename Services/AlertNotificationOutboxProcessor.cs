@@ -149,7 +149,10 @@ public sealed class AlertNotificationOutboxWorker(
             }
             catch (Exception ex)
             {
-                logger.LogError("Alert notification outbox processing failed ({ErrorType}); it will retry on the next poll.", ex.GetType().Name);
+                logger.LogError(
+                    "Alert notification outbox processing failed ({ErrorType}, SQL error {SqlErrorNumber}); it will retry on the next poll.",
+                    ex.GetType().Name,
+                    SqlErrorDiagnostics.FindErrorNumber(ex));
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }

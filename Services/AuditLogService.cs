@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using System.Text;
-using Microsoft.Data.SqlClient;
 using Monitoring.Blazor.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -68,7 +67,7 @@ public sealed class AuditLogService(
                 "Failed to write audit log for {Action} ({ErrorType}, SQL error {SqlErrorNumber}).",
                 action,
                 ex.GetType().Name,
-                FindSqlErrorNumber(ex));
+                SqlErrorDiagnostics.FindErrorNumber(ex));
         }
     }
 
@@ -97,19 +96,6 @@ public sealed class AuditLogService(
 
     private static string DescribeSecret(string? value) =>
         string.IsNullOrWhiteSpace(value) ? "not configured" : "configured";
-
-    private static int? FindSqlErrorNumber(Exception exception)
-    {
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is SqlException sqlException)
-            {
-                return sqlException.Number;
-            }
-        }
-
-        return null;
-    }
 
     private static string FormatValue(string? value) => TextLengthPolicy.Limit(value, MaxDetailsLength) ?? "-";
 

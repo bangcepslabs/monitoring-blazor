@@ -305,8 +305,9 @@ public sealed class PasswordResetEmailOutboxWorker(
             catch (Exception exception)
             {
                 logger.LogError(
-                    "Password reset email outbox processing failed ({ErrorType}); it will retry on the next poll.",
-                    exception.GetType().Name);
+                    "Password reset email outbox processing failed ({ErrorType}, SQL error {SqlErrorNumber}); it will retry on the next poll.",
+                    exception.GetType().Name,
+                    SqlErrorDiagnostics.FindErrorNumber(exception));
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }

@@ -22,6 +22,22 @@ namespace Monitoring.Blazor.SqlServer.Tests;
 public sealed class MonitoringSqlServerIntegrationTests
 {
     [Fact]
+    public async Task SqlErrorDiagnostics_ExtractsNumberFromNestedSqlException()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        await using var connection = new SqlConnection(masterConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT * FROM [dbo].[OpsEyeDiagnosticsMissingTable];";
+
+        var sqlException = await Assert.ThrowsAsync<SqlException>(() => command.ExecuteReaderAsync());
+        var wrappedException = new InvalidOperationException("Database operation failed.", sqlException);
+
+        Assert.Equal(208, SqlErrorDiagnostics.FindErrorNumber(sqlException));
+        Assert.Equal(208, SqlErrorDiagnostics.FindErrorNumber(wrappedException));
+    }
+
+    [Fact]
     public async Task SchemaMigration_CreatesEveryEfMappedTableAndColumn()
     {
         var masterConnectionString = GetIsolatedMasterConnectionString();

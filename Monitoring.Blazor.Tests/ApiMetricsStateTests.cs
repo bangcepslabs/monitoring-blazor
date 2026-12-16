@@ -1,5 +1,6 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Monitoring.Blazor.Services;
@@ -141,5 +142,76 @@ public sealed class ApiMetricsStateTests
         Assert.Equal(2, bucket.Requests);
         Assert.Equal(1, bucket.Errors);
         Assert.Equal(40, bucket.TotalMs);
+    }
+
+    [Fact]
+    public async Task PersistenceFailure_RestoresMetricsForTheNextAttempt()
+    {
+        using var factory = new FailOnceDbContextFactory();
+        var metrics = new ApiMetricsState();
+        var worker = new ApiMetricsPersistenceWorker(
+            metrics,
+            factory,
+            new MonitoringHealthState(),
+            new DatabaseInitializationHealthState(),
+            NullLogger<ApiMetricsPersistenceWorker>.Instance);
+        var persist = typeof(ApiMetricsPersistenceWorker).GetMethod(
+            "PersistAsync",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(persist);
+
+        metrics.Record("/api/monitor/all", 503, 37);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => (Task)persist!.Invoke(worker, [CancellationToken.None])!);
+
+        var restored = Assert.Single(metrics.GetSnapshot());
+        Assert.Equal(1, restored.Requests);
+        Assert.Equal(1, restored.Errors);
+        Assert.Equal(37, restored.AverageMs);
+
+        await ((Task)persist.Invoke(worker, [CancellationToken.None])!);
+
+        await using var verificationDb = await factory.CreateDbContextAsync();
+        var bucket = await verificationDb.ApiMetricBuckets.SingleAsync();
+        Assert.Equal(1, bucket.Requests);
+        Assert.Equal(1, bucket.Errors);
+        Assert.Equal(37, bucket.TotalMs);
+        Assert.Empty(metrics.GetSnapshot());
+    }
+
+    private sealed class FailOnceDbContextFactory : IDbContextFactory<MonitoringDbContext>, IDisposable
+    {
+        private readonly SqliteConnection _connection = new("Data Source=:memory:");
+        private readonly DbContextOptions<MonitoringDbContext> _options;
+        private int _failNextContextCreation = 1;
+
+        public FailOnceDbContextFactory()
+        {
+            _connection.Open();
+            _options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlite(_connection)
+                .Options;
+            using var db = new MonitoringDbContext(_options);
+            db.Database.EnsureCreated();
+        }
+
+        public MonitoringDbContext CreateDbContext()
+        {
+            if (Interlocked.Exchange(ref _failNextContextCreation, 0) == 1)
+            {
+                throw new InvalidOperationException("Synthetic database unavailability.");
+            }
+
+            return new MonitoringDbContext(_options);
+        }
+
+        public Task<MonitoringDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(CreateDbContext());
+        }
+
+        public void Dispose() => _connection.Dispose();
     }
 }

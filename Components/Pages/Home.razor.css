@@ -652,15 +652,15 @@
 }
 
 .sql-host-list .list-group-item.active .sql-status-online {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.45);
+  background: transparent;
+  color: var(--text-inverse);
+  border-color: color-mix(in srgb, var(--text-inverse) 45%, transparent);
 }
 
 .sql-host-list .list-group-item.active .sql-status-offline {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.45);
+  background: transparent;
+  color: var(--text-inverse);
+  border-color: color-mix(in srgb, var(--text-inverse) 45%, transparent);
 }
 
 .host-state {
@@ -708,10 +708,8 @@
 }
 
 .dashboard-host-button.btn-primary .host-state-online,
-.dashboard-host-button.btn-primary .host-state-offline,
-.dashboard-host-button:focus-visible .host-state-online,
-.dashboard-host-button:focus-visible .host-state-offline {
-  background: rgba(255, 255, 255, 0.2) !important;
+.dashboard-host-button.btn-primary .host-state-offline {
+  background: transparent !important;
   color: #ffffff !important;
   border-color: rgba(255, 255, 255, 0.45) !important;
 }

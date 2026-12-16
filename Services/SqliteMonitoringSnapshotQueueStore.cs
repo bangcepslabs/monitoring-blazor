@@ -133,16 +133,16 @@ internal sealed class SqliteMonitoringSnapshotQueueStore(string databasePath) : 
         {
             await using var connection = await OpenConnectionAsync(cancellationToken);
             await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-            var records = new List<(long Sequence, string Payload)>(maxCount);
+            var records = new List<(long Sequence, string PersistenceId, string Payload)>(maxCount);
             await using (var command = connection.CreateCommand())
             {
                 command.Transaction = transaction;
-                command.CommandText = "SELECT Sequence, Payload FROM MonitoringSnapshotQueue WHERE IsClaimed = 0 ORDER BY Sequence LIMIT $limit;";
+                command.CommandText = "SELECT Sequence, PersistenceId, Payload FROM MonitoringSnapshotQueue WHERE IsClaimed = 0 ORDER BY Sequence LIMIT $limit;";
                 command.Parameters.AddWithValue("$limit", maxCount);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
-                    records.Add((reader.GetInt64(0), reader.GetString(1)));
+                    records.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
                 }
             }
 
@@ -171,8 +171,25 @@ internal sealed class SqliteMonitoringSnapshotQueueStore(string databasePath) : 
             var items = new MonitoringSnapshotQueueItem[records.Count];
             for (var index = 0; index < records.Count; index++)
             {
-                items[index] = System.Text.Json.JsonSerializer.Deserialize<MonitoringSnapshotQueueItem>(records[index].Payload)
-                    ?? throw new System.Text.Json.JsonException("A queued monitoring snapshot payload cannot be null.");
+                var item = System.Text.Json.JsonSerializer.Deserialize<MonitoringSnapshotQueueItem>(records[index].Payload);
+                if (item is null ||
+                    item.PersistenceId == Guid.Empty ||
+                    !Guid.TryParse(records[index].PersistenceId, out var rowPersistenceId) ||
+                    item.PersistenceId != rowPersistenceId ||
+                    item.Info is null ||
+                    string.IsNullOrWhiteSpace(item.Info.Hostname) ||
+                    item.Info.Ip is null ||
+                    item.Info.Os is null ||
+                    item.Info.Dynamic is null ||
+                    item.Info.Dynamic.CpuInfo is null ||
+                    item.Info.Dynamic.MemoryInfo is null ||
+                    item.Info.Dynamic.DiskInfo is null ||
+                    item.Info.Dynamic.NetworkInfo is null)
+                {
+                    throw new System.Text.Json.JsonException("A queued monitoring snapshot payload has an invalid shape.");
+                }
+
+                items[index] = item;
             }
 
             await transaction.CommitAsync(cancellationToken);

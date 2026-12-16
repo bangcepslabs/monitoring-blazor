@@ -191,22 +191,52 @@ public sealed class MonitoringSnapshotQueueTests
             await store.InitializeAsync(CancellationToken.None);
             var item = CreateItem("recoverable");
             await store.EnqueueAsync(item, 10, CancellationToken.None);
+            var invalidInfo = new MonitoringInfo { Hostname = item.Info.Hostname };
+            invalidInfo.Dynamic.CpuInfo = null!;
+            var invalidPayloads = new[]
+            {
+                "null",
+                System.Text.Json.JsonSerializer.Serialize(new MonitoringSnapshotQueueItem(null!, item.CollectedUtc, item.PersistenceId)),
+                System.Text.Json.JsonSerializer.Serialize(item with { Info = invalidInfo }),
+                System.Text.Json.JsonSerializer.Serialize(item with { PersistenceId = Guid.NewGuid() })
+            };
 
-            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            foreach (var payload in invalidPayloads)
             {
-                DataSource = databasePath,
-                Pooling = false
-            }.ToString()))
-            {
-                await connection.OpenAsync();
-                await using var corrupt = connection.CreateCommand();
-                corrupt.CommandText = "UPDATE MonitoringSnapshotQueue SET Payload = 'null' WHERE PersistenceId = $id;";
-                corrupt.Parameters.AddWithValue("$id", item.PersistenceId.ToString("D"));
-                await corrupt.ExecuteNonQueryAsync();
+                await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                {
+                    DataSource = databasePath,
+                    Pooling = false
+                }.ToString()))
+                {
+                    await connection.OpenAsync();
+                    await using var corrupt = connection.CreateCommand();
+                    corrupt.CommandText = "UPDATE MonitoringSnapshotQueue SET Payload = $payload WHERE PersistenceId = $id;";
+                    corrupt.Parameters.AddWithValue("$id", item.PersistenceId.ToString("D"));
+                    corrupt.Parameters.AddWithValue("$payload", payload);
+                    await corrupt.ExecuteNonQueryAsync();
+                }
+
+                var exception = await Record.ExceptionAsync(() => store.ReadBatchAsync(10, CancellationToken.None));
+                Assert.IsType<System.Text.Json.JsonException>(exception);
+
+                await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                {
+                    DataSource = databasePath,
+                    Pooling = false
+                }.ToString()))
+                {
+                    await connection.OpenAsync();
+                    await using var verify = connection.CreateCommand();
+                    verify.CommandText = "SELECT IsClaimed FROM MonitoringSnapshotQueue WHERE PersistenceId = $id;";
+                    verify.Parameters.AddWithValue("$id", item.PersistenceId.ToString("D"));
+                    Assert.Equal(0L, (long)(await verify.ExecuteScalarAsync())!);
+
+                    await using var pending = connection.CreateCommand();
+                    pending.CommandText = "SELECT PendingCount FROM MonitoringSnapshotQueueMetadata WHERE Id = 1;";
+                    Assert.Equal(1L, (long)(await pending.ExecuteScalarAsync())!);
+                }
             }
-
-            var exception = await Record.ExceptionAsync(() => store.ReadBatchAsync(10, CancellationToken.None));
-            Assert.IsType<System.Text.Json.JsonException>(exception);
 
             await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
             {
@@ -216,14 +246,10 @@ public sealed class MonitoringSnapshotQueueTests
             {
                 await connection.OpenAsync();
                 await using var repair = connection.CreateCommand();
-                repair.CommandText = "UPDATE MonitoringSnapshotQueue SET Payload = $payload WHERE PersistenceId = $id; SELECT IsClaimed FROM MonitoringSnapshotQueue WHERE PersistenceId = $id;";
+                repair.CommandText = "UPDATE MonitoringSnapshotQueue SET Payload = $payload WHERE PersistenceId = $id;";
                 repair.Parameters.AddWithValue("$id", item.PersistenceId.ToString("D"));
                 repair.Parameters.AddWithValue("$payload", System.Text.Json.JsonSerializer.Serialize(item));
-                Assert.Equal(0L, (long)(await repair.ExecuteScalarAsync())!);
-
-                await using var pending = connection.CreateCommand();
-                pending.CommandText = "SELECT PendingCount FROM MonitoringSnapshotQueueMetadata WHERE Id = 1;";
-                Assert.Equal(1L, (long)(await pending.ExecuteScalarAsync())!);
+                await repair.ExecuteNonQueryAsync();
             }
 
             Assert.Equal(item.PersistenceId, Assert.Single(await store.ReadBatchAsync(10, CancellationToken.None)).PersistenceId);

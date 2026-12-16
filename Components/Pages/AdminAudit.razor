@@ -2,9 +2,8 @@
 @attribute [Authorize(Roles = "Admin")]
 @using Monitoring.Blazor.Models
 @using Monitoring.Blazor.Services
-@using Microsoft.EntityFrameworkCore
 @using System.Globalization
-@inject IDbContextFactory<MonitoringDbContext> DbFactory
+@inject MemberAuditLogQueryService AuditQuery
 @inject IJSRuntime JS
 @inject ILogger<AdminAudit> Logger
 

@@ -1,9 +1,8 @@
 @page "/admin/change-report"
 @attribute [Authorize(Roles = "Admin")]
-@using Microsoft.EntityFrameworkCore
 @using Monitoring.Blazor.Models
 @using Monitoring.Blazor.Services
-@inject IDbContextFactory<MonitoringDbContext> DbFactory
+@inject MemberAuditLogQueryService AuditQuery
 @inject ILogger<AdminChangeReport> Logger
 
 <PageTitle>OpsEye | @Language.T("변경 보고서", "Change Report")</PageTitle>

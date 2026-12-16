@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Monitoring.Blazor.Models;
 using Monitoring.Blazor.Services;
 
@@ -6,40 +5,6 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class AdminChangeReport : IDisposable
 {
-    private const int PageSize = 50;
-    private static readonly string[] ConfigActions =
-    [
-        "alert_settings_update",
-        "security_settings_update",
-        "email_settings_update",
-        "notification_settings_update",
-        "sql_target_update",
-        "sql_target_remove"
-    ];
-
-    private static readonly string[] SecurityActions =
-    [
-        "login",
-        "logout",
-        "two_factor",
-        "password_change",
-        "password_reset_request",
-        "password_reset_confirm",
-        "security_settings_update"
-    ];
-
-    private static readonly string[] AccessActions =
-    [
-        "member_role",
-        "member_active",
-        "member_update",
-        "member_display_name",
-        "member_create",
-        "member_register"
-    ];
-
-    private static readonly string[] RestoreActions = ["settings_backup", "settings_restore"];
-
     private readonly AsyncDebouncer _filterDebouncer = new(TimeSpan.FromMilliseconds(250));
     private readonly List<MemberAuditLogEntity> _logs = [];
     private string _searchText = string.Empty;
@@ -61,7 +26,7 @@ public partial class AdminChangeReport : IDisposable
         get => _searchText;
         set
         {
-            _searchText = LimitSearch(value);
+            _searchText = MemberAuditLogQueryService.NormalizeSearch(value);
             QueueFilterUpdate();
         }
     }
@@ -96,25 +61,19 @@ public partial class AdminChangeReport : IDisposable
         }
     }
 
-    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalCount / (double)PageSize));
-    private int DisplayRangeStart => _totalCount == 0 ? 0 : ((_currentPage - 1) * PageSize) + 1;
-    private int DisplayRangeEnd => Math.Min(_currentPage * PageSize, _totalCount);
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalCount / (double)MemberAuditLogQueryService.PageSize));
+    private int DisplayRangeStart => _totalCount == 0 ? 0 : ((_currentPage - 1) * MemberAuditLogQueryService.PageSize) + 1;
+    private int DisplayRangeEnd => Math.Min(_currentPage * MemberAuditLogQueryService.PageSize, _totalCount);
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
-        await using var db = await DbFactory.CreateDbContextAsync();
-        var counts = await db.MemberAuditLogs
-            .AsNoTracking()
-            .GroupBy(log => log.Action)
-            .Select(group => new { Action = group.Key, Count = group.Count() })
-            .ToListAsync();
-
-        _configurationChangeCount = counts.Where(item => ConfigActions.Contains(item.Action, StringComparer.Ordinal)).Sum(item => item.Count);
-        _securityChangeCount = counts.Where(item => SecurityActions.Contains(item.Action, StringComparer.Ordinal)).Sum(item => item.Count);
-        _restoreCount = counts.Where(item => item.Action == "settings_restore").Sum(item => item.Count);
-        _accessChangeCount = counts.Where(item => item.Action is "member_role" or "member_active" or "member_update").Sum(item => item.Count);
+        var summary = await AuditQuery.GetChangeReportSummaryAsync();
+        _configurationChangeCount = summary.ConfigurationChanges;
+        _securityChangeCount = summary.SecurityChanges;
+        _restoreCount = summary.Restores;
+        _accessChangeCount = summary.AccessChanges;
         _currentPage = 1;
         await ReloadAsync();
     }
@@ -123,58 +82,25 @@ public partial class AdminChangeReport : IDisposable
     {
         var reloadSequence = Interlocked.Increment(ref _reloadSequence);
         var requestedPage = resetPage ? 1 : _currentPage;
-        await using var db = await DbFactory.CreateDbContextAsync(cancellationToken);
-        var query = db.MemberAuditLogs.AsNoTracking().AsQueryable();
-        var searchText = LimitSearch(_searchText);
-        if (!string.IsNullOrWhiteSpace(searchText))
-        {
-            query = query.Where(log =>
-                log.Action.Contains(searchText) ||
-                log.ActorUserName.Contains(searchText) ||
-                (log.TargetUserName != null && log.TargetUserName.Contains(searchText)) ||
-                (log.Details != null && log.Details.Contains(searchText)));
-        }
-
-        query = _categoryFilter switch
-        {
-            "config" => query.Where(log => ConfigActions.Contains(log.Action)),
-            "security" => query.Where(log => SecurityActions.Contains(log.Action)),
-            "access" => query.Where(log => AccessActions.Contains(log.Action)),
-            "restore" => query.Where(log => RestoreActions.Contains(log.Action)),
-            _ => query
-        };
-
-        if (_fromDate.HasValue)
-        {
-            var fromUtc = _fromDate.Value.Date.ToUniversalTime();
-            query = query.Where(log => log.CreatedUtc >= fromUtc);
-        }
-
-        if (_toDate.HasValue)
-        {
-            var toUtc = _toDate.Value.Date.AddDays(1).ToUniversalTime();
-            query = query.Where(log => log.CreatedUtc < toUtc);
-        }
-
-        var totalCount = await query.CountAsync(cancellationToken);
-        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)PageSize));
-        var currentPage = Math.Clamp(requestedPage, 1, totalPages);
-        var logs = await query
-            .OrderByDescending(log => log.CreatedUtc)
-            .ThenByDescending(log => log.Id)
-            .Skip((currentPage - 1) * PageSize)
-            .Take(PageSize)
-            .ToListAsync(cancellationToken);
+        var fromUtc = _fromDate?.Date.ToUniversalTime();
+        var toUtc = _toDate?.Date.AddDays(1).ToUniversalTime();
+        var result = await AuditQuery.GetChangeReportPageAsync(
+            _searchText,
+            _categoryFilter,
+            fromUtc,
+            toUtc,
+            requestedPage,
+            cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (reloadSequence != Interlocked.Read(ref _reloadSequence))
         {
             return;
         }
 
-        _totalCount = totalCount;
-        _currentPage = currentPage;
+        _totalCount = result.TotalCount;
+        _currentPage = result.CurrentPage;
         _logs.Clear();
-        _logs.AddRange(logs);
+        _logs.AddRange(result.Items);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -232,12 +158,6 @@ public partial class AdminChangeReport : IDisposable
         _fromDate = null;
         _toDate = null;
         QueueFilterUpdate();
-    }
-
-    private static string LimitSearch(string? value)
-    {
-        var normalized = value?.Trim() ?? string.Empty;
-        return normalized.Length <= 200 ? normalized : normalized[..200];
     }
 
     public void Dispose() => _filterDebouncer.Dispose();

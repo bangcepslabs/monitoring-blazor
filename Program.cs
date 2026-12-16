@@ -182,6 +182,7 @@ builder.Services.AddScoped<MemberAccountRecoveryService>();
 builder.Services.AddScoped<MemberSessionService>();
 builder.Services.AddScoped<MemberTwoFactorService>();
 builder.Services.AddScoped<MemberSessionValidator>();
+builder.Services.AddScoped<MemberAuditLogQueryService>();
 builder.Services.AddDbContextFactory<MonitoringDbContext>(options =>
 {
     var connString = builder.Configuration.GetConnectionString("MonitoringDb");

@@ -18,3 +18,4 @@ appsettings.local.json
 appsettings.private.json
 docker-data/
 run-codex.ps1
+.qa-browser-*/

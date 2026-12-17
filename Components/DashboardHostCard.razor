@@ -1,30 +1,29 @@
 @using Monitoring.Blazor.Models
 
 <div class="col-12 col-md-6 col-xl-4">
-    <div class="card h-100 host-card @(Host.IsOnline ? "" : "host-offline")"
-         role="button"
-         tabindex="@(Host.IsOnline ? "0" : "-1")"
-         aria-disabled="@(!Host.IsOnline)"
-         aria-pressed="@IsSelected"
-         aria-label="@Language.T($"{Host.Info.Hostname} 상세 정보 열기", $"Open details for {Host.Info.Hostname}")"
-         @onkeydown="HandleKeyDown"
-         @onclick="SelectAsync">
-        <div class="card-body">
-            <div class="host-card-heading">
-                <div class="host-card-title-wrap">
+    <button type="button"
+            class="card h-100 host-card @(Host.IsOnline ? "" : "host-offline")"
+            disabled="@(!Host.IsOnline)"
+            aria-disabled="@(!Host.IsOnline)"
+            aria-pressed="@IsSelected"
+            aria-label="@CardLabel"
+            @onclick="SelectAsync">
+        <span class="card-body">
+            <span class="host-card-heading">
+                <span class="host-card-title-wrap">
                     <span class="status-dot @(Host.IsOnline ? "status-online" : "status-offline")" aria-hidden="true"></span>
-                    <h3 class="card-title mb-0">@Host.Info.Hostname</h3>
-                </div>
+                    <span class="card-title host-card-title">@Host.Info.Hostname</span>
+                </span>
                 <span class="host-status-badge @(Host.IsOnline ? "host-status-online" : "host-status-offline")">
                     @(Host.IsOnline ? Language.T("온라인", "Online") : Language.T("오프라인", "Offline"))
                 </span>
-            </div>
-            <p class="host-card-ip">@Host.Info.Ip</p>
-            <div class="host-freshness @(Host.IsOnline ? "freshness-current" : "freshness-stale")">
+            </span>
+            <span class="host-card-ip">@Host.Info.Ip</span>
+            <span class="host-freshness @(Host.IsOnline ? "freshness-current" : "freshness-stale")">
                 <i class="bi @(Host.IsOnline ? "bi-clock-history" : "bi-exclamation-circle")" aria-hidden="true"></i>
                 <span>@GetHostFreshness()</span>
-            </div>
-            <div class="host-card-tags">
+            </span>
+            <span class="host-card-tags">
                 @if (!string.IsNullOrWhiteSpace(Group))
                 {
                     <span class="badge text-bg-secondary">@Group</span>
@@ -33,23 +32,23 @@
                 {
                     <span class="badge text-bg-light text-dark border">@tag</span>
                 }
-            </div>
-            <div class="host-usage-list">
-                <div class="host-usage-item">
-                    <div class="host-usage-label"><span>CPU</span><strong>@CpuUsage.ToString("0.0")%</strong></div>
-                    <div class="progress"><div class="progress-bar @GetUsageClass(CpuUsage, 60, 85)" style="width: @($"{CpuUsage}%")"></div></div>
-                </div>
-                <div class="host-usage-item">
-                    <div class="host-usage-label"><span>@Language.T("메모리", "Memory")</span><strong>@MemoryUsage.ToString("0.0")%</strong></div>
-                    <div class="progress"><div class="progress-bar @GetUsageClass(MemoryUsage, 75, 90)" style="width: @($"{MemoryUsage}%")"></div></div>
-                </div>
-            </div>
-            <div class="host-card-footer">
+            </span>
+            <span class="host-usage-list">
+                <span class="host-usage-item">
+                    <span class="host-usage-label"><span>CPU</span><strong>@CpuUsage.ToString("0.0")%</strong></span>
+                    <span class="progress"><span class="progress-bar @GetUsageClass(CpuUsage, 60, 85)" style="width: @($"{CpuUsage}%")"></span></span>
+                </span>
+                <span class="host-usage-item">
+                    <span class="host-usage-label"><span>@Language.T("메모리", "Memory")</span><strong>@MemoryUsage.ToString("0.0")%</strong></span>
+                    <span class="progress"><span class="progress-bar @GetUsageClass(MemoryUsage, 75, 90)" style="width: @($"{MemoryUsage}%")"></span></span>
+                </span>
+            </span>
+            <span class="host-card-footer">
                 <span>@Language.T("호스트 개요 열기", "Open host overview")</span>
                 <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
-            </div>
-        </div>
-    </div>
+            </span>
+        </span>
+    </button>
 </div>
 
 @code {
@@ -61,13 +60,13 @@
 
     private double CpuUsage => Host.Info.Dynamic.CpuInfo.Usage;
     private double MemoryUsage => Host.Info.Dynamic.MemoryInfo.Usage;
+    private string CardLabel => Language.T(
+        $"{Host.Info.Hostname}, {(Host.IsOnline ? "온라인" : "오프라인")}, CPU {CpuUsage:0.0}%, 메모리 {MemoryUsage:0.0}%, 상세 정보 열기",
+        $"{Host.Info.Hostname}, {(Host.IsOnline ? "online" : "offline")}, CPU {CpuUsage:0.0}%, memory {MemoryUsage:0.0}%, open details");
 
     private Task SelectAsync() => Host.IsOnline
         ? OnSelected.InvokeAsync(Host.Info.Hostname)
         : Task.CompletedTask;
-
-    private Task HandleKeyDown(KeyboardEventArgs args) =>
-        Host.IsOnline && args.Key is "Enter" or " " ? SelectAsync() : Task.CompletedTask;
 
     private string GetHostFreshness()
     {

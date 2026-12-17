@@ -1,5 +1,13 @@
 .host-card {
     cursor: pointer;
+    width: 100%;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+}
+
+.host-card .card-body {
+    display: block;
 }
 
 .host-card:focus-visible {
@@ -22,7 +30,7 @@
 }
 
 .host-card-title-wrap .status-dot { margin: 0; }
-.host-card-title-wrap h3 {
+.host-card-title-wrap .host-card-title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

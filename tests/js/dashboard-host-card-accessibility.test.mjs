@@ -6,13 +6,15 @@ const card = await readFile(new URL('../../Components/DashboardHostCard.razor', 
 const home = await readFile(new URL('../../Components/Pages/Home.razor', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../../wwwroot/app.css', import.meta.url), 'utf8');
 
-test('dashboard host cards expose selected and disabled state to assistive technology', () => {
-  assert.match(card, /role="button"/);
-  assert.match(card, /tabindex="@\(Host\.IsOnline \? "0" : "-1"\)"/);
+test('dashboard host cards use native button keyboard behavior and expose state', () => {
+  assert.match(card, /<button\b[^>]*type="button"/);
+  assert.match(card, /disabled="@\(!Host\.IsOnline\)"/);
   assert.match(card, /aria-disabled="@\(!Host\.IsOnline\)"/);
   assert.match(card, /aria-pressed="@IsSelected"/);
-  assert.match(card, /private Task SelectAsync\(\) => Host\.IsOnline[\s\S]*?Task\.CompletedTask/);
-  assert.match(card, /Host\.IsOnline && args\.Key is "Enter" or " "/);
+  assert.doesNotMatch(card, /role="button"|tabindex=|@onkeydown|HandleKeyDown/);
+  const buttonContent = card.match(/<button\b[^>]*>([\s\S]*?)<\/button>/)?.[1];
+  assert.ok(buttonContent, 'host card button content exists');
+  assert.doesNotMatch(buttonContent, /<(?:div|p|h[1-6])\b/i, 'button contains only phrasing content');
   assert.match(styles, /\.host-card:not\(\[aria-disabled="true"\]\):hover/);
 });
 

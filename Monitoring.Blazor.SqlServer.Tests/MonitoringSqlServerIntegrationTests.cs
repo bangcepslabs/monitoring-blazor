@@ -97,6 +97,75 @@ public sealed class MonitoringSqlServerIntegrationTests
     }
 
     [Fact]
+    public async Task SnapshotPersistenceMigration_PreservesLegacyRowsAndDefaultsNewIds()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeSnapshotPersistence_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .Options;
+            await using (var initialDb = new MonitoringDbContext(options))
+            {
+                await MonitoringSchemaMigrator.MigrateAsync(initialDb);
+            }
+
+            await ExecuteDatabaseCommandAsync(databaseConnectionString, """
+                DROP INDEX [IX_HostSnapshots_PersistenceId] ON [dbo].[HostSnapshots];
+                ALTER TABLE [dbo].[HostSnapshots] DROP CONSTRAINT [DF_HostSnapshots_PersistenceId];
+                ALTER TABLE [dbo].[HostSnapshots] DROP COLUMN [PersistenceId];
+                DELETE FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 11;
+
+                INSERT INTO [dbo].[HostSnapshots]
+                    ([Hostname], [Ip], [Os], [CpuUsage], [MemoryUsage], [DiskUsage], [SentMbps], [RecvMbps], [BytesSent], [BytesRecv], [CreatedUtc])
+                VALUES
+                    (N'legacy-one', N'192.0.2.1', N'Windows', 1, 2, 3, 4, 5, 6, 7, SYSUTCDATETIME()),
+                    (N'legacy-two', N'192.0.2.2', N'Windows', 1, 2, 3, 4, 5, 6, 7, SYSUTCDATETIME());
+                """);
+
+            await using (var repairedDb = new MonitoringDbContext(options))
+            {
+                await MonitoringSchemaMigrator.MigrateAsync(repairedDb);
+
+                var legacySnapshots = await repairedDb.HostSnapshots
+                    .Where(snapshot => snapshot.Hostname.StartsWith("legacy-"))
+                    .OrderBy(snapshot => snapshot.Hostname)
+                    .ToListAsync();
+                Assert.Equal(["legacy-one", "legacy-two"], legacySnapshots.Select(snapshot => snapshot.Hostname));
+                Assert.All(legacySnapshots, snapshot => Assert.Null(snapshot.PersistenceId));
+
+                await ExecuteDatabaseCommandAsync(databaseConnectionString, """
+                    INSERT INTO [dbo].[HostSnapshots]
+                        ([Hostname], [Ip], [Os], [CpuUsage], [MemoryUsage], [DiskUsage], [SentMbps], [RecvMbps], [BytesSent], [BytesRecv], [CreatedUtc])
+                    VALUES
+                        (N'new-host', N'192.0.2.3', N'Windows', 1, 2, 3, 4, 5, 6, 7, SYSUTCDATETIME());
+                    """);
+
+                var newSnapshot = await repairedDb.HostSnapshots.SingleAsync(snapshot => snapshot.Hostname == "new-host");
+                Assert.NotNull(newSnapshot.PersistenceId);
+
+                await repairedDb.Database.OpenConnectionAsync();
+                await using var migrationVersionCommand = repairedDb.Database.GetDbConnection().CreateCommand();
+                migrationVersionCommand.CommandText = "SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 11;";
+                Assert.Equal(1, Convert.ToInt32(await migrationVersionCommand.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    [Fact]
     public async Task ApiMetricsPersistence_AccumulatesConcurrentWritersForSameHourlyBucket()
     {
         var masterConnectionString = GetIsolatedMasterConnectionString();

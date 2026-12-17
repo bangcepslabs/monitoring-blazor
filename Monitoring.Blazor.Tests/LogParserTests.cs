@@ -61,4 +61,15 @@ public sealed class LogParserTests
         Assert.Equal("200", row.Status);
         Assert.Equal("TestAgent", row.UserAgent);
     }
+
+    [Fact]
+    public void ParseLines_UsesLastDuplicateFieldLikeThePreviousHeaderMap()
+    {
+        var rows = ApacheLogParser.ParseLines([
+            "#Fields: date time c-ip c-ip cs-method cs-uri-stem sc-status",
+            "2026-09-03 12:00:00 10.0.0.1 10.0.0.2 GET /health 200"
+        ]);
+
+        Assert.Equal("10.0.0.2", Assert.Single(rows).Ip);
+    }
 }

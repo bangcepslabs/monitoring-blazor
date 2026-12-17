@@ -4,6 +4,43 @@ namespace Monitoring.Blazor.Services;
 
 public static class ApacheLogParser
 {
+    private readonly record struct W3cFieldIndexes(
+        int Date,
+        int Time,
+        int Ip,
+        int Method,
+        int UriStem,
+        int UriQuery,
+        int Status,
+        int Referrer,
+        int UserAgent)
+    {
+        public static W3cFieldIndexes Create(string[] fieldOrder) => new(
+            FindLastIndex(fieldOrder, "date"),
+            FindLastIndex(fieldOrder, "time"),
+            FindLastIndex(fieldOrder, "c-ip"),
+            FindLastIndex(fieldOrder, "cs-method"),
+            FindLastIndex(fieldOrder, "cs-uri-stem"),
+            FindLastIndex(fieldOrder, "cs-uri-query"),
+            FindLastIndex(fieldOrder, "sc-status"),
+            FindLastIndex(fieldOrder, "cs(Referer)"),
+            FindLastIndex(fieldOrder, "cs(User-Agent)"));
+
+        private static int FindLastIndex(string[] fieldOrder, string fieldName)
+        {
+            var index = -1;
+            for (var i = 0; i < fieldOrder.Length; i++)
+            {
+                if (string.Equals(fieldOrder[i], fieldName, StringComparison.OrdinalIgnoreCase))
+                {
+                    index = i;
+                }
+            }
+
+            return index;
+        }
+    }
+
     public static List<ParsedLogRow> ParseLines(IEnumerable<string> lines)
     {
         string[]? fieldOrder = null;
@@ -15,6 +52,7 @@ public static class ApacheLogParser
     public static List<ParsedLogRow> ParseLines(IEnumerable<string> lines, ref string[]? fieldOrder)
     {
         var rows = new List<ParsedLogRow>();
+        var fieldIndexes = fieldOrder is null ? default : W3cFieldIndexes.Create(fieldOrder);
 
         foreach (var raw in lines)
         {
@@ -31,6 +69,7 @@ public static class ApacheLogParser
             {
                 var header = line[8..].Trim();
                 fieldOrder = SplitFields(header);
+                fieldIndexes = W3cFieldIndexes.Create(fieldOrder);
                 continue;
             }
 
@@ -47,14 +86,8 @@ public static class ApacheLogParser
 
             if (fieldOrder is not null && parts.Length == fieldOrder.Length)
             {
-                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                for (var i = 0; i < fieldOrder.Length; i++)
-                {
-                    map[fieldOrder[i]] = parts[i];
-                }
-
-                var uriStem = ReadField(map, "cs-uri-stem");
-                var uriQuery = ReadField(map, "cs-uri-query");
+                var uriStem = ReadField(parts, fieldIndexes.UriStem);
+                var uriQuery = ReadField(parts, fieldIndexes.UriQuery);
                 var uri = uriStem;
                 if (!string.IsNullOrWhiteSpace(uriQuery) && uriQuery != "-")
                 {
@@ -63,14 +96,14 @@ public static class ApacheLogParser
 
                 rows.Add(new ParsedLogRow
                 {
-                    Date = ReadField(map, "date"),
-                    Time = ReadField(map, "time"),
-                    Ip = ReadField(map, "c-ip"),
-                    Method = ReadField(map, "cs-method"),
+                    Date = ReadField(parts, fieldIndexes.Date),
+                    Time = ReadField(parts, fieldIndexes.Time),
+                    Ip = ReadField(parts, fieldIndexes.Ip),
+                    Method = ReadField(parts, fieldIndexes.Method),
                     Uri = uri,
-                    Status = ReadField(map, "sc-status"),
-                    Referrer = ReadField(map, "cs(Referer)"),
-                    UserAgent = ReadField(map, "cs(User-Agent)")
+                    Status = ReadField(parts, fieldIndexes.Status),
+                    Referrer = ReadField(parts, fieldIndexes.Referrer),
+                    UserAgent = ReadField(parts, fieldIndexes.UserAgent)
                 });
 
                 continue;
@@ -98,13 +131,14 @@ public static class ApacheLogParser
         return rows;
     }
 
-    private static string ReadField(Dictionary<string, string> map, string key)
+    private static string ReadField(string[] parts, int index)
     {
-        if (!map.TryGetValue(key, out var value))
+        if ((uint)index >= (uint)parts.Length)
         {
             return string.Empty;
         }
 
+        var value = parts[index];
         return value == "-" ? string.Empty : value;
     }
 

@@ -16,6 +16,10 @@
 <div class="page-header mb-4">
     <h3 class="mb-1">@Language.T("IP 분석", "IP Analysis")</h3>
     <div class="text-muted">@Language.T("IP 위치, ISP, ASN 정보를 확인하고 단일 또는 일괄 조회 결과를 엑셀로 내려받을 수 있습니다.", "Look up an IP address's location, ISP, and ASN, then export single or batch results to Excel.")</div>
+    <p class="small text-muted mt-2 mb-0" role="note">
+        @Language.T("조회한 IP 주소는 위치 확인을 위해 외부 ip-api 서비스로 전송됩니다. 무료 API는 암호화되지 않은 HTTP를 사용하며 비상업 환경에서만 허용됩니다.", "Queried IP addresses are sent to the external ip-api service for geolocation. Its free API uses unencrypted HTTP and is limited to non-commercial environments.")
+        <a href="https://ip-api.com/docs/legal" target="_blank" rel="noopener noreferrer">@Language.T("서비스 약관", "Terms of service")</a>
+    </p>
 </div>
 
 <div class="card shadow-sm mb-3">

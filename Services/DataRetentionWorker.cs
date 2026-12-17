@@ -54,7 +54,7 @@ public sealed class DataRetentionWorker(
             cancellationToken: ct);
         var logStatsDeleted = await RetentionBatchDelete.DeleteAsync(
             db.LogIpDailyStats.Where(x => x.LogDate < logStatsCutoff), cancellationToken: ct);
-        var apiMetricCutoff = DateTime.UtcNow.AddDays(-logStatsDays);
+        var apiMetricCutoff = DateTime.UtcNow.AddDays(-DataRetentionPolicy.GetApiMetricDays(configuration));
         var apiMetricsDeleted = await RetentionBatchDelete.DeleteAsync(
             db.ApiMetricBuckets.Where(x => x.BucketStartUtc < apiMetricCutoff), cancellationToken: ct);
         var suppressionsDeleted = await RetentionBatchDelete.DeleteAsync(

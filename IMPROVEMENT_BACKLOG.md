@@ -166,6 +166,7 @@
 - 진행: 최대 500개 ID를 골라 반복 삭제하는 공용 helper를 적용해 양쪽 정리 경로의 DELETE 크기를 제한했습니다. SQLite 실행기록 테스트로 배치 경계와 보존 대상 행 유지를 확인했습니다.
 - 검증: 볼륨 없는 SQL Server 2022 테스트 DB에서도 만료 행 1,001개가 500개 단위의 DELETE 3회로 처리되고 최근 행은 유지되는지 확인했습니다. SQL Server 통합 테스트 전체 7/7이 통과했고 임시 컨테이너와 네트워크를 정리했습니다.
 - 진행: Data Health API와 화면에서 공유하는 SQL Server 테이블 집계 쿼리가 행 수를 인덱스 수만큼 중복 합산하던 문제를 heap/clustered index 한 개 기준으로 수정하고, 데이터·LOB 할당 페이지를 해당 컨테이너 ID로 연결해 MB 합계가 누락되지 않도록 했습니다. 계정·복구·알림 outbox 테이블도 목록에 포함했습니다. 비클러스터형 인덱스가 있어도 행 수가 중복되지 않고, `nvarchar(max)` LOB 데이터를 추가한 뒤 테이블 크기가 증가하는 통합 회귀를 추가했습니다. SQL Server 통합 테스트 10/10, Release 테스트 379/379, 변경 C# 파일 서식 검증을 통과했습니다.
+- 진행: API 지표 보존기간이 Data Health에 별도 값으로 표시되면서 실제 삭제에는 IIS 로그 통계 기간을 공유하던 불일치를 수정했습니다. `ApiMetricDays`를 별도 설정으로 지원하고 자동·수동 정리와 상태 응답이 같은 정책 함수를 사용합니다. 새 설정이 없으면 기존 `LogIpDailyStatDays` 값을 이어받아 기존 배포 동작을 보존합니다. 60일 독립 보존과 기존 설정 fallback을 확인하는 테스트를 포함해 전체 Release 테스트 551/551, 대상 C# 서식 검사를 통과했습니다.
 
 ### P1 — 인증·감사 기록 보존 정책
 
@@ -278,6 +279,7 @@
 
 ## 최근 반영
 
+- API 지표 보존기간을 로그 통계 보존기간과 분리할 수 있도록 `ApiMetricDays` 설정을 추가했습니다. 자동·수동 정리 및 Data Health 표시가 같은 정책을 사용하며, 새 설정이 없는 배포는 기존 값을 이어받습니다. Release 테스트 551/551과 대상 C# 서식 검사를 통과했습니다.
 - IP별 대표 URL 시간 집중도 계산에서 `OrderBy().ToList()`가 만들던 추가 정렬 버퍼·목록을 제거하고 내부 타임스탬프 목록을 제자리 정렬합니다. 섞인 로그 순서에서 5분·15분 피크 동작도 테스트했으며 전체 Release 테스트 472/472, 빌드 경고·오류 0, C# 서식 검사와 `git diff --check`를 통과했습니다.
 - `SecurityHeadersMiddleware`에서 `/api`, `/auth`, `/health`와 HTML 문서 GET/HEAD 응답을 `no-store`로 처리합니다. 익명 로그인·가입 화면에도 캐시 금지를 적용하고, 이전 인증 전용 middleware를 제거했습니다. API·인증·health·로그인·가입·HEAD와 정적 자산 캐시 동작을 테스트했으며 Release 빌드 경고·오류 0, .NET 테스트 471/471, C# 서식 검사와 `git diff --check`를 통과했습니다.
 - forwarded header 회귀에 신뢰 proxy 설정이 없는 배포를 추가했습니다. 외부 peer가 임의의 `X-Forwarded-For`·`X-Forwarded-Proto`로 client IP나 HTTPS scheme을 바꿀 수 없음을 검증했고 전체 Release 테스트 467/467을 통과했습니다.

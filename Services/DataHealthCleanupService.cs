@@ -26,7 +26,7 @@ public sealed class DataHealthCleanupService(
                 (item.CompletedUtc != null || item.DeadLetteredUtc != null)), cancellationToken: cancellationToken);
         var stats = await RetentionBatchDelete.DeleteAsync(
             db.LogIpDailyStats.Where(item => item.LogDate < statsCutoff), cancellationToken: cancellationToken);
-        var apiMetricsCutoff = now.AddDays(-Math.Max(1, configuration.GetValue("Monitoring:Retention:LogIpDailyStatDays", 365)));
+        var apiMetricsCutoff = now.AddDays(-DataRetentionPolicy.GetApiMetricDays(configuration));
         var apiMetrics = await RetentionBatchDelete.DeleteAsync(
             db.ApiMetricBuckets.Where(item => item.BucketStartUtc < apiMetricsCutoff), cancellationToken: cancellationToken);
         var suppressions = await RetentionBatchDelete.DeleteAsync(

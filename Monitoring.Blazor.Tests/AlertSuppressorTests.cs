@@ -91,6 +91,22 @@ public sealed class AlertSuppressorTests
         Assert.False(suppressor.IsSuppressed("database-only", "CPU", DateTime.UtcNow, out _));
     }
 
+    [Fact]
+    public async Task SetPersistedAsync_ReleasesReservedCapacityWhenDatabaseWriteFails()
+    {
+        var suppressor = new AlertSuppressor(new ThrowingContextFactory());
+        var untilUtc = DateTime.UtcNow.AddHours(1);
+        for (var index = 0; index < 49_999; index++)
+        {
+            Assert.True(suppressor.Set($"host-{index}", "CPU", untilUtc, "capacity", "test"));
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            suppressor.SetPersistedAsync("failed-database-write", "CPU", untilUtc, "capacity", "test"));
+
+        Assert.True(suppressor.Set("after-failure", "CPU", untilUtc, "capacity", "test"));
+    }
+
     private sealed class TestDbContextFactory(DbContextOptions<MonitoringDbContext> options)
         : IDbContextFactory<MonitoringDbContext>
     {
@@ -101,5 +117,13 @@ public sealed class AlertSuppressorTests
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(CreateDbContext());
         }
+    }
+
+    private sealed class ThrowingContextFactory : IDbContextFactory<MonitoringDbContext>
+    {
+        public MonitoringDbContext CreateDbContext() => throw new InvalidOperationException("Simulated database failure.");
+
+        public Task<MonitoringDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
+            Task.FromException<MonitoringDbContext>(new InvalidOperationException("Simulated database failure."));
     }
 }

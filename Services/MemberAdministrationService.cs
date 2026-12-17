@@ -55,27 +55,23 @@ public sealed class MemberAdministrationService(
     public async Task SetMemberActiveAsync(long memberId, bool isActive, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var transaction = !isActive && db.Database.IsRelational()
+            ? await ActiveAdminInvariant.BeginSerializedTransactionAsync(db, ct)
+            : null;
         var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
         if (member is null)
         {
             return;
         }
 
-        if (!isActive && string.Equals(member.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+        var before = member.IsActive;
+        var nowUtc = DateTime.UtcNow;
+        if (!isActive && ActiveAdminInvariant.IsAvailableAdmin(member, nowUtc))
         {
-            var activeAdmins = await db.Members.CountAsync(x => x.IsActive && x.Role == "Admin", ct);
-            if (activeAdmins <= 1)
-            {
-                throw new InvalidOperationException("At least one active admin must remain.");
-            }
+            await ActiveAdminInvariant.EnsureOtherAvailableAdminAsync(db, memberId, nowUtc, ct);
         }
 
-        var before = member.IsActive;
         member.IsActive = isActive;
-        var nowUtc = DateTime.UtcNow;
-        await using var transaction = !isActive && db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(ct)
-            : null;
         if (!isActive)
         {
             await RevokeActiveSessionsAsync(db, memberId, "account deactivated", nowUtc, ct);
@@ -99,21 +95,26 @@ public sealed class MemberAdministrationService(
     public async Task LockMemberAsync(long memberId, string? reason = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var transaction = db.Database.IsRelational()
+            ? await ActiveAdminInvariant.BeginSerializedTransactionAsync(db, ct)
+            : null;
         var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
         if (member is null)
         {
             return;
         }
 
+        var nowUtc = DateTime.UtcNow;
+        if (ActiveAdminInvariant.IsAvailableAdmin(member, nowUtc))
+        {
+            await ActiveAdminInvariant.EnsureOtherAvailableAdminAsync(db, memberId, nowUtc, ct);
+        }
+
         var beforeLockout = member.LockoutUntilUtc;
         var beforeCount = member.FailedLoginCount;
-        var nowUtc = DateTime.UtcNow;
-        member.LockoutUntilUtc = DateTime.UtcNow.AddYears(10);
+        member.LockoutUntilUtc = nowUtc.AddYears(10);
         member.FailedLoginCount = MaxFailedLoginAttempts;
         member.LastFailedLoginReason = string.IsNullOrWhiteSpace(reason) ? "manual_lock" : reason.Trim();
-        await using var transaction = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(ct)
-            : null;
         await RevokeActiveSessionsAsync(db, memberId, "account locked", nowUtc, ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null)
@@ -230,31 +231,27 @@ public sealed class MemberAdministrationService(
 
     public async Task UpdateRoleAsync(long memberId, string role, CancellationToken ct = default)
     {
+        var normalizedRole = MemberAuthService.NormalizeRole(role);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var transaction = !string.Equals(normalizedRole, "Admin", StringComparison.OrdinalIgnoreCase) && db.Database.IsRelational()
+            ? await ActiveAdminInvariant.BeginSerializedTransactionAsync(db, ct)
+            : null;
         var member = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId, ct);
         if (member is null)
         {
             return;
         }
 
-        var normalizedRole = MemberAuthService.NormalizeRole(role);
-        if (string.Equals(member.Role, "Admin", StringComparison.OrdinalIgnoreCase) &&
+        var nowUtc = DateTime.UtcNow;
+        var roleChanged = !string.Equals(member.Role, normalizedRole, StringComparison.OrdinalIgnoreCase);
+        if (roleChanged && ActiveAdminInvariant.IsAvailableAdmin(member, nowUtc) &&
             !string.Equals(normalizedRole, "Admin", StringComparison.OrdinalIgnoreCase))
         {
-            var activeAdmins = await db.Members.CountAsync(x => x.IsActive && x.Role == "Admin", ct);
-            if (activeAdmins <= 1)
-            {
-                throw new InvalidOperationException("At least one active admin must remain.");
-            }
+            await ActiveAdminInvariant.EnsureOtherAvailableAdminAsync(db, memberId, nowUtc, ct);
         }
 
         var before = member.Role;
-        var roleChanged = !string.Equals(before, normalizedRole, StringComparison.OrdinalIgnoreCase);
         member.Role = normalizedRole;
-        var nowUtc = DateTime.UtcNow;
-        await using var transaction = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(ct)
-            : null;
         if (roleChanged)
         {
             await RevokeActiveSessionsAsync(db, memberId, "role changed", nowUtc, ct);

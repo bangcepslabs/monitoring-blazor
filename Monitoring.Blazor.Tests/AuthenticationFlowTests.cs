@@ -218,6 +218,19 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task LockMemberAsync_RejectsLockingTheLastAvailableAdmin()
+    {
+        var admin = await _members.CreateBootstrapMemberAsync("only-unlocked-admin", "Only Admin", "Strong!Password123");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _members.LockMemberAsync(admin.Id));
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var storedAdmin = await db.Members.AsNoTracking().SingleAsync(item => item.Id == admin.Id);
+        Assert.True(storedAdmin.IsActive);
+        Assert.Null(storedAdmin.LockoutUntilUtc);
+    }
+
+    [Fact]
     public async Task GetSignInIdentityAsync_ExcludesCredentialAndSecondFactorSecrets()
     {
         var member = await _members.RegisterMemberAsync("signin-summary", "Sign In Summary", "Strong!Password123");

@@ -182,6 +182,70 @@ public sealed class MonitoringSqlServerIntegrationTests
     }
 
     [Fact]
+    public async Task ConcurrentAdminDeactivation_PreservesOneAvailableAdmin()
+    {
+        var masterConnectionString = GetIsolatedMasterConnectionString();
+        var databaseName = $"OpsEyeAdminInvariant_{Guid.NewGuid():N}";
+        var databaseConnectionString = new SqlConnectionStringBuilder(masterConnectionString)
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+        await ExecuteMasterCommandAsync(masterConnectionString, $"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            var raceBarrier = new AdminCountRaceBarrier();
+            var options = new DbContextOptionsBuilder<MonitoringDbContext>()
+                .UseSqlServer(databaseConnectionString)
+                .AddInterceptors(raceBarrier)
+                .Options;
+            var factory = new SqlServerTestDbContextFactory(options);
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                await MonitoringSchemaMigrator.MigrateAsync(db);
+                db.Members.AddRange(
+                    new MemberEntity { UserName = "admin-one", DisplayName = "Admin One", PasswordHash = "test", Role = "Admin", IsActive = true, CreatedUtc = DateTime.UtcNow },
+                    new MemberEntity { UserName = "admin-two", DisplayName = "Admin Two", PasswordHash = "test", Role = "Admin", IsActive = true, CreatedUtc = DateTime.UtcNow });
+                await db.SaveChangesAsync();
+            }
+
+            var administration = new MemberAdministrationService(
+                factory,
+                new PasswordHasher<MemberEntity>(),
+                new AuditLogService(factory, new HttpContextAccessor(), NullLogger<AuditLogService>.Instance));
+            List<long> adminIds;
+            await using (var idDb = await factory.CreateDbContextAsync())
+            {
+                adminIds = await idDb.Members.OrderBy(member => member.Id).Select(member => member.Id).ToListAsync();
+            }
+            var outcomes = await Task.WhenAll(adminIds.Select(async id =>
+            {
+                try
+                {
+                    await administration.SetMemberActiveAsync(id, false);
+                    return (Id: id, Error: (string?)null);
+                }
+                catch (InvalidOperationException exception)
+                {
+                    return (Id: id, Error: exception.Message);
+                }
+            }));
+
+            Assert.Single(outcomes, outcome => outcome.Error is null);
+            Assert.Single(outcomes, outcome => outcome.Error == "At least one active, unlocked admin must remain.");
+            await using var verificationDb = await factory.CreateDbContextAsync();
+            Assert.Equal(1, await verificationDb.Members.CountAsync(member =>
+                member.IsActive && member.Role == "Admin" && (member.LockoutUntilUtc == null || member.LockoutUntilUtc <= DateTime.UtcNow)));
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteMasterCommandAsync(masterConnectionString,
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    [Fact]
     public async Task ApiMetricsPersistence_AccumulatesConcurrentWritersForSameHourlyBucket()
     {
         var masterConnectionString = GetIsolatedMasterConnectionString();
@@ -1324,6 +1388,41 @@ public sealed class MonitoringSqlServerIntegrationTests
             _secondAttemptStarted.TrySetResult();
             await _allowSecondAttempt.Task.WaitAsync(cancellationToken);
             await inner.InitializeAsync(cancellationToken);
+        }
+    }
+
+    private sealed class AdminCountRaceBarrier : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _secondCountReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _countQueries;
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("COUNT(*)", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.Contains("[Members]", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Interlocked.Increment(ref _countQueries) == 1)
+                {
+                    try
+                    {
+                        await _secondCountReached.Task.WaitAsync(TimeSpan.FromMilliseconds(300), cancellationToken);
+                    }
+                    catch (TimeoutException)
+                    {
+                        // A serialized operation can only issue its count after the first commits.
+                    }
+                }
+                else
+                {
+                    _secondCountReached.TrySetResult();
+                }
+            }
+
+            return result;
         }
     }
 

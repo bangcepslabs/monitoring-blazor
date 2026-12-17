@@ -10,7 +10,7 @@ public static class MemberAuthFeedback
             ? exception.Message switch
             {
                 "Current password is invalid." => language.T("현재 비밀번호가 올바르지 않습니다.", "The current password is incorrect."),
-                "At least one active admin must remain." => language.T("활성 관리자 계정은 최소 하나 이상 남아 있어야 합니다.", "At least one active administrator account must remain."),
+                ActiveAdminInvariant.ViolationMessage => language.T("잠금 해제된 활성 관리자 계정은 최소 하나 이상 남아 있어야 합니다.", "At least one active, unlocked administrator account must remain."),
                 "User name already exists." => language.T("이미 사용 중인 사용자 이름입니다.", "That user name is already in use."),
                 "Two-factor setup has not been started." => language.T("2차 인증 설정을 먼저 시작하세요.", "Start two-factor setup before confirming it."),
                 "Two-factor verification code is invalid." => language.T("인증 코드가 올바르지 않습니다. 다시 확인하세요.", "The verification code is invalid. Check it and try again."),

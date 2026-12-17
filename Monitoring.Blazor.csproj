@@ -14,6 +14,22 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <!-- Keep SQL Server provider transitive dependencies on their current compatible patch versions. -->
+    <PackageReference Include="Azure.Identity" Version="1.17.2" />
+    <PackageReference Include="Microsoft.Data.SqlClient.SNI.runtime" Version="6.0.4" />
+    <PackageReference Include="Microsoft.Identity.Client.NativeInterop" Version="0.20.8" />
+    <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" Version="4.83.3" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="7.7.3" />
+    <PackageReference Include="Microsoft.IdentityModel.Logging" Version="7.7.3" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols" Version="7.7.3" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="7.7.3" />
+    <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="7.7.3" />
+    <PackageReference Include="Microsoft.Win32.SystemEvents" Version="6.0.1" />
+    <PackageReference Include="System.ClientModel" Version="1.8.1" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="9.0.23" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="7.7.3" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.23" />
   </ItemGroup>
 
   <ItemGroup>

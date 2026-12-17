@@ -184,7 +184,7 @@ window.monitorSettings = (function () {
     const icon = document.createElement('span');
     icon.className = 'ops-toast__icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = tone === 'success' ? '\u2713' : '!';
+    icon.textContent = tone === 'success' ? '✓' : '!';
 
     const messageElement = document.createElement('span');
     messageElement.className = 'ops-toast__message';
@@ -193,7 +193,7 @@ window.monitorSettings = (function () {
     const closeButton = document.createElement('button');
     closeButton.type = 'button';
     closeButton.className = 'ops-toast__close';
-    closeButton.textContent = '\u00d7';
+    closeButton.textContent = '×';
     closeButton.setAttribute('aria-label', document.documentElement.lang === 'ko' ? '알림 닫기' : 'Dismiss notification');
     toast.append(icon, messageElement, closeButton);
 

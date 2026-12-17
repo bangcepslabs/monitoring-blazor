@@ -106,7 +106,7 @@ public partial class AlertHistory
     private void ShowActionError(string operation, Exception exception)
     {
         Logger.LogWarning("Alert history {Operation} failed ({ErrorType}).", operation, exception.GetType().Name);
-        ActionError = Language.T("\uC54C\uB9BC \uC0C1\uD0DC\uB97C \uBCC0\uACBD\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.", "Could not update alert status.");
+        ActionError = Language.T("알림 상태를 변경하지 못했습니다.", "Could not update alert status.");
     }
 
 }

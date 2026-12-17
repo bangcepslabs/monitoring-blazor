@@ -69,7 +69,7 @@ public partial class Register
             Logger.LogWarning("Registration availability check failed ({ErrorType}).", exception.GetType().Name);
             _isBootstrap = false;
             _registrationAvailabilityKnown = false;
-            _message = Language.T("\uD68C\uC6D0 \uB4F1\uB85D \uAC00\uB2A5 \uC5EC\uBD80\uB97C \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC7A0\uC2DC \uD6C4 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.", "Could not verify registration availability. Please try again later.");
+            _message = Language.T("회원 등록 가능 여부를 확인하지 못했습니다. 잠시 후 다시 시도하세요.", "Could not verify registration availability. Please try again later.");
         }
     }
 

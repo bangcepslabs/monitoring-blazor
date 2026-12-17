@@ -44,7 +44,7 @@ public partial class SystemStatus
             _auditCount = await db.MemberAuditLogs.CountAsync();
             if (showRefreshMessage)
             {
-                _message = Language.T("\uC2DC\uC2A4\uD15C \uC0C1\uD0DC\uB97C \uC0C8\uB85C \uACE0\uCE5C\uC2B5\uB2C8\uB2E4.", "System status refreshed.");
+                _message = Language.T("시스템 상태를 새로 불러왔습니다.", "System status refreshed.");
                 _isError = false;
             }
         }
@@ -56,11 +56,11 @@ public partial class SystemStatus
             _warningCount = 0;
             _memberCount = null;
             _auditCount = null;
-            _latestBackupLabel = Language.T("\uC0AC\uC6A9 \uBD88\uAC00", "Unavailable");
-            _latestBackupAgeLabel = Language.T("\uC0AC\uC6A9 \uBD88\uAC00", "Unavailable");
-            _backupPolicyLabel = Language.T("\uC0AC\uC6A9 \uBD88\uAC00", "Unavailable");
+            _latestBackupLabel = Language.T("사용 불가", "Unavailable");
+            _latestBackupAgeLabel = Language.T("사용 불가", "Unavailable");
+            _backupPolicyLabel = Language.T("사용 불가", "Unavailable");
             _backupIsStale = false;
-            _message = Language.T("\uC870\uD68C\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4.", "Could not load system status data.");
+            _message = Language.T("상태 정보를 불러오지 못했습니다.", "Could not load system status data.");
             _isError = true;
         }
 

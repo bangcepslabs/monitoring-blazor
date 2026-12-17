@@ -7,6 +7,8 @@ namespace Monitoring.Blazor.Components.Pages;
 
 public partial class IpAnalysis
 {
+    private readonly CancellationTokenSource _pageLifetimeCts = new();
+
     private enum IpAnalysisTab
     {
         Single,
@@ -97,9 +99,11 @@ public partial class IpAnalysis
         }
 
         IsLoading = true;
+        var cancellationToken = _pageLifetimeCts.Token;
         try
         {
-            var result = await IpService.GetIpInfoAsync(input);
+            var result = await IpService.GetIpInfoAsync(input, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             ipResult = result;
 
             if (IsSuccess(result))
@@ -122,6 +126,10 @@ public partial class IpAnalysis
                 ErrorMessage = Language.T("IP 정보를 가져오지 못했습니다. 다시 시도해 주세요.", "Could not retrieve IP information. Please try again.");
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
         catch (Exception ex)
         {
             Logger.LogWarning("IP lookup failed ({ErrorType}).", ex.GetType().Name);
@@ -130,7 +138,10 @@ public partial class IpAnalysis
         }
         finally
         {
-            IsLoading = false;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                IsLoading = false;
+            }
         }
     }
 
@@ -178,6 +189,8 @@ public partial class IpAnalysis
 
     public async ValueTask DisposeAsync()
     {
+        _pageLifetimeCts.Cancel();
+
         if (_exportModule is not null)
         {
             try
@@ -265,23 +278,30 @@ public partial class IpAnalysis
         }
 
         IsLoadingBatch = true;
+        var cancellationToken = _pageLifetimeCts.Token;
         try
         {
             var results = new List<IpApiResult>(ips.Count);
             for (var index = 0; index < ips.Count; index++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var ip = ips[index];
                 BatchInfoMessage = Language.T(
                     $"조회 중: {index + 1}/{ips.Count} - {ip}",
                     $"Looking up {index + 1}/{ips.Count}: {ip}");
-                results.Add(await IpService.GetIpInfoAsync(ip));
+                results.Add(await IpService.GetIpInfoAsync(ip, cancellationToken));
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             BatchResults = results;
             _lastBatchAnalyzeUtc = now;
             BatchInfoMessage = Language.T(
                 $"다중 조회 완료: {BatchSuccessCount}개 성공, {BatchFailureCount}개 실패.",
                 $"Batch lookup complete: {BatchSuccessCount} succeeded, {BatchFailureCount} failed.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
         }
         catch (Exception ex)
         {
@@ -291,7 +311,10 @@ public partial class IpAnalysis
         }
         finally
         {
-            IsLoadingBatch = false;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                IsLoadingBatch = false;
+            }
         }
     }
 

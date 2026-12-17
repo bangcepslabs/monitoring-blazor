@@ -65,10 +65,13 @@ public sealed class AgentConnectivityWorker(
                 var cached = await suppressor.SetPersistedAsync(host.Info.Hostname, "AGENT", currentTimeUtc.AddMinutes(30), "Agent connectivity alert cooldown", "agent-offline", ct);
                 if (!cached)
                 {
-                    logger.LogWarning("Agent offline suppression for {Host} was saved but could not be added to the in-memory cache because the cache is full.", host.Info.Hostname);
+                    DeferSuppressionRetry(host.Info.Hostname, currentTimeUtc, retry, "cache capacity limit");
                 }
-                _persistedOfflineSuppressions.Add(host.Info.Hostname);
-                _suppressionRetries.Remove(host.Info.Hostname);
+                else
+                {
+                    _persistedOfflineSuppressions.Add(host.Info.Hostname);
+                    _suppressionRetries.Remove(host.Info.Hostname);
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -76,17 +79,7 @@ public sealed class AgentConnectivityWorker(
             }
             catch (Exception ex)
             {
-                var failureCount = (retry?.FailureCount ?? 0) + 1;
-                var exponent = Math.Min(failureCount - 1, 4);
-                var retrySeconds = Math.Min(MaximumSuppressionRetrySeconds, InitialSuppressionRetrySeconds * (1 << exponent));
-                _suppressionRetries[host.Info.Hostname] = new SuppressionRetryState(
-                    currentTimeUtc.AddSeconds(retrySeconds),
-                    failureCount);
-                logger.LogWarning(
-                    "Agent offline suppression for {Host} could not be saved and will retry after {RetrySeconds} seconds ({ErrorType}).",
-                    host.Info.Hostname,
-                    retrySeconds,
-                    ex.GetType().Name);
+                DeferSuppressionRetry(host.Info.Hostname, currentTimeUtc, retry, ex.GetType().Name);
             }
         }
 
@@ -95,6 +88,21 @@ public sealed class AgentConnectivityWorker(
             dispatcher.Enqueue(BuildMessage(host.Info, "Agent offline", AlertType.Threshold, $"No monitoring data received for more than {thresholdSeconds} seconds."));
             logger.LogWarning("Monitoring agent {Host} is offline.", host.Info.Hostname);
         }
+    }
+
+    private void DeferSuppressionRetry(string hostname, DateTime currentTimeUtc, SuppressionRetryState? retry, string reason)
+    {
+        var failureCount = (retry?.FailureCount ?? 0) + 1;
+        var exponent = Math.Min(failureCount - 1, 4);
+        var retrySeconds = Math.Min(MaximumSuppressionRetrySeconds, InitialSuppressionRetrySeconds * (1 << exponent));
+        _suppressionRetries[hostname] = new SuppressionRetryState(
+            currentTimeUtc.AddSeconds(retrySeconds),
+            failureCount);
+        logger.LogWarning(
+            "Agent offline suppression for {Host} could not be saved and will retry after {RetrySeconds} seconds ({Reason}).",
+            hostname,
+            retrySeconds,
+            reason);
     }
 
     private static AlertMessage BuildMessage(MonitoringInfo info, string metric, AlertType type, string message) =>

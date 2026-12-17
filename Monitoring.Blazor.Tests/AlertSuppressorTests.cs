@@ -65,6 +65,32 @@ public sealed class AlertSuppressorTests
         Assert.False(nextProcess.IsSuppressed("node-1", "AGENT", DateTime.UtcNow, out _));
     }
 
+    [Fact]
+    public async Task SetPersistedAsync_DoesNotPersistWhenMemoryCapacityIsFull()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MonitoringDbContext>().UseSqlite(connection).Options;
+        var factory = new TestDbContextFactory(options);
+        await using (var db = factory.CreateDbContext())
+        {
+            await db.Database.EnsureCreatedAsync();
+        }
+
+        var suppressor = new AlertSuppressor(factory);
+        var untilUtc = DateTime.UtcNow.AddHours(1);
+        for (var index = 0; index < 50_000; index++)
+        {
+            Assert.True(suppressor.Set($"host-{index}", "CPU", untilUtc, "capacity", "test"));
+        }
+
+        Assert.False(await suppressor.SetPersistedAsync("database-only", "CPU", untilUtc, "capacity", "test"));
+
+        await using var verificationDb = factory.CreateDbContext();
+        Assert.Empty(await verificationDb.AlertSuppressions.ToListAsync());
+        Assert.False(suppressor.IsSuppressed("database-only", "CPU", DateTime.UtcNow, out _));
+    }
+
     private sealed class TestDbContextFactory(DbContextOptions<MonitoringDbContext> options)
         : IDbContextFactory<MonitoringDbContext>
     {

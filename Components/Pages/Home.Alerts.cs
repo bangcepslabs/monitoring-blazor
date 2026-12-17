@@ -100,12 +100,29 @@ public partial class Home
 
     private async Task AcknowledgeAlert(AlertEventEntity alert)
     {
-        await AlertSuppressor.SetPersistedAsync(
+        var persisted = await AlertSuppressor.SetPersistedAsync(
             alert.Hostname,
             alert.Metric,
             DateTime.UtcNow.AddHours(24),
             "Acknowledged from dashboard",
             "ack");
+        if (!persisted)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync(
+                    "monitorSettings.showToast",
+                    Language.T("알림 확인을 저장하지 못했습니다. 잠시 후 다시 시도하세요.", "The alert acknowledgement could not be saved. Try again shortly."),
+                    "danger");
+            }
+            catch (JSException)
+            {
+                // The failed save must not be represented as acknowledged when browser feedback is unavailable.
+            }
+
+            return;
+        }
+
         AcknowledgedAlerts.Add(BuildAlertKey(alert.Hostname, alert.Metric));
     }
 

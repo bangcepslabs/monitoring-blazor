@@ -84,6 +84,50 @@ public sealed class AgentConnectivityWorkerTests
         Assert.Single(await db.AlertSuppressions.ToListAsync());
     }
 
+    [Fact]
+    public async Task HandleOfflineAsync_RetriesSuppressionAfterCacheCapacityIsFreed()
+    {
+        var dbFactory = new FailFirstContextFactory(failuresBeforeSuccess: 0);
+        var suppressor = new AlertSuppressor(dbFactory);
+        var untilUtc = DateTime.UtcNow.AddHours(1);
+        for (var index = 0; index < 50_000; index++)
+        {
+            Assert.True(suppressor.Set($"capacity-{index}", "CPU", untilUtc, "capacity", "test"));
+        }
+
+        var dispatcher = new AlertDispatcher(NullLogger<AlertDispatcher>.Instance);
+        var databaseInitializationHealth = new DatabaseInitializationHealthState();
+        databaseInitializationHealth.MarkSucceeded();
+        var worker = new AgentConnectivityWorker(
+            monitorState: null!,
+            dispatcher,
+            suppressor,
+            new ConfigurationBuilder().Build(),
+            databaseInitializationHealth,
+            NullLogger<AgentConnectivityWorker>.Instance);
+        var host = new HostState
+        {
+            Info = new MonitoringInfo { Hostname = "node-1", Ip = "10.0.0.1", Os = "Linux" },
+            IsOnline = false
+        };
+        var nowUtc = DateTime.UtcNow;
+
+        await worker.HandleOfflineAsync(host, 15, CancellationToken.None, nowUtc);
+        Assert.Equal(0, dbFactory.CreationAttempts);
+        Assert.Equal(1, dispatcher.QueuedCount);
+
+        Assert.True(await suppressor.ClearAsync("capacity-0", "CPU"));
+        await worker.HandleOfflineAsync(host, 15, CancellationToken.None, nowUtc.AddSeconds(29));
+        Assert.Equal(1, dbFactory.CreationAttempts);
+
+        await worker.HandleOfflineAsync(host, 15, CancellationToken.None, nowUtc.AddSeconds(30));
+        Assert.Equal(2, dbFactory.CreationAttempts);
+        Assert.Equal(1, dispatcher.QueuedCount);
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+        Assert.Single(await db.AlertSuppressions.ToListAsync());
+    }
+
     private sealed class FailFirstContextFactory : IDbContextFactory<MonitoringDbContext>
     {
         private readonly DbContextOptions<MonitoringDbContext> _options = new DbContextOptionsBuilder<MonitoringDbContext>()

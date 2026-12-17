@@ -406,7 +406,7 @@ else if (!string.IsNullOrWhiteSpace(DashboardError))
             <DashboardHostCard @key="host.Info.Hostname"
                                Host="host"
                                IsSelected="@(CurrentHost == host.Info.Hostname)"
-                               Group="GetServerGroup(host.Info.Hostname)"
+                               Group="@GetServerGroup(host.Info.Hostname)"
                                Tags="GetServerTags(host.Info.Hostname)"
                                OnSelected="SelectHost" />
         }

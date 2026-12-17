@@ -34,6 +34,8 @@ Useful regression coverage is in `Monitoring.Blazor.Tests/LogAnalysisPayloadBuil
 
 `MemberDirectoryService` and `MemberAuditLogQueryService` provide read-side user and audit views. SQL transaction/concurrency behavior is covered by `Monitoring.Blazor.SqlServer.Tests`; request, policy, and service behavior is covered by `Monitoring.Blazor.Tests/AuthenticationFlowTests.cs` and the focused member-service test files.
 
+`ActiveAdminInvariant` protects the last available administrator across deactivation, manual lock, and role demotion. Relational stores use serializable transactions; SQL Server also acquires a transaction-owned application lock so concurrent changes serialize before checking the remaining active, unlocked admins. `ConcurrentAdminChanges_PreserveOneAvailableAdmin` covers all three operations in one SQL Server race.
+
 ## Change boundaries
 
 - Keep HTTP and Blazor concerns at the endpoint/component boundary; put reusable policy in services with focused tests.

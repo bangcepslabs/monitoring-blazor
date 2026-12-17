@@ -43,9 +43,9 @@ public sealed class LogAnalysisPresentationServiceTests
     public void GetPreviewLines_CondensesIpRowsAndResponsePlan()
     {
         var ips = new AnalysisSection("의심 IP");
-        ips.Lines.Add("- 34.56.201.231 · 차단 검토 · 점수 180 · 요청 118 · 주요 URL /very/long/path");
+        ips.Lines.Add("- 34.56.201.231 · 차단 검토 · 점수 180 · 요청 118 · 근거 동일 URL 15분 내 60회 반복");
         ips.Lines.Add("의심 쿼리 문자열: " + new string('x', 200));
-        Assert.Equal("34.56.201.231 · 차단 검토 · 점수 180 · 요청 118", Assert.Single(LogAnalysisPresentationService.GetPreviewLines(ips)));
+        Assert.Equal("34.56.201.231 · 차단 검토 · 점수 180 · 요청 118 · 근거 동일 URL 15분 내 60회 반복", Assert.Single(LogAnalysisPresentationService.GetPreviewLines(ips)));
 
         var plan = new AnalysisSection("대응 방안");
         plan.Lines.Add("URL 단위 속도 제한을 적용하세요. IP 차단을 검토하세요. 서버 로그를 점검하세요. 추가 근거를 확인하세요.");

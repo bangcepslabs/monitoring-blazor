@@ -42,6 +42,11 @@ public partial class LogParser
         var analysisPayloadBuilder = AnalysisPayloadBuilder;
         try
         {
+            // Render the busy state before any filtering or aggregation can occupy the circuit.
+            await InvokeAsync(StateHasChanged);
+            await Task.Yield();
+            ct.ThrowIfCancellationRequested();
+
             var workspaceMode = IsWorkspaceMode;
             var workspaceSummary = workspaceMode
                 ? await LogWorkspaceStore.GetSummaryAsync(WorkspaceId!, AppliedWorkspaceCriteria, ct, WorkspaceOwnerId)

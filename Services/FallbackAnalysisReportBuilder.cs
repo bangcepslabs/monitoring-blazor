@@ -127,6 +127,7 @@ internal static class FallbackAnalysisReportBuilder
             "",
             T("[위험도]", "[Risk level]"),
             riskText,
+            T("IP 점수는 로그 지표에 따른 규칙 기반 검토 우선순위이며 공격 확률이나 자동 차단 판정이 아닙니다.", "IP scores are rule-based review priorities from log indicators, not attack probabilities or automatic block decisions."),
             distributedUrls.Count > 0
                 ? T($"분산 접근 후보 {distributedUrls.Count:N0}개 — IP 차단만으로는 부족할 수 있습니다.", $"{distributedUrls.Count:N0} distributed-access candidate(s) — blocking IPs alone may not be sufficient.")
                 : T("현재는 단일 IP 또는 소수 IP에 집중된 접근 패턴이 더 많습니다.", "Current candidates are mostly concentrated on one or a small number of IPs."),
@@ -134,7 +135,7 @@ internal static class FallbackAnalysisReportBuilder
             T("[공격 의심 URL]", "[Suspicious URLs]"),
             topAttackUrls.Count > 0
                 ? string.Join(Environment.NewLine, topAttackUrls.Select(x =>
-                    $"- {x.Url} · {DescribeAction(x.RecommendedAction)} · 요청 {x.TotalRequests:N0} · 고유 IP {x.UniqueIpCount:N0} · 상위 IP 점유 {x.TopIpRatio:P0}"))
+                    $"- {x.Url} · {DescribeAction(x.RecommendedAction)} · 요청 {x.TotalRequests:N0} · 고유 IP {x.UniqueIpCount:N0} · 상위 IP 점유 {x.TopIpRatio:P0} · 근거 {FormatReasons(x.Reasons, 2)}"))
                 : T("뚜렷한 공격 URL 후보가 충분하지 않습니다.", "There are not enough clear suspicious-URL candidates."),
             boardUrls.Count > 0
                 ? T($"게시판·조회 URL: {string.Join(" · ", boardUrls.Select(x => $"{x.Url} ({x.TotalRequests:N0}건)"))}", $"Board/lookup URLs: {string.Join(" · ", boardUrls.Select(x => $"{x.Url} ({x.TotalRequests:N0} requests)"))}")
@@ -149,7 +150,7 @@ internal static class FallbackAnalysisReportBuilder
             T("[의심 IP]", "[Suspicious IPs]"),
             topScoredIps.Count > 0
                 ? string.Join(Environment.NewLine, topScoredIps.Select(x =>
-                    $"- {x.Ip} · {DescribeAction(x.RecommendedAction)} · 점수 {x.Score} · 요청 {x.RequestCount:N0} · 주요 URL {x.DominantUrl}"))
+                    $"- {x.Ip} · {DescribeAction(x.RecommendedAction)} · 점수 {x.Score} · 요청 {x.RequestCount:N0} · 근거 {FormatReasons(x.Reasons, 2)}"))
                 : T("차단 또는 제한을 검토할 IP가 충분하지 않습니다.", "There are not enough IP candidates for blocking or rate limiting."),
             top404Ips.Count > 0
                 ? T($"404 스캔: {string.Join(" · ", top404Ips.Select(x => $"{x.Ip} (404 {x.NotFoundCount:N0})"))}", $"404 scans: {string.Join(" · ", top404Ips.Select(x => $"{x.Ip} ({x.NotFoundCount:N0} requests)"))}")

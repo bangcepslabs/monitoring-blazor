@@ -62,7 +62,7 @@ public static class LogAnalysisPresentationService
 
     public static List<string> GetPreviewLines(AnalysisSection section)
     {
-        const int maxCharacters = 150;
+        const int maxCharacters = 220;
         var lines = section.Lines.Where(line => !string.IsNullOrWhiteSpace(line)).ToList();
         if (section.Title.Equals("의심 IP", StringComparison.OrdinalIgnoreCase))
         {
@@ -70,7 +70,7 @@ public static class LogAnalysisPresentationService
             if (candidates.Count > 0)
             {
                 return candidates.Select(line =>
-                    Truncate(string.Join(" · ", line[2..].Split('·', StringSplitOptions.TrimEntries).Take(4)), maxCharacters)).ToList();
+                    Truncate(string.Join(" · ", line[2..].Split('·', StringSplitOptions.TrimEntries).Take(5)), maxCharacters)).ToList();
             }
         }
 

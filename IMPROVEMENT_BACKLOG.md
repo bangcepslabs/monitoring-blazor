@@ -286,7 +286,7 @@
 - 2026-12-12 재검사에서 운영 앱·일반 테스트·SQL Server 테스트 프로젝트 모두 취약 패키지 0건을 확인했습니다. outdated 검사에서는 EF Core, SQL Server·SQLite provider, SQLite 테스트 provider의 최신 버전이 11.0.1로 표시됐으며, 현재 프로젝트가 `net10.0`이므로 major 버전은 올리지 않았습니다.
 - 2026-12-15 재검사에서도 앱·일반 테스트·SQL Server 테스트 프로젝트의 취약 패키지는 0건입니다. 전체 outdated 결과는 .NET 11용 EF Core 및 SQL Server·SQLite provider 업데이트 등이지만, 앱·AppHost·테스트 프로젝트의 `--highest-patch` 검사는 업데이트가 없다고 확인해 .NET 10과 호환되는 패치 업데이트는 남아 있지 않습니다. 주요 버전 업데이트는 `net10.0`과 호환되지 않아 적용하지 않았습니다.
 - 2026-12-16 재검사에서 솔루션 내 앱·테스트·AppHost의 취약 패키지는 0건이고, `--highest-patch` 기준 적용 가능한 패치 업데이트도 없음을 확인했습니다. NuGet의 11.0.1 표시는 .NET 10 프로젝트에 적용하지 않았습니다.
-- 2026-12-17 재검사에서 취약 패키지는 0건입니다. SQL Server provider가 가져오는 Azure.Identity, IdentityModel, SNI, 인증·암호화 전이 패키지를 .NET 10 호환 최고 패치로 고정했습니다. 앱·일반 테스트·SQL Server 테스트의 `--highest-patch` 검사에는 추가 업데이트가 없습니다. AppHost는 Aspire SDK 전이 패키지 업데이트가 남아 있어 별도 호환성 검토 대상으로 둡니다.
+- 2026-12-17 재검사에서 취약 패키지는 0건입니다. SQL Server provider가 가져오는 Azure.Identity, IdentityModel, SNI, 인증·암호화 전이 패키지를 .NET 10 호환 최고 패치로 고정했습니다. 앱·일반 테스트·SQL Server 테스트의 `--highest-patch` 검사에는 추가 업데이트가 없었습니다. 당시 AppHost에서 발견한 Aspire SDK 전이 패치는 후속 검토해 아래에 적용·검증 결과를 기록했습니다.
 - AppHost Aspire SDK 전이 패키지 13개의 .NET 10 호환 최고 패치를 직접 고정했습니다(Google.Protobuf, Microsoft.Extensions, ModelContextProtocol, Nerdbank, QRCoder, System.IO.Hashing, YamlDotNet 등). 솔루션 Release 빌드 경고·오류 0, 전체 테스트 567/567, AppHost `--highest-patch` 추가 업데이트 0건, 취약점 0건을 확인했습니다. 실제 Aspire 오케스트레이션과 배포 컨테이너 실행은 별도 환경 검증이 남아 있습니다.
 - 테스트 도구 `Microsoft.NET.Test.Sdk` 18.13.0과 `xunit.runner.visualstudio` 4.0.2를 적용했습니다. 일반 Release 테스트 230/230, SQL Server 통합 테스트 3/3 통과를 확인했습니다.
 - 2026-12-16 재검사에서 운영 앱·일반 테스트·AppHost·SQL Server 테스트 프로젝트의 취약 패키지는 모두 0건이고, 각 프로젝트의 .NET 10 호환 최고 패치 검사에서도 업데이트가 없음을 확인했습니다.

@@ -107,6 +107,37 @@ public sealed class AlertSuppressorTests
         Assert.True(suppressor.Set("after-failure", "CPU", untilUtc, "capacity", "test"));
     }
 
+    [Fact]
+    public async Task SetPersistedAsync_SerializesConcurrentUpdatesForTheSameKey()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MonitoringDbContext>().UseSqlite(connection).Options;
+        var factory = new TestDbContextFactory(options);
+        await using (var db = factory.CreateDbContext())
+        {
+            await db.Database.EnsureCreatedAsync();
+        }
+
+        var suppressor = new AlertSuppressor(factory);
+        var baseUtc = DateTime.UtcNow;
+        var updates = Enumerable.Range(1, 24)
+            .Select(index => suppressor.SetPersistedAsync(
+                "concurrent-node",
+                "AGENT",
+                baseUtc.AddMinutes(index),
+                $"update-{index}",
+                "agent-offline"));
+
+        Assert.All(await Task.WhenAll(updates), Assert.True);
+
+        await using var verificationDb = factory.CreateDbContext();
+        var persisted = await verificationDb.AlertSuppressions.SingleAsync();
+        Assert.True(suppressor.IsSuppressed("concurrent-node", "AGENT", baseUtc, out var cached));
+        Assert.Equal(persisted.UntilUtc, cached!.UntilUtc);
+        Assert.Equal(persisted.Reason, cached.Reason);
+    }
+
     private sealed class TestDbContextFactory(DbContextOptions<MonitoringDbContext> options)
         : IDbContextFactory<MonitoringDbContext>
     {

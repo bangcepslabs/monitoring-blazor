@@ -231,6 +231,19 @@ public sealed class AuthenticationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task UpdateRoleAsync_RejectsDemotingTheLastAvailableAdmin()
+    {
+        var admin = await _members.CreateBootstrapMemberAsync("only-admin-to-demote", "Only Admin", "Strong!Password123");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _members.UpdateRoleAsync(admin.Id, "User"));
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var storedAdmin = await db.Members.AsNoTracking().SingleAsync(item => item.Id == admin.Id);
+        Assert.Equal("Admin", storedAdmin.Role);
+        Assert.True(storedAdmin.IsActive);
+    }
+
+    [Fact]
     public async Task GetSignInIdentityAsync_ExcludesCredentialAndSecondFactorSecrets()
     {
         var member = await _members.RegisterMemberAsync("signin-summary", "Sign In Summary", "Strong!Password123");

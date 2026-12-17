@@ -182,7 +182,7 @@ public sealed class MonitoringSqlServerIntegrationTests
     }
 
     [Fact]
-    public async Task ConcurrentAdminDeactivation_PreservesOneAvailableAdmin()
+    public async Task ConcurrentAdminChanges_PreserveOneAvailableAdmin()
     {
         var masterConnectionString = GetIsolatedMasterConnectionString();
         var databaseName = $"OpsEyeAdminInvariant_{Guid.NewGuid():N}";
@@ -205,7 +205,8 @@ public sealed class MonitoringSqlServerIntegrationTests
                 await MonitoringSchemaMigrator.MigrateAsync(db);
                 db.Members.AddRange(
                     new MemberEntity { UserName = "admin-one", DisplayName = "Admin One", PasswordHash = "test", Role = "Admin", IsActive = true, CreatedUtc = DateTime.UtcNow },
-                    new MemberEntity { UserName = "admin-two", DisplayName = "Admin Two", PasswordHash = "test", Role = "Admin", IsActive = true, CreatedUtc = DateTime.UtcNow });
+                    new MemberEntity { UserName = "admin-two", DisplayName = "Admin Two", PasswordHash = "test", Role = "Admin", IsActive = true, CreatedUtc = DateTime.UtcNow },
+                    new MemberEntity { UserName = "admin-three", DisplayName = "Admin Three", PasswordHash = "test", Role = "Admin", IsActive = true, CreatedUtc = DateTime.UtcNow });
                 await db.SaveChangesAsync();
             }
 
@@ -218,11 +219,17 @@ public sealed class MonitoringSqlServerIntegrationTests
             {
                 adminIds = await idDb.Members.OrderBy(member => member.Id).Select(member => member.Id).ToListAsync();
             }
-            var outcomes = await Task.WhenAll(adminIds.Select(async id =>
+            var operations = new Func<long, Task>[]
+            {
+                id => administration.SetMemberActiveAsync(id, false),
+                id => administration.LockMemberAsync(id),
+                id => administration.UpdateRoleAsync(id, "User")
+            };
+            var outcomes = await Task.WhenAll(adminIds.Select(async (id, index) =>
             {
                 try
                 {
-                    await administration.SetMemberActiveAsync(id, false);
+                    await operations[index](id);
                     return (Id: id, Error: (string?)null);
                 }
                 catch (InvalidOperationException exception)
@@ -231,8 +238,9 @@ public sealed class MonitoringSqlServerIntegrationTests
                 }
             }));
 
-            Assert.Single(outcomes, outcome => outcome.Error is null);
-            Assert.Single(outcomes, outcome => outcome.Error == "At least one active, unlocked admin must remain.");
+            Assert.Equal(2, outcomes.Count(outcome => outcome.Error is null));
+            Assert.Single(outcomes, outcome => outcome.Error == ActiveAdminInvariant.ViolationMessage);
+            Assert.Equal(3, raceBarrier.AvailabilityQueryCount);
             await using var verificationDb = await factory.CreateDbContextAsync();
             Assert.Equal(1, await verificationDb.Members.CountAsync(member =>
                 member.IsActive && member.Role == "Admin" && (member.LockoutUntilUtc == null || member.LockoutUntilUtc <= DateTime.UtcNow)));
@@ -1396,14 +1404,24 @@ public sealed class MonitoringSqlServerIntegrationTests
         private readonly TaskCompletionSource _secondCountReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _countQueries;
 
+        public int AvailabilityQueryCount => Volatile.Read(ref _countQueries);
+
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(
             DbCommand command,
             CommandExecutedEventData eventData,
             DbDataReader result,
             CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("COUNT(*)", StringComparison.OrdinalIgnoreCase) &&
-                command.CommandText.Contains("[Members]", StringComparison.OrdinalIgnoreCase))
+            var whereIndex = command.CommandText.IndexOf("WHERE", StringComparison.OrdinalIgnoreCase);
+            var whereClause = whereIndex >= 0 ? command.CommandText[whereIndex..] : string.Empty;
+            var isAvailabilityCount = command.CommandText.Contains("COUNT(*)", StringComparison.OrdinalIgnoreCase);
+            var isAvailableAdminLookup =
+                whereClause.Contains("[IsActive]", StringComparison.OrdinalIgnoreCase) &&
+                whereClause.Contains("[Role]", StringComparison.OrdinalIgnoreCase) &&
+                (isAvailabilityCount || whereClause.Contains("[LockoutUntilUtc]", StringComparison.OrdinalIgnoreCase));
+            var isAdminAvailabilityQuery =
+                command.CommandText.Contains("[Members]", StringComparison.OrdinalIgnoreCase) && isAvailableAdminLookup;
+            if (isAdminAvailabilityQuery)
             {
                 if (Interlocked.Increment(ref _countQueries) == 1)
                 {

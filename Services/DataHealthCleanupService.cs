@@ -10,9 +10,9 @@ public sealed class DataHealthCleanupService(
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var now = DateTime.UtcNow;
-        var snapshotCutoff = now.AddDays(-Math.Max(1, configuration.GetValue("Monitoring:Retention:SnapshotDays", 30)));
-        var alertCutoff = now.AddDays(-Math.Max(1, configuration.GetValue("Monitoring:Retention:AlertDays", 90)));
-        var statsCutoff = DateOnly.FromDateTime(now.AddDays(-Math.Max(1, configuration.GetValue("Monitoring:Retention:LogIpDailyStatDays", 365))));
+        var snapshotCutoff = now.AddDays(-DataRetentionPolicy.GetSnapshotDays(configuration));
+        var alertCutoff = now.AddDays(-DataRetentionPolicy.GetAlertDays(configuration));
+        var statsCutoff = DateOnly.FromDateTime(now.AddDays(-DataRetentionPolicy.GetLogIpDailyStatDays(configuration)));
 
         var snapshots = await RetentionBatchDelete.DeleteAsync(
             db.HostSnapshots.Where(item => item.CreatedUtc < snapshotCutoff), cancellationToken: cancellationToken);

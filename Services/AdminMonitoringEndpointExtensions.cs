@@ -44,11 +44,11 @@ ORDER BY SizeMb DESC
                 tables,
                 retention = new
                 {
-                    snapshotDays = configuration.GetValue("Monitoring:Retention:SnapshotDays", 30),
-                    alertDays = configuration.GetValue("Monitoring:Retention:AlertDays", 90),
-                    logIpDailyStatDays = configuration.GetValue("Monitoring:Retention:LogIpDailyStatDays", 365),
+                    snapshotDays = DataRetentionPolicy.GetSnapshotDays(configuration),
+                    alertDays = DataRetentionPolicy.GetAlertDays(configuration),
+                    logIpDailyStatDays = DataRetentionPolicy.GetLogIpDailyStatDays(configuration),
                     apiMetricDays = DataRetentionPolicy.GetApiMetricDays(configuration),
-                    cleanupIntervalMinutes = configuration.GetValue("Monitoring:Retention:CleanupIntervalMinutes", 60)
+                    cleanupIntervalMinutes = DataRetentionPolicy.GetCleanupIntervalMinutes(configuration)
                 }
             });
         });

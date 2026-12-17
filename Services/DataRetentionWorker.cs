@@ -11,7 +11,7 @@ public sealed class DataRetentionWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await databaseInitializationHealth.WaitUntilReadyAsync(stoppingToken);
-        var intervalMinutes = Math.Max(5, configuration.GetValue("Monitoring:Retention:CleanupIntervalMinutes", 60));
+        var intervalMinutes = DataRetentionPolicy.GetCleanupIntervalMinutes(configuration);
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(intervalMinutes));
 
         while (await timer.WaitForNextTickAsync(stoppingToken))
@@ -33,9 +33,9 @@ public sealed class DataRetentionWorker(
 
     private async Task CleanupAsync(CancellationToken ct)
     {
-        var snapshotDays = Math.Max(1, configuration.GetValue("Monitoring:Retention:SnapshotDays", 30));
-        var alertDays = Math.Max(1, configuration.GetValue("Monitoring:Retention:AlertDays", 90));
-        var logStatsDays = Math.Max(1, configuration.GetValue("Monitoring:Retention:LogIpDailyStatDays", 365));
+        var snapshotDays = DataRetentionPolicy.GetSnapshotDays(configuration);
+        var alertDays = DataRetentionPolicy.GetAlertDays(configuration);
+        var logStatsDays = DataRetentionPolicy.GetLogIpDailyStatDays(configuration);
 
         var snapshotCutoff = DateTime.UtcNow.AddDays(-snapshotDays);
         var alertCutoff = DateTime.UtcNow.AddDays(-alertDays);

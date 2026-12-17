@@ -51,7 +51,8 @@ public static class ApacheLogParser
     // file in chunks must carry the discovered field order into the next chunk.
     public static List<ParsedLogRow> ParseLines(IEnumerable<string> lines, ref string[]? fieldOrder)
     {
-        var rows = new List<ParsedLogRow>();
+        var initialCapacity = lines.TryGetNonEnumeratedCount(out var lineCount) ? lineCount : 0;
+        var rows = new List<ParsedLogRow>(initialCapacity);
         var fieldIndexes = fieldOrder is null ? default : W3cFieldIndexes.Create(fieldOrder);
 
         foreach (var raw in lines)

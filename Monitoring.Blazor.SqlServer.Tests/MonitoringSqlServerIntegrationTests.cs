@@ -155,6 +155,22 @@ public sealed class MonitoringSqlServerIntegrationTests
                 await using var migrationVersionCommand = repairedDb.Database.GetDbConnection().CreateCommand();
                 migrationVersionCommand.CommandText = "SELECT COUNT(*) FROM [dbo].[OpsEyeSchemaMigrations] WHERE [Version] = 11;";
                 Assert.Equal(1, Convert.ToInt32(await migrationVersionCommand.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture));
+
+                await using var duplicateSnapshotCommand = repairedDb.Database.GetDbConnection().CreateCommand();
+                duplicateSnapshotCommand.CommandText = """
+                    INSERT INTO [dbo].[HostSnapshots]
+                        ([PersistenceId], [Hostname], [Ip], [Os], [CpuUsage], [MemoryUsage], [DiskUsage], [SentMbps], [RecvMbps], [BytesSent], [BytesRecv], [CreatedUtc])
+                    VALUES
+                        (@PersistenceId, N'duplicate-host', N'192.0.2.4', N'Windows', 1, 2, 3, 4, 5, 6, 7, SYSUTCDATETIME());
+                    """;
+                var duplicateIdParameter = duplicateSnapshotCommand.CreateParameter();
+                duplicateIdParameter.ParameterName = "@PersistenceId";
+                duplicateIdParameter.DbType = System.Data.DbType.Guid;
+                duplicateIdParameter.Value = newSnapshot.PersistenceId!.Value;
+                duplicateSnapshotCommand.Parameters.Add(duplicateIdParameter);
+                var duplicateIdException = await Assert.ThrowsAsync<SqlException>(
+                    () => duplicateSnapshotCommand.ExecuteNonQueryAsync());
+                Assert.Contains(duplicateIdException.Errors.Cast<SqlError>(), error => error.Number is 2601 or 2627);
             }
         }
         finally

@@ -1,4 +1,5 @@
 using System.Reflection;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
@@ -128,6 +129,10 @@ public sealed class AuthenticationEndpointTests
             foreach (var path in new[] { "/auth/bootstrap", "/auth/login", "/auth/two-factor", "/auth/register", "/auth/password-reset-request" })
             {
                 Assert.NotNull(endpoints[path].Metadata.GetMetadata<IAllowAnonymous>());
+            }
+            foreach (var path in new[] { "/auth/bootstrap", "/auth/login", "/auth/two-factor", "/auth/register", "/auth/password-reset-request", "/auth/logout" })
+            {
+                Assert.NotNull(endpoints[path].Metadata.GetMetadata<RequireAntiforgeryTokenAttribute>());
             }
             Assert.Equal("auth", endpoints["/auth/password-reset-request"].Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName);
             Assert.Equal("two-factor", endpoints["/auth/two-factor"].Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName);

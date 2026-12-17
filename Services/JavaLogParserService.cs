@@ -8,18 +8,22 @@ public sealed class JavaLogParserService
 {
     public const int MaxParsedEntries = 250_000;
     private const int MaxMessageCharacters = 1024 * 1024;
+    private static readonly TimeSpan RegexMatchTimeout = TimeSpan.FromSeconds(1);
 
     private static readonly Regex SpringPattern = new(
         @"^(?<timestamp>\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}(?:[.,]\d{3})?)\s+(?<level>TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL)\s+(?<pid>\d+)?\s*---\s+\[(?<thread>[^\]]+)\]\s+(?<logger>[\w.$-]+)\s*:\s*(?<message>.*)$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexMatchTimeout);
 
     private static readonly Regex StandardPattern = new(
         @"^(?<timestamp>\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}(?:[.,]\d{3})?)\s+(?<level>TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL)\s+\[(?<thread>[^\]]+)\]\s+(?<logger>[\w.$-]+)\s*[-:]\s*(?<message>.*)$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexMatchTimeout);
 
     private static readonly Regex TomcatPattern = new(
         @"^(?<timestamp>[A-Z][a-z]{2}\s+\d{1,2},\s+\d{4}\s+\d{1,2}:\d{2}:\d{2}\s+[AP]M)\s+(?<logger>[\w.$-]+)\s+(?<level>TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL):\s*(?<message>.*)$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexMatchTimeout);
 
     public List<JavaLogEntry> ParseLines(IEnumerable<string> lines, string sourceFile)
     {

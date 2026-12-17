@@ -38,4 +38,39 @@ public sealed class JavaLogParserServiceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             parser.ParseAsync(reader, "application.log", cancellationToken: cancellation.Token));
     }
+
+    [Fact]
+    public void ParseLines_RecognizesSpringAndTomcatFormats()
+    {
+        var parser = new JavaLogParserService();
+        var entries = parser.ParseLines(
+        [
+            "2026-11-16T10:11:12.123 INFO 12345 --- [main] com.example.App : startup",
+            "Nov 16, 2026 10:11:13 AM org.apache.catalina WARN: retrying"
+        ],
+        "application.log");
+
+        Assert.Collection(entries,
+            spring =>
+            {
+                Assert.Equal("com.example.App", spring.Logger);
+                Assert.Equal("INFO", spring.Level);
+                Assert.Equal("startup", spring.Message);
+            },
+            tomcat =>
+            {
+                Assert.Equal("org.apache.catalina", tomcat.Logger);
+                Assert.Equal("WARN", tomcat.Level);
+                Assert.Equal("retrying", tomcat.Message);
+            });
+    }
+
+    [Fact]
+    public void ParseLines_HandlesLongMalformedThreadWithoutUnboundedRegexMatching()
+    {
+        var parser = new JavaLogParserService();
+        var malformedLine = "2026-11-16 10:11:12 INFO 12345 --- [" + new string('x', 128_000);
+
+        Assert.Empty(parser.ParseLines([malformedLine], "application.log"));
+    }
 }

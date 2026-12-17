@@ -32,7 +32,7 @@ public partial class IpAnalysis
 
             _batchInput = value;
             _batchParseResult = IpBatchInputLimits.IsWithinLimit(value)
-                ? ParseBatchInputs(value)
+                ? IpBatchInputParser.Parse(value)
                 : ([], 0, 0, 0, false);
         }
     }
@@ -267,7 +267,9 @@ public partial class IpAnalysis
         {
             BatchWarningMessage = AppendWarning(
                 BatchWarningMessage,
-                Language.T($"입력된 IP가 {parseResult.OriginalCount}개라서 처음 20개만 조회합니다.", $"There are {parseResult.OriginalCount} IP addresses; only the first 20 will be looked up."));
+                Language.T(
+                    $"입력된 IP가 {parseResult.OriginalCount}개라서 처음 {IpBatchInputParser.MaxResults}개만 조회합니다.",
+                    $"There are {parseResult.OriginalCount} IP addresses; only the first {IpBatchInputParser.MaxResults} will be looked up."));
         }
 
         if (ips.Count == 0)
@@ -342,42 +344,6 @@ public partial class IpAnalysis
             $"ip-analysis-{DateTime.UtcNow:yyyyMMdd-HHmmss}.xlsx",
             bytes,
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    }
-
-    private static (List<string> Inputs, int OriginalCount, int InvalidCount, int DuplicateCount, bool Truncated) ParseBatchInputs(string? input)
-    {
-        var tokens = (input ?? string.Empty)
-            .Split(new[] { '\r', '\n', ',', ';', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .ToList();
-
-        var valid = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var invalidCount = 0;
-        var duplicateCount = 0;
-        foreach (var ip in tokens)
-        {
-            if (!TryValidateIp(ip, out _))
-            {
-                invalidCount++;
-                continue;
-            }
-
-            if (!seen.Add(ip))
-            {
-                duplicateCount++;
-                continue;
-            }
-
-            valid.Add(ip);
-        }
-
-        var truncated = valid.Count > 20;
-        if (truncated)
-        {
-            return (valid.Take(20).ToList(), tokens.Count, invalidCount, duplicateCount, true);
-        }
-
-        return (valid, tokens.Count, invalidCount, duplicateCount, false);
     }
 
     private static string AppendWarning(string? existing, string next)

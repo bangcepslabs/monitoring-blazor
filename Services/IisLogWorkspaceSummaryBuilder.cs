@@ -15,6 +15,15 @@ public sealed record IisLogWorkspaceSummaryData(
 
 public static class IisLogWorkspaceSummaryBuilder
 {
+    private static readonly IComparer<KeyValuePair<string, long>> CountBestFirstComparer =
+        Comparer<KeyValuePair<string, long>>.Create((left, right) =>
+        {
+            var countComparison = right.Value.CompareTo(left.Value);
+            return countComparison != 0
+                ? countComparison
+                : StringComparer.Ordinal.Compare(left.Key, right.Key);
+        });
+
     public static IisLogWorkspaceSummary Build(IisLogWorkspaceSummaryData data)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -39,8 +48,13 @@ public static class IisLogWorkspaceSummaryBuilder
         IEnumerable<KeyValuePair<string, long>> counts,
         int take = 0)
     {
+        if (take > 0)
+        {
+            return LogAnalysisAggregationHelpers.KeepTop(counts, take, CountBestFirstComparer);
+        }
+
         var ordered = counts.OrderByDescending(item => item.Value)
             .ThenBy(item => item.Key, StringComparer.Ordinal);
-        return (take > 0 ? ordered.Take(take) : ordered).ToList();
+        return ordered.ToList();
     }
 }

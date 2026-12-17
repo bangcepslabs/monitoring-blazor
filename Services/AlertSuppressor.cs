@@ -159,9 +159,21 @@ public sealed class AlertSuppressor(
     public IReadOnlyCollection<SuppressionEntry> List()
     {
         var now = DateTime.UtcNow;
-        PruneExpired(now);
+        var activeEntries = new List<SuppressionEntry>();
+        var entries = (ICollection<KeyValuePair<string, SuppressionEntry>>)_entries;
+        foreach (var item in _entries)
+        {
+            if (item.Value.UntilUtc > now)
+            {
+                activeEntries.Add(item.Value);
+            }
+            else
+            {
+                entries.Remove(item);
+            }
+        }
 
-        return _entries.Values.Where(item => item.UntilUtc > now).ToList();
+        return activeEntries;
     }
 
     private void PruneExpired(DateTime now)

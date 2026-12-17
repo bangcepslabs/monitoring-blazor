@@ -30,7 +30,24 @@ public sealed class MonitoringSchemaMigrationPlanTests
         Assert.Equal(8, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7, 8 }]));
         Assert.Equal(9, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }]));
         Assert.Equal(10, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }]));
+        Assert.Equal(11, getCurrentVersion.Invoke(null, [new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }]));
         var exception = Assert.Throws<TargetInvocationException>(() => getCurrentVersion.Invoke(null, [new[] { 1, 3 }]));
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
+    }
+
+    [Fact]
+    public void MigrationPlanRejectsDatabaseVersionsNewerThanTheApplication()
+    {
+        var planType = typeof(MonitoringDbContext).Assembly.GetType(
+            "Monitoring.Blazor.Services.MonitoringSchemaMigrationPlan");
+        Assert.NotNull(planType);
+        var getPending = planType!.GetMethod(
+            "GetPending",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(getPending);
+
+        var exception = Assert.Throws<TargetInvocationException>(() => getPending!.Invoke(null, [12]));
+
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
 

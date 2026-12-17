@@ -11,7 +11,7 @@ test('SQL access panel uses a persistent native dialog controlled by its trigger
   assert.match(markup, /<dialog[^>]*class="sql-modal"[^>]*aria-labelledby="sql-access-title"[^>]*@ref="_sqlAccessDialog"/);
   assert.match(markup, /aria-expanded="@ShowSqlAccessPanel"[^>]*aria-controls="sql-access-dialog"/);
   assert.match(styles, /\.sql-modal:not\(\[open\]\)\s*\{[^}]*display:\s*none/);
-  assert.match(codeBehind, /accessibleDialog\.bind"\s*,\s*_sqlAccessDialog\s*,\s*_sqlDialogRef\s*,\s*nameof\(OnSqlAccessDialogClosedAsync\)/);
+  assert.match(codeBehind, /_accessibleDialogModule\.InvokeVoidAsync\("bind",\s*_sqlAccessDialog\s*,\s*_sqlDialogRef\s*,\s*nameof\(OnSqlAccessDialogClosedAsync\)\)/);
   assert.match(codeBehind, /\[JSInvokable\][\s\S]*OnSqlAccessDialogClosedAsync\(\)/);
 
   const sqlToggle = codeBehind.match(/private void ToggleSqlAccessPanel\(\)[\s\S]*?\n    \}/)?.[0];

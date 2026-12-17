@@ -23,13 +23,16 @@ public partial class Home
             _chartLoaderModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/chart-loader.js");
             _monitorChartsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/monitoring-charts.js");
             _alertDialogRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("accessibleDialog.bind", _alertDialog, _alertDialogRef, nameof(OnAlertDialogClosedAsync));
+            await _accessibleDialogModule.InvokeVoidAsync("bind", _alertDialog, _alertDialogRef, nameof(OnAlertDialogClosedAsync));
             _sqlDialogRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("accessibleDialog.bind", _sqlAccessDialog, _sqlDialogRef, nameof(OnSqlAccessDialogClosedAsync));
+            await _accessibleDialogModule.InvokeVoidAsync("bind", _sqlAccessDialog, _sqlDialogRef, nameof(OnSqlAccessDialogClosedAsync));
         }
 
-        await JS.InvokeVoidAsync("accessibleDialog.sync", _alertDialog, ShowAlertPanel);
-        await JS.InvokeVoidAsync("accessibleDialog.sync", _sqlAccessDialog, ShowSqlAccessPanel);
+        if (_accessibleDialogModule is not null)
+        {
+            await _accessibleDialogModule.InvokeVoidAsync("sync", _alertDialog, ShowAlertPanel);
+            await _accessibleDialogModule.InvokeVoidAsync("sync", _sqlAccessDialog, ShowSqlAccessPanel);
+        }
 
         if (_restoreManageMenuFocus)
         {

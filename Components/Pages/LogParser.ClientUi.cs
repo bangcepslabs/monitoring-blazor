@@ -12,6 +12,7 @@ public partial class LogParser
     private string? _renderedTopIpChartCanvasId;
     private DotNetObjectReference<LogParser>? _settingsRef;
     private readonly List<IJSObjectReference> _browserModules = [];
+    private IJSObjectReference? _accessibleDialogModule;
     private bool _browserModulesLoaded;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -20,9 +21,10 @@ public partial class LogParser
         {
             try
             {
+                _accessibleDialogModule = await JS.InvokeAsync<IJSObjectReference>("import", "./js/accessible-dialog.js");
+                _browserModules.Add(_accessibleDialogModule);
                 foreach (var modulePath in new[]
                 {
-                    "./js/accessible-dialog.js",
                     "./js/log-parser-columns.js",
                     "./js/export.js",
                     "./js/chart-loader.js",
@@ -35,7 +37,7 @@ public partial class LogParser
                 _browserModulesLoaded = true;
 
                 _settingsRef = DotNetObjectReference.Create(this);
-                await JS.InvokeVoidAsync("accessibleDialog.bind", _questionTemplateDialog, _settingsRef);
+                await _accessibleDialogModule.InvokeVoidAsync("bind", _questionTemplateDialog, _settingsRef);
                 UseOllama = await JS.InvokeAsync<bool>("monitorSettings.get", "ollamaEnabled", true);
                 IsAnalysisReportCollapsed = await JS.InvokeAsync<bool>("monitorSettings.get", "logParser.analysisCollapsed", false);
                 IsRecentReportsCollapsed = await JS.InvokeAsync<bool>("monitorSettings.get", "logParser.recentReportsCollapsed", false);
@@ -52,9 +54,9 @@ public partial class LogParser
             }
         }
 
-        if (_browserModulesLoaded)
+        if (_browserModulesLoaded && _accessibleDialogModule is not null)
         {
-            await JS.InvokeVoidAsync("accessibleDialog.sync", _questionTemplateDialog, IsQuestionTemplateDialogOpen);
+            await _accessibleDialogModule.InvokeVoidAsync("sync", _questionTemplateDialog, IsQuestionTemplateDialogOpen);
         }
 
         var topIpSource = IsWorkspaceMode ? (object?)WorkspaceSummary?.TopIps : CachedTopIpAccess;

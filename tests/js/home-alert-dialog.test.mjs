@@ -11,7 +11,7 @@ test('alert rules panel uses a persistent native dialog controlled by its trigge
   assert.match(markup, /<dialog[^>]*class="alert-modal"[^>]*aria-labelledby="alert-rules-title"[^>]*@ref="_alertDialog"/);
   assert.match(markup, /aria-expanded="@ShowAlertPanel"[^>]*aria-controls="alert-rules-dialog"/);
   assert.match(styles, /\.alert-modal:not\(\[open\]\)\s*\{[^}]*display:\s*none/);
-  assert.match(codeBehind, /accessibleDialog\.bind"\s*,\s*_alertDialog\s*,\s*_alertDialogRef\s*,\s*nameof\(OnAlertDialogClosedAsync\)/);
+  assert.match(codeBehind, /_accessibleDialogModule\.InvokeVoidAsync\("bind",\s*_alertDialog\s*,\s*_alertDialogRef\s*,\s*nameof\(OnAlertDialogClosedAsync\)\)/);
   assert.match(codeBehind, /\[JSInvokable\][\s\S]*OnAlertDialogClosedAsync\(\)/);
 
   const alertToggle = codeBehind.match(/private void ToggleAlertPanel\(\)[\s\S]*?\n    \}/)?.[0];

@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 
-const source = await readFile(new URL('../../wwwroot/js/accessible-dialog.js', import.meta.url), 'utf8').catch(() => '');
+const source = (await readFile(new URL('../../wwwroot/js/accessible-dialog.js', import.meta.url), 'utf8').catch(() => ''))
+  .replace(/^export function /gm, 'function ');
 
 function createDialogHarness() {
   const listeners = new Map();
@@ -16,7 +17,7 @@ function createDialogHarness() {
   };
   const closeRequests = [];
   const window = {};
-  runInNewContext(source, { window });
+  runInNewContext(`${source}\nwindow.accessibleDialog = { bind, sync };`, { window });
   return {
     dialog,
     window,

@@ -279,6 +279,7 @@
 
 ### P2 — 테스트 도구 패치 업데이트
 
+- Aspire 13.6.5 AppHost SDK가 지원 종료된 상태여서 .NET 10 대상의 Aspire 17.0.2로 옮겼습니다. 구형 `AddProject`/생성형 `Projects.*` 참조를 `AddDotnetProject`와 프로젝트 경로 등록으로 대체하고 AppHost 패키지를 명시했습니다. 전체 솔루션 Release 빌드(경고·오류 0), .NET 테스트 567/567, AppHost NuGet 취약점 검사 0건을 확인했습니다. 이 환경에는 `aspire` CLI가 없어 실제 AppHost 오케스트레이션 실행은 미검증입니다. 최고 패치 검사상 일부 전이 패키지 업데이트는 별도 검토로 남았습니다. [Aspire 지원 수명 주기](https://aspire.dev/support/), [Aspire 17 마이그레이션 안내](https://aspire.dev/integrations/dotnet/migrate-dotnet-project-resource/)
 - NuGet 취약점 검사에서 현재 취약 패키지는 발견되지 않았습니다.
 - 2026-12-11 재검사에서도 취약 패키지는 없었습니다. NuGet이 제시한 운영 패키지 업데이트는 EF Core 11.0.1뿐이며 프로젝트 대상은 .NET 10이므로 적용하지 않았습니다.
 - 2026-12-12 재검사에서 운영 앱·일반 테스트·SQL Server 테스트 프로젝트 모두 취약 패키지 0건을 확인했습니다. outdated 검사에서는 EF Core, SQL Server·SQLite provider, SQLite 테스트 provider의 최신 버전이 11.0.1로 표시됐으며, 현재 프로젝트가 `net10.0`이므로 major 버전은 올리지 않았습니다.

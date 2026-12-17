@@ -1,5 +1,5 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
-builder.AddProject<Projects.Monitoring_Blazor>("monitoring-blazor");
+builder.AddDotnetProject("monitoring-blazor", "../Monitoring.Blazor.csproj");
 
 builder.Build().Run();

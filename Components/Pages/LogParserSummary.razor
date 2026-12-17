@@ -69,11 +69,3 @@
         </div>
     </div>
 </div>
-
-@code {
-    [Parameter] public long TotalRequestCount { get; set; }
-    [Parameter] public long UniqueIpCount { get; set; }
-    [Parameter] public long UniqueUrlCount { get; set; }
-    [Parameter] public IReadOnlyList<KeyValuePair<string, long>> StatusSummary { get; set; } = [];
-    [Parameter] public IReadOnlyList<KeyValuePair<string, long>> TopUrls { get; set; } = [];
-}

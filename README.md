@@ -55,6 +55,18 @@ Health endpoints:
 - `Monitoring:Ingest:ApiKey`에 Agent Key를 설정해야 클라이언트 수집 요청을 받을 수 있습니다.
 - 로컬에서는 `Monitoring:Ollama`, `Monitoring:LogExport`, `Monitoring:LogImport`, `Monitoring:Email`, `Monitoring:Dooray`, `Monitoring:Alerts`를 끄는 것을 권장합니다.
 
+## Agent 실행
+
+Python 3.10 이상에서 의존성을 설치한 뒤 서버 주소, 대상 호스트, 앱과 같은 Agent Key를 설정합니다.
+
+```powershell
+python -m pip install -r requirements.txt
+$env:MONITOR_SERVER_URL = "http://localhost:8050/api/monitor/client-message"
+$env:MONITOR_TARGET_URL = "TARGET_HOST_OR_IP"
+$env:MONITOR_AGENT_API_KEY = "SAME_KEY_AS_SERVER"
+python client.py
+```
+
 ## Configuration
 설정 파일은 `appsettings.json`/`appsettings.Development.json`에 있습니다. `appsettings.private.json`은 Git에서 제외되지만 값 자체는 평문이므로 운영 비밀값은 환경 변수나 플랫폼 Secret 저장소로 주입하세요.
 
